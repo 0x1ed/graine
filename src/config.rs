@@ -21,7 +21,7 @@ fn default_interval_seconds() -> u64 {
     60 * 60
 }
 
-fn default_management_enabled() -> bool {
+fn default_apply() -> bool {
     true
 }
 
@@ -47,7 +47,7 @@ pub(crate) enum Theme {
 pub(crate) struct Preferences {
     pub(crate) hide_public_trackers: Option<bool>,
     pub(crate) theme: Option<Theme>,
-    pub(crate) dry_run: Option<bool>,
+    pub(crate) apply: Option<bool>,
     pub(crate) interval_seconds: Option<u64>,
     pub(crate) grace_days: Option<u64>,
     pub(crate) high_watermark: Option<f64>,
@@ -62,11 +62,11 @@ impl Preferences {
     pub(crate) fn apply(&self, config: &mut Config) {
         if let Some(value) = self.theme { config.theme = value; }
         if let Some(value) = self.hide_public_trackers { config.hide_public_trackers = value; }
-        if let Some(value) = &self.qbittorrent_address { config.qbittorrent_address.clone_from(value); }
-        if let Some(value) = &self.username { config.username.clone_from(value); }
+        if let Some(value) = &self.qbittorrent_address { config.qbittorrent.address.clone_from(value); }
+        if let Some(value) = &self.username { config.qbittorrent.username.clone_from(value); }
         if let Some(value) = &self.disk_path { config.disk_path.clone_from(value); }
         if let Some(value) = self.interval_seconds { config.interval_seconds = value; }
-        if let Some(value) = self.dry_run { config.dry_run = value; }
+        if let Some(value) = self.apply { config.apply = value; }
         if let Some(value) = self.grace_days { config.grace_days = value; }
         if let Some(value) = self.high_watermark { config.high_watermark = value; }
         if let Some(value) = self.low_watermark { config.low_watermark = value; }
@@ -82,6 +82,26 @@ pub(crate) struct TrackerGroup {
 }
 
 #[derive(Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct QbittorrentConfig {
+    pub(crate) address: String,
+    pub(crate) username: String,
+    pub(crate) password_file: Option<PathBuf>,
+}
+impl Default for QbittorrentConfig {
+    fn default() -> Self { Self { address: "http://127.0.0.1:8080".into(), username: default_username(), password_file: None } }
+}
+#[derive(Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct IntegrationConfig {
+    pub(crate) address: String,
+    pub(crate) api_key_file: Option<PathBuf>,
+    pub(crate) filter_ids: Option<Vec<u64>>,
+}
+fn default_webhook_address() -> String { "http://127.0.0.1:3000".into() }
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Config {
     #[serde(default)]
     pub(crate) trackers: Vec<TrackerGroup>,
@@ -91,10 +111,16 @@ pub(crate) struct Config {
     pub(crate) hide_public_trackers: bool,
     #[serde(default)]
     pub(crate) theme: Theme,
-    pub(crate) qbittorrent_address: String,
-    /// qBittorrent WebUI login name.
-    #[serde(default = "default_username")]
-    pub(crate) username: String,
+    #[serde(default)]
+    pub(crate) qbittorrent: QbittorrentConfig,
+    #[serde(default)]
+    pub(crate) autobrr: IntegrationConfig,
+    #[serde(default)]
+    pub(crate) sonarr: IntegrationConfig,
+    #[serde(default)]
+    pub(crate) radarr: IntegrationConfig,
+    #[serde(default = "default_webhook_address")]
+    pub(crate) webhook_address: String,
     /// Filesystem containing downloads and the media library.
     pub(crate) disk_path: String,
     /// Start evicting above this fraction of filesystem usage.
@@ -118,19 +144,10 @@ pub(crate) struct Config {
     /// SQLite database path.
     #[serde(default = "default_database_path")]
     pub(crate) database_path: PathBuf,
-    /// Optional externally managed qBittorrent password file.
-    #[serde(default)]
-    pub(crate) password_file: Option<PathBuf>,
-    /// Enable the periodic management worker. Disable this for dashboard-only development.
-    #[serde(default = "default_management_enabled")]
-    pub(crate) management_enabled: bool,
-    /// Optional local qBittorrent snapshot for offline development and tests.
-    /// Fixture mode always forces dry-run and refuses torrent deletion.
+    #[serde(default = "default_apply")]
+    pub(crate) apply: bool,
     #[serde(default)]
     pub(crate) fixture_path: Option<PathBuf>,
-    /// Run management in preview mode. This does not persist analytics/history or delete torrents.
-    #[serde(default)]
-    pub(crate) dry_run: bool,
     /// Directory containing Vite's production build. In development Vite serves the frontend.
     #[serde(default = "default_web_dir")]
     pub(crate) web_dir: PathBuf,
@@ -156,7 +173,6 @@ impl Config {
             listen: self.listen.clone(),
             database_path: self.database_path.clone(),
             web_dir: self.web_dir.clone(),
-            management_enabled: self.management_enabled,
             fixture_path: self.fixture_path.clone(),
             ..Self::load(path)?
         })
@@ -192,16 +208,21 @@ impl Config {
             return Err("Listen address must contain a host and port".to_string());
         }
 
-        if self.username.trim().is_empty() {
+        if self.qbittorrent.username.trim().is_empty() {
             return Err("username cannot be empty".to_string());
         }
 
-        if !self.qbittorrent_address.split_once("://").is_some_and(|(scheme, rest)| {
+        if !self.qbittorrent.address.split_once("://").is_some_and(|(scheme, rest)| {
             matches!(scheme, "http" | "https") && !rest.is_empty() && !rest.chars().any(char::is_whitespace)
         }) {
             return Err("qBittorrent address must start with http:// or https://".to_string());
         }
 
+        for address in [&self.webhook_address, &self.autobrr.address, &self.sonarr.address, &self.radarr.address] {
+            if !address.is_empty() && !address.split_once("://").is_some_and(|(scheme, rest)| matches!(scheme, "http" | "https") && !rest.is_empty() && !rest.chars().any(char::is_whitespace)) { return Err("Invalid integration address".into()); }
+        }
+        if self.sonarr.filter_ids.is_some() || self.radarr.filter_ids.is_some() { return Err("filter_ids is only supported for Autobrr".into()); }
+        if self.webhook_address.is_empty() { return Err("Webhook address is required".into()); }
         if self.disk_path.trim().is_empty() {
             return Err("disk_path cannot be empty".to_string());
         }
@@ -264,6 +285,20 @@ pub(crate) fn tracker_domain(tracker: &str) -> String {
     psl::domain_str(&host).unwrap_or(&host).to_owned()
 }
 
+pub(crate) fn known_public_tracker(host: &str) -> bool {
+    static PUBLIC: std::sync::OnceLock<std::collections::HashSet<String>> = std::sync::OnceLock::new();
+    let domains = PUBLIC.get_or_init(|| include_str!("public-trackers.txt").lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#')).map(tracker_domain).collect());
+    domains.contains(&tracker_domain(host))
+}
+
+pub(crate) fn is_public(private: Option<bool>, tracker: &str, domains: &[String]) -> bool {
+    match private {
+        Some(value) => !value,
+        None => tracker == "public" || known_public_tracker(tracker) || domains.iter().any(|host| known_public_tracker(host)),
+    }
+}
+
 pub(crate) fn tracker_key(torrent: &crate::model::Torrent) -> String {
     if torrent.is_private == Some(false) {
         return "public".into();
@@ -309,7 +344,7 @@ mod tests {
     #[test]
     fn groups_are_display_only() {
         let cfg: Config = toml::from_str(r#"
-            qbittorrent_address = "http://localhost:8080"
+            qbittorrent.address = "http://localhost:8080"
             disk_path = "/data"
             managed_categories = ["radarr"]
             [[trackers]]
@@ -318,7 +353,7 @@ mod tests {
         "#).unwrap();
         assert_eq!(tracker_label(&cfg, "c411.org"), "C411");
         assert_eq!(tracker_label(&cfg, "tk.c411.tw"), "C411");
-        assert_eq!(cfg.qbittorrent_address, "http://localhost:8080");
+        assert_eq!(cfg.qbittorrent.address, "http://localhost:8080");
         let old_preferences: Preferences = serde_json::from_str(r#"{"show_all_runs":true,"grace_days":5}"#).unwrap();
         assert_eq!(old_preferences.grace_days, Some(5));
     }
@@ -326,7 +361,7 @@ mod tests {
     #[test]
     fn runtime_preferences_reset_to_file_defaults() {
         let base: Config = toml::from_str(r#"
-            qbittorrent_address = "http://localhost:8080"
+            qbittorrent.address = "http://localhost:8080"
             disk_path = "/data"
             managed_categories = ["radarr"]
             theme = "dark"
@@ -342,7 +377,7 @@ mod tests {
         assert_eq!(effective.disk_path, "/other");
         let path = std::env::temp_dir().join(format!("graine-reset-test-{}.toml", std::process::id()));
         std::fs::write(&path, r#"
-            qbittorrent_address = "http://localhost:8080"
+            qbittorrent.address = "http://localhost:8080"
             disk_path = "/new-data"
             managed_categories = ["radarr"]
             theme = "dark"
@@ -360,6 +395,15 @@ mod tests {
     }
 
     #[test]
+    fn public_list_only_fills_missing_privacy() {
+        assert!(is_public(None, "stealth.si", &[]));
+        assert!(is_public(None, "torrent.eu.org", &[]));
+        assert!(!is_public(Some(true), "stealth.si", &[]));
+        assert!(is_public(Some(false), "private.example.org", &[]));
+        assert!(!is_public(None, "c411.org", &[]));
+    }
+
+    #[test]
     fn old_url_key_is_not_supported() {
         let config = toml::from_str::<Config>(r#"
             url = "http://localhost:8080"
@@ -373,21 +417,21 @@ mod tests {
     fn username_can_be_configured() {
         let config: Config = toml::from_str(
             r#"
-            qbittorrent_address = "http://localhost:8080"
-            username = "qb-user"
+            qbittorrent.address = "http://localhost:8080"
+            qbittorrent.username = "qb-user"
             disk_path = "/data"
             managed_categories = ["radarr"]
             "#,
         )
         .unwrap();
-        assert_eq!(config.username, "qb-user");
+        assert_eq!(config.qbittorrent.username, "qb-user");
     }
 
     #[test]
     fn management_interval_defaults_to_one_hour() {
         let config: Config = toml::from_str(
             r#"
-            qbittorrent_address = "http://localhost:8080"
+            qbittorrent.address = "http://localhost:8080"
             disk_path = "/data/shared"
             managed_categories = ["radarr"]
             "#,
@@ -395,7 +439,7 @@ mod tests {
         .expect("minimal config should deserialize with defaults");
 
         assert_eq!(config.interval_seconds, 3600);
-        assert!(config.management_enabled);
-        assert_eq!(config.username, "admin");
+        assert!(config.apply);
+        assert_eq!(config.qbittorrent.username, "admin");
     }
 }

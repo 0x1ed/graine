@@ -605,19 +605,43 @@ impl Database {
         Ok(())
     }
 
+    pub(crate) fn last_acquisition(&self, name: &str) -> Result<Option<u64>> {
+        Ok(self.connect()?.query_row("SELECT MAX(received_at) FROM acquisitions WHERE json_extract(payload, '$.origin') = ?1", [name], |row| row.get(0))?)
+    }
+
+    pub(crate) fn integration_key(&self, name: &str) -> Result<Option<String>> {
+        let key = format!("{name}_api_key");
+        Ok(self.connect()?.query_row("SELECT value FROM metadata WHERE key = ?1", [&key], |row| row.get(0)).optional()?)
+    }
     pub(crate) fn qbittorrent_password(&self) -> Result<Option<String>> {
         Ok(self.connect()?.query_row(
             "SELECT value FROM metadata WHERE key = 'qbittorrent_password'", [], |row| row.get(0),
         ).optional()?)
     }
 
+    #[cfg(test)]
     pub(crate) fn set_qbittorrent_password(&self, password: &str) -> Result<()> {
-        let conn = self.connect()?;
-        if password.is_empty() {
-            conn.execute("DELETE FROM metadata WHERE key = 'qbittorrent_password'", [])?;
-        } else {
-            conn.execute("INSERT INTO metadata(key, value) VALUES ('qbittorrent_password', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [password])?;
+        self.set_credentials(Some(password), &[])
+    }
+
+    pub(crate) fn set_credentials(&self, password: Option<&str>, keys: &[(String, String)]) -> Result<()> {
+        if password.is_none() && keys.is_empty() {
+            return Ok(());
         }
+        let mut conn = self.connect()?;
+        let tx = conn.transaction()?;
+        if let Some(password) = password {
+            if password.is_empty() {
+                tx.execute("DELETE FROM metadata WHERE key = 'qbittorrent_password'", [])?;
+            } else {
+                tx.execute("INSERT INTO metadata(key, value) VALUES ('qbittorrent_password', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [password])?;
+            }
+        }
+        for (name, secret) in keys {
+            let key = format!("{name}_api_key");
+            tx.execute("INSERT INTO metadata(key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![key, secret])?;
+        }
+        tx.commit()?;
         Ok(())
     }
 

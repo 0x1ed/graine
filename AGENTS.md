@@ -27,7 +27,7 @@ Graine is a Rust service with an Axum API and React dashboard. Rust is the sourc
 4. Grace protection applies to originals; use all members only if no original exists. The least-seeded anchor determines the remaining grace period.
 5. Best-first order: grace, then score. Eviction proceeds in reverse order, skipping grace and zero-cost clusters.
 6. The score sums each torrent's uploaded bytes / max(seeding days, 1) weighted by `1/(1+inactive_days/7)` and divides by cluster cost. Preserve this unless a feature explicitly requires change.
-7. `dry_run` and fixture mode must never issue deletion commands or persist analytics and activity history. Fixture files must stay within its local disk root.
+7. `apply = false` and fixture mode must never issue deletion commands or provision remote webhooks. Explicit previews do not persist transfer analytics. Incoming acquisition webhooks may write local data. Fixture files must stay within its local disk root.
 8. Scheduled and manually triggered runs share a single execution guard; the default interval is 3600 seconds.
 
 ## Data and UI
@@ -42,7 +42,7 @@ Graine is a Rust service with an Axum API and React dashboard. Rust is the sourc
 ## Development / verification
 
 - `nix develop` provides Rust, pnpm, Node.js, SQLite and Watchexec; `make backend-dev` and `make frontend-dev` start the separate local dev servers.
-- `config.dev.toml` disables management and points at local data. Refresh only reloads stored data in this mode. `make fixture-run` is dry and uses real local hardlinks.
+- `config.dev.toml` sets `apply = false` and points at local data. Refresh only reloads stored data in this mode. `make fixture-run` is read-only against external services and uses real local hardlinks.
 - `make check` runs Rust format, check, tests, Clippy, and TypeScript checks; `make build` builds Vite and the release binary.
 - Avoid production qBittorrent tests. New sqlite migrations must be additive and non-destructive. The source lockfiles (`Cargo.lock`, `web/pnpm-lock.yaml`) must be retained in Git.
 - `POST /api/run` can delete torrents and has no authentication. Documentation must require a trusted network or access control at the reverse proxy.

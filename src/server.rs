@@ -10,7 +10,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::{path::PathBuf, sync::Arc, time::{Duration, Instant}};
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::{Duration, Instant}};
 use tokio::{
     net::TcpListener,
     sync::{Mutex, Semaphore, watch},
@@ -34,24 +34,24 @@ struct AppState {
     config: Arc<Mutex<Config>>,
     config_path: PathBuf,
     database: Database,
-    force_dry: bool,
     schedule: watch::Sender<u64>,
     // A single permit protects qBittorrent / SQLite against overlapping manual and timed runs.
     runner: Arc<Semaphore>,
     status: Arc<Mutex<RunStatus>>,
+    startup_connections: watch::Sender<BTreeMap<String, serde_json::Value>>,
 }
 
-pub(crate) async fn run(config: Config, config_path: PathBuf, database: Database, force_dry: bool) -> Result<()> {
-    let can_run = config.management_enabled || config.fixture_path.is_some();
+pub(crate) async fn run(config: Config, config_path: PathBuf, database: Database) -> Result<()> {
+    let can_run = config.apply || config.fixture_path.is_some();
     let interval_seconds = config.interval_seconds;
     let (schedule, mut schedule_changes) = watch::channel(interval_seconds);
     let state = AppState {
         config: Arc::new(Mutex::new(config.clone())),
         config_path,
         database,
-        force_dry,
         schedule,
         runner: Arc::new(Semaphore::new(1)),
+        startup_connections: watch::channel(BTreeMap::new()).0,
         status: Arc::new(Mutex::new(RunStatus {
             can_run,
             running: false,
@@ -78,6 +78,9 @@ pub(crate) async fn run(config: Config, config_path: PathBuf, database: Database
         .route("/api/webhooks/{origin}", post(arr_hook))
         .route("/api/trackers", get(trackers).post(set_tracker_alias))
         .route("/api/settings", get(settings).post(set_settings))
+        .route("/api/integrations/{name}", post(integration))
+        .route("/api/integrations/status/{name}", get(startup_connection))
+        .route("/api/qbittorrent/test", post(test_qbittorrent))
         .with_state(state.clone());
 
     let index_file = config.web_dir.join("index.html");
@@ -87,15 +90,46 @@ pub(crate) async fn run(config: Config, config_path: PathBuf, database: Database
         .fallback_service(static_files)
         .layer(TraceLayer::new_for_http());
 
-    if config.management_enabled {
+    for name in ["qbittorrent", "autobrr", "sonarr", "radarr"] {
+        let config = config.clone();
+        let database = state.database.clone();
+        let status = state.startup_connections.clone();
+        task::spawn(async move {
+            let result = task::spawn_blocking(move || check_startup_connection(&config, &database, name)).await;
+            let value = match result {
+                Ok(Ok(Some(report))) => json!({"state":"ok", "report":report}),
+                Ok(Ok(None)) => json!({"state":"unconfigured"}),
+                Ok(Err(error)) => json!({"state":"error", "error":format!("{error:#}")}),
+                Err(_) => json!({"state":"error", "error":"Connection check failed"}),
+            };
+            status.send_modify(|results| { results.entry(name.to_owned()).or_insert(value); });
+        });
+    }
+
+    {
         let worker = state.clone();
         task::spawn(async move {
-            start_cycle(&worker, "scheduled").await;
+            if { let cfg = worker.config.lock().await; cfg.apply && cfg.fixture_path.is_none() } {
+                let permit = worker.runner.clone().acquire_owned().await.expect("runner closed");
+                let config = worker.config.lock().await.clone();
+                let database = worker.database.clone();
+                let _ = task::spawn_blocking(move || {
+                    for name in crate::integrations::SERVICES {
+                        if crate::integrations::service(&config, name).is_some_and(|service| !service.address.is_empty()) {
+                            if let Err(error) = crate::integrations::execute(&config, &database, name, None, crate::integrations::Operation::Connect) {
+                                tracing::warn!(service = name, error = ?error, "integration setup failed");
+                            }
+                        }
+                    }
+                }).await;
+                drop(permit);
+                start_cycle(&worker, "scheduled").await;
+            }
             loop {
                 let seconds = *schedule_changes.borrow_and_update();
                 tokio::select! {
                     _ = sleep(Duration::from_secs(seconds)) => {
-                        if !start_cycle(&worker, "scheduled").await {
+                        if { let cfg = worker.config.lock().await; cfg.apply && cfg.fixture_path.is_none() } && !start_cycle(&worker, "scheduled").await {
                             tracing::info!("scheduled management cycle skipped: already running");
                         }
                     }
@@ -105,8 +139,6 @@ pub(crate) async fn run(config: Config, config_path: PathBuf, database: Database
                 }
             }
         });
-    } else {
-        tracing::info!("periodic management worker disabled; serving stored dashboard only");
     }
 
     tracing::info!(
@@ -128,6 +160,8 @@ async fn start_cycle(state: &AppState, trigger: &'static str) -> bool {
         return false;
     };
     {
+        let config = state.config.lock().await;
+        if !config.apply && config.fixture_path.is_none() { return false; }
         let mut status = state.status.lock().await;
         status.running = true;
         status.started_at = Some(now_unix());
@@ -138,10 +172,9 @@ async fn start_cycle(state: &AppState, trigger: &'static str) -> bool {
     task::spawn(async move {
         let config = state.config.lock().await.clone();
         let database = state.database.clone();
-        let force_dry = state.force_dry;
         let result = task::spawn_blocking(move || {
             let mode = if config.fixture_path.is_some() { "fixture" }
-                else if config.dry_run || force_dry { "dry" } else { "live" };
+                else if !config.apply { "dry" } else { "live" };
             let started = Instant::now();
             let record_id = database.begin_management_run(trigger, mode, now_unix())?;
             let outcome = (|| {
@@ -150,7 +183,7 @@ async fn start_cycle(state: &AppState, trigger: &'static str) -> bool {
                 } else {
                     Some(crate::load_password(&config, &database)?)
                 };
-                run_management_cycle(&config, &database, password.as_deref(), force_dry)
+                run_management_cycle(&config, &database, password.as_deref())
             })();
             if let Err(error) = database.finish_management_run(
                 record_id, started.elapsed().as_millis() as u64, &outcome,
@@ -282,11 +315,6 @@ async fn dashboard(State(state): State<AppState>) -> Response<Body> {
 }
 
 async fn save_hook(state: AppState, record: Result<Option<autobrr::Acquisition>>) -> impl IntoResponse {
-    let config = state.config.lock().await.clone();
-    if state.force_dry || config.fixture_path.is_some() {
-        return StatusCode::FORBIDDEN;
-    }
-    if config.dry_run { return StatusCode::FORBIDDEN; }
     match record {
         Ok(Some(record)) => match task::spawn_blocking(move || -> Result<StatusCode> {
             state.database.store_acquisition(&record)?;
@@ -309,23 +337,25 @@ async fn arr_hook(State(state): State<AppState>, Path(origin): Path<String>, Jso
     save_hook(state, autobrr::from_arr(&origin, &payload)).await.into_response()
 }
 
-fn settings_json(config: &Config, database: &Database, force_dry: bool) -> Result<serde_json::Value> {
+fn settings_json(config: &Config, database: &Database) -> Result<serde_json::Value> {
     let mut categories: std::collections::BTreeSet<String> = database.load_analytics()?.torrents.values()
         .map(|t| crate::config::base_category(&t.category).to_owned()).filter(|c| !c.is_empty()).collect();
     categories.extend(config.managed_categories.iter().cloned());
     categories.extend(database.available_categories()?);
     Ok(json!({
         "available_categories": categories,
-        "preview_locked": force_dry || config.fixture_path.is_some(),
-        "password_locked": config.password_file.is_some(),
-        "password_set": config.password_file.is_some() || database.qbittorrent_password()?.is_some(),
+        "integrations": crate::integrations::settings(config, database)?,
+        "webhook_address": config.webhook_address,
+        "apply_locked": config.fixture_path.is_some(),
+        "password_locked": config.qbittorrent.password_file.is_some(),
+        "password_set": config.qbittorrent.password_file.is_some() || database.qbittorrent_password()?.is_some(),
         "theme": config.theme,
         "hide_public_trackers": config.hide_public_trackers,
         "management": {
-            "qbittorrent_address": config.qbittorrent_address,
-            "username": config.username,
+            "qbittorrent_address": config.qbittorrent.address,
+            "username": config.qbittorrent.username,
             "disk_path": config.disk_path,
-            "dry_run": config.dry_run || force_dry || config.fixture_path.is_some(),
+            "apply": config.apply && config.fixture_path.is_none(),
             "interval_seconds": config.interval_seconds,
             "grace_days": config.grace_days,
             "high_watermark": config.high_watermark,
@@ -338,7 +368,7 @@ fn settings_json(config: &Config, database: &Database, force_dry: bool) -> Resul
 async fn settings(State(state): State<AppState>) -> impl IntoResponse {
     let config = state.config.lock().await.clone();
     match task::spawn_blocking(move || -> Result<_> {
-        settings_json(&config, &state.database, state.force_dry)
+        settings_json(&config, &state.database)
     }).await {
         Ok(Ok(value)) => ([(CACHE_CONTROL, "no-store")], Json(value)).into_response(),
         _ => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
@@ -346,19 +376,31 @@ async fn settings(State(state): State<AppState>) -> impl IntoResponse {
 }
 
 #[derive(Deserialize)]
+struct IntegrationSettingsInput {
+    address: String,
+    #[serde(default)]
+    api_key: String,
+    filter_ids: Option<Vec<u64>>,
+}
+
+#[derive(Deserialize)]
 struct SettingsInput {
     #[serde(flatten)]
     preferences: Preferences,
     password: Option<String>,
+    webhook_address: Option<String>,
+    #[serde(default)]
+    integrations: std::collections::BTreeMap<String, IntegrationSettingsInput>,
     #[serde(default)]
     reset: bool,
 }
 
 async fn set_settings(State(state): State<AppState>, Json(input): Json<SettingsInput>) -> impl IntoResponse {
-    let SettingsInput { preferences: patch, password, reset } = input;
+    let SettingsInput { preferences: patch, password, webhook_address, integrations, reset } = input;
+    let Ok(_permit) = state.runner.clone().try_acquire_owned() else { return (StatusCode::CONFLICT, Json(json!({"error":"A run is in progress"}))).into_response(); };
     let mut current = state.config.lock().await;
     if current.fixture_path.is_some() { return StatusCode::FORBIDDEN.into_response(); }
-    let config = if reset {
+    let mut config = if reset {
         match current.reload(&state.config_path) {
             Ok(config) => config,
             Err(error) => {
@@ -372,26 +414,62 @@ async fn set_settings(State(state): State<AppState>, Json(input): Json<SettingsI
         config
     };
     let password = if reset { None } else { password };
+    let mut keys = Vec::new();
+    if !reset {
+        if let Some(address) = webhook_address {
+            config.webhook_address = address.trim().to_owned();
+        }
+        for (name, input) in integrations {
+            let Some(service) = crate::integrations::service_mut(&mut config, &name) else {
+                return (StatusCode::BAD_REQUEST, Json(json!({"error":"Unknown integration"}))).into_response();
+            };
+            service.address = input.address.trim().to_owned();
+            service.filter_ids = input.filter_ids;
+            if !input.api_key.is_empty() {
+                if service.api_key_file.is_some() {
+                    return (StatusCode::BAD_REQUEST, Json(json!({"error":"API key is managed externally"}))).into_response();
+                }
+                if input.api_key.trim().is_empty() || input.api_key.contains(['\r', '\n']) {
+                    return (StatusCode::BAD_REQUEST, Json(json!({"error":"Invalid API key"}))).into_response();
+                }
+                keys.push((name, input.api_key.trim().to_owned()));
+            }
+        }
+    }
     if let Err(error) = config.validate() {
         return (StatusCode::BAD_REQUEST, Json(json!({"error": error}))).into_response();
     }
-    if password.is_some() && config.password_file.is_some() {
+    if password.is_some() && config.qbittorrent.password_file.is_some() {
         return (StatusCode::BAD_REQUEST, Json(json!({"error": "qBittorrent password is managed by a file"}))).into_response();
     }
     if password.as_ref().is_some_and(|value| value.contains(['\r', '\n'])) {
         return (StatusCode::BAD_REQUEST, Json(json!({"error": "Password cannot contain line breaks"}))).into_response();
     }
+    let mut changed_connections = Vec::new();
+    if reset || password.is_some() || config.qbittorrent.address != current.qbittorrent.address
+        || config.qbittorrent.username != current.qbittorrent.username {
+        changed_connections.push("qbittorrent");
+    }
+    for name in crate::integrations::SERVICES {
+        let old = crate::integrations::service(&current, name).unwrap();
+        let new = crate::integrations::service(&config, name).unwrap();
+        if reset || new.address != old.address || new.filter_ids != old.filter_ids
+            || config.webhook_address != current.webhook_address || keys.iter().any(|(key, _)| key == name) {
+            changed_connections.push(name);
+        }
+    }
     let database = state.database.clone();
-    let force_dry = state.force_dry;
     let saved = config.clone();
     match task::spawn_blocking(move || -> Result<_> {
-        if let Some(password) = password.as_deref() {
-            database.set_qbittorrent_password(password)?;
-        }
-        settings_json(&saved, &database, force_dry)
+        database.set_credentials(password.as_deref(), &keys)?;
+        settings_json(&saved, &database)
     }).await {
         Ok(Ok(value)) => {
             *current = config.clone();
+            state.startup_connections.send_modify(|results| {
+                for name in changed_connections { results.insert(name.to_owned(), json!({"state":"idle"})); }
+            });
+            state.status.lock().await.can_run = config.apply || config.fixture_path.is_some();
             state.schedule.send_if_modified(|seconds| {
                 if *seconds == config.interval_seconds { false } else { *seconds = config.interval_seconds; true }
             });
@@ -408,6 +486,123 @@ async fn set_settings(State(state): State<AppState>, Json(input): Json<SettingsI
     }
 }
 
+async fn integration(State(state): State<AppState>, Path(name): Path<String>, Json(input): Json<crate::integrations::Request>) -> impl IntoResponse {
+    use crate::integrations::{self, Operation};
+    if !integrations::SERVICES.contains(&name.as_str()) { return StatusCode::NOT_FOUND.into_response(); }
+    let operation = input.operation;
+    let _permit = if operation == Operation::Inspect { None } else {
+        let Ok(permit) = state.runner.clone().try_acquire_owned() else { return (StatusCode::CONFLICT, Json(json!({"error":"A run is in progress"}))).into_response(); };
+        Some(permit)
+    };
+    let mut cfg = state.config.lock().await.clone();
+    let saved_service = integrations::service(&cfg, &name).unwrap().clone();
+    let saved_callback = cfg.webhook_address.clone();
+    let supplied = if operation == Operation::Inspect {
+        let service = integrations::service_mut(&mut cfg, &name).unwrap();
+        if let Some(address) = input.address {
+            service.address = address.trim().to_owned();
+        }
+        if name == "autobrr" {
+            service.filter_ids = input.filter_ids;
+        }
+        if input.api_key.as_ref().is_some_and(|key| key.trim().is_empty() || key.contains(['\r', '\n'])) {
+            return (StatusCode::BAD_REQUEST, Json(json!({"error":"Invalid API key"}))).into_response();
+        }
+        if service.api_key_file.is_some() && input.api_key.is_some() {
+            return (StatusCode::BAD_REQUEST, Json(json!({"error":"API key is managed externally"}))).into_response();
+        }
+        if let Some(address) = input.webhook_address {
+            cfg.webhook_address = address.trim().to_owned();
+        }
+        input.api_key
+    } else {
+        None
+    };
+    if let Err(error) = cfg.validate() {
+        return (StatusCode::BAD_REQUEST, Json(json!({"error":error}))).into_response();
+    }
+    let service = integrations::service(&cfg, &name).unwrap();
+    let saved = supplied.is_none() && service.address == saved_service.address
+        && service.filter_ids == saved_service.filter_ids && cfg.webhook_address == saved_callback;
+    let db = state.database.clone();
+    let service_name = name.clone();
+    let result = task::spawn_blocking(move || {
+        integrations::execute(&cfg, &db, &service_name, supplied.as_deref(), operation)
+    }).await;
+    if saved {
+        let value = match &result {
+            Ok(Ok(report)) => json!({"state":"ok", "report":report}),
+            Ok(Err(error)) => json!({"state":"error", "error":format!("{error:#}")}),
+            Err(_) => json!({"state":"error", "error":"Connection check failed"}),
+        };
+        state.startup_connections.send_modify(|results| { results.insert(name, value); });
+    }
+    match result {
+        Ok(Ok(report)) => ([(CACHE_CONTROL,"no-store")],Json(report)).into_response(),
+        Ok(Err(error)) => (StatusCode::BAD_REQUEST, Json(json!({"error":format!("{error:#}")}))).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+fn check_qbittorrent(cfg: &Config, db: &Database, supplied: Option<String>) -> Result<()> {
+    let password = if cfg.qbittorrent.password_file.is_some() || supplied.is_none() {
+        crate::load_password(cfg, db)?
+    } else { supplied.unwrap() };
+    let conn = crate::qbittorrent::ConnectionInfo::new(&cfg.qbittorrent.address, None, std::path::Path::new(&cfg.disk_path))?;
+    crate::qbittorrent::login(&conn, &cfg.qbittorrent.username, &password)?;
+    crate::qbittorrent::get_categories(&conn)?;
+    Ok(())
+}
+
+fn check_startup_connection(cfg: &Config, db: &Database, name: &str) -> Result<Option<serde_json::Value>> {
+    if cfg.fixture_path.is_some() { return Ok(None); }
+    if name == "qbittorrent" {
+        if cfg.qbittorrent.password_file.is_none() && db.qbittorrent_password()?.is_none() {
+            return Ok(None);
+        }
+        check_qbittorrent(cfg, db, None)?;
+        return Ok(Some(json!({"connected":true})));
+    }
+    let service = crate::integrations::service(cfg, name).context("Unknown integration")?;
+    if service.address.is_empty() || (service.api_key_file.is_none() && db.integration_key(name)?.is_none()) {
+        return Ok(None);
+    }
+    crate::integrations::execute(cfg, db, name, None, crate::integrations::Operation::Inspect).map(Some)
+}
+
+async fn startup_connection(State(state): State<AppState>, Path(name): Path<String>) -> impl IntoResponse {
+    if name != "qbittorrent" && !crate::integrations::SERVICES.contains(&name.as_str()) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let mut status = state.startup_connections.subscribe();
+    let value = match status.wait_for(|results| results.contains_key(&name)).await {
+        Ok(results) => results.get(&name).cloned().unwrap_or_else(|| json!({"state":"idle"})),
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    ([(CACHE_CONTROL, "no-store")], Json(value)).into_response()
+}
+
+#[derive(Deserialize)]
+struct QbitTest { address: String, username: String, password: Option<String> }
+async fn test_qbittorrent(State(state): State<AppState>, Json(input): Json<QbitTest>) -> impl IntoResponse {
+    let mut cfg = state.config.lock().await.clone();
+    let saved = cfg.qbittorrent.address == input.address && cfg.qbittorrent.username == input.username && input.password.is_none();
+    cfg.qbittorrent.address = input.address;
+    cfg.qbittorrent.username = input.username;
+    if let Err(error) = cfg.validate() { return (StatusCode::BAD_REQUEST,Json(json!({"error":error}))).into_response(); }
+    let db = state.database.clone();
+    let result = task::spawn_blocking(move || check_qbittorrent(&cfg, &db, input.password)).await;
+    if saved {
+        let value = match &result {
+            Ok(Ok(())) => json!({"state":"ok", "report":{"connected":true}}),
+            Ok(Err(error)) => json!({"state":"error", "error":format!("{error:#}")}),
+            Err(_) => json!({"state":"error", "error":"Connection check failed"}),
+        };
+        state.startup_connections.send_modify(|results| { results.insert("qbittorrent".into(), value); });
+    }
+    match result { Ok(Ok(())) => Json(json!({"connected":true})).into_response(), Ok(Err(error)) => (StatusCode::BAD_REQUEST,Json(json!({"error":format!("{error:#}")}))).into_response(), Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response() }
+}
+
 async fn trackers(State(state): State<AppState>) -> impl IntoResponse {
     let config = state.config.lock().await.clone();
     match task::spawn_blocking(move || -> Result<_> {
@@ -419,7 +614,7 @@ async fn trackers(State(state): State<AppState>) -> impl IntoResponse {
         let mut primary_hosts: BTreeSet<_> = BTreeSet::new();
         let mut groups: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for torrent in analytics.torrents.values() {
-            let label = if torrent.is_private == Some(false) { "Public".to_owned() } else {
+            let label = if crate::config::is_public(torrent.is_private, &torrent.tracker, &torrent.tracker_domains) { "Public".to_owned() } else {
                 primary_hosts.insert(torrent.tracker.clone());
                 tracker_label(&cfg, &torrent.tracker)
             };
@@ -501,3 +696,31 @@ async fn shutdown_signal() {
     tracing::info!("shutdown signal received");
 }
 
+
+#[cfg(test)]
+mod settings_tests {
+    use super::*;
+
+    #[test]
+    fn settings_can_save_multiple_integrations_with_management() {
+        let input: SettingsInput = serde_json::from_value(json!({
+            "grace_days": 14,
+            "webhook_address": "http://graine:3000",
+            "password": "qbit-secret",
+            "integrations": {
+                "autobrr": {"address":"http://autobrr:7474", "api_key":"new-key", "filter_ids":[1, 3]},
+                "sonarr": {"address":"http://sonarr:8989", "filter_ids":null}
+            }
+        })).unwrap();
+        assert_eq!(input.preferences.grace_days, Some(14));
+        assert_eq!(input.webhook_address.as_deref(), Some("http://graine:3000"));
+        assert_eq!(input.password.as_deref(), Some("qbit-secret"));
+        assert_eq!(input.integrations["autobrr"].filter_ids.as_deref(), Some(&[1, 3][..]));
+        assert_eq!(input.integrations["autobrr"].api_key, "new-key");
+        assert!(input.integrations["sonarr"].api_key.is_empty());
+        assert!(!input.integrations.contains_key("radarr"));
+        let theme_only: SettingsInput = serde_json::from_value(json!({"theme":"dark"})).unwrap();
+        assert!(theme_only.integrations.is_empty());
+        assert!(theme_only.password.is_none());
+    }
+}

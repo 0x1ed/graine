@@ -1,12 +1,24 @@
-qbittorrent_address = "http://127.0.0.1:8080"
 disk_path = "./fixtures/disk"
 high_watermark = 0.85
 low_watermark = 0.82
 grace_days = 7
 managed_categories = ["autobrr", "sonarr", "radarr"]
 
-management_enabled = false
-interval_seconds = 3600
-listen = "127.0.0.1:3000"
+apply = false
 database_path = "./data/dev.sqlite3"
-dry_run = true
+
+[qbittorrent]
+address = "http://127.0.0.1:8282"
+password_file = "./secrets/qbittorrent-pw"
+
+[autobrr]
+address = "http://127.0.0.1:7474"
+api_key_file = "./secrets/autobrr-api-key"
+
+[sonarr]
+address = "http://127.0.0.1:8989"
+api_key_file = "./secrets/sonarr-api-key"
+
+[radarr]
+address = "http://127.0.0.1:7878"
+api_key_file = "./secrets/radarr-api-key"

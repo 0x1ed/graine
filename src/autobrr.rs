@@ -128,7 +128,7 @@ pub(crate) fn report(cfg: &Config, db: &Database) -> Result<Value> {
     let acquisitions: Vec<_> = db.load_acquisitions()?.into_iter().filter_map(|record| {
         let tracker = record.tracker?;
         let tracker = analytics.torrents.get(&record.hash).filter(|t| Some(t.added_on) == record.added_on)
-            .map(|t| if t.is_private == Some(false) { "public".to_owned() } else { t.tracker.clone() }).unwrap_or(tracker);
+            .map(|t| if crate::config::is_public(t.is_private, &t.tracker, &t.tracker_domains) { "public".to_owned() } else { t.tracker.clone() }).unwrap_or(tracker);
         let release = record.release?;
         let mut row = serde_json::to_value(release).ok()?;
         row["indexer"] = json!(tracker_label(cfg, &tracker));

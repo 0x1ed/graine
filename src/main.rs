@@ -4,6 +4,7 @@ mod config;
 mod dashboard;
 mod db;
 mod engine;
+mod integrations;
 mod model;
 mod qbittorrent;
 mod server;
@@ -21,7 +22,6 @@ const DEFAULT_CONFIG_PATH: &str = "/etc/graine/config.toml";
 struct Cli {
     config_path: PathBuf,
     once: bool,
-    dry: bool,
 }
 
 #[tokio::main]
@@ -40,7 +40,7 @@ async fn main() -> Result<()> {
 
     if cli.once {
         let mode = if config.fixture_path.is_some() { "fixture" }
-            else if config.dry_run || cli.dry { "dry" } else { "live" };
+            else if !config.apply { "dry" } else { "live" };
         let record_id = database.begin_management_run("once", mode, util::now_unix())?;
         let start = Instant::now();
         let result = (|| {
@@ -49,7 +49,7 @@ async fn main() -> Result<()> {
             } else {
                 Some(load_password(&config, &database)?)
             };
-            engine::run_management_cycle(&config, &database, password.as_deref(), cli.dry)
+            engine::run_management_cycle(&config, &database, password.as_deref())
         })();
         if let Err(error) = database.finish_management_run(
             record_id, start.elapsed().as_millis() as u64, &result,
@@ -63,11 +63,11 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
-    server::run(config, cli.config_path, database, cli.dry).await
+    server::run(config, cli.config_path, database).await
 }
 
 pub(crate) fn load_password(config: &Config, database: &Database) -> Result<String> {
-    let password = match &config.password_file {
+    let password = match &config.qbittorrent.password_file {
         Some(path) => fs::read_to_string(path)
             .with_context(|| format!("cannot read qBittorrent password file {}", path.display()))?
             .trim_end_matches(['\r', '\n']).to_owned(),
@@ -84,7 +84,6 @@ fn parse_args() -> Result<Cli> {
     let mut cli = Cli {
         config_path: PathBuf::from(DEFAULT_CONFIG_PATH),
         once: false,
-        dry: false,
     };
     let mut args = env::args().skip(1);
     let mut positional_config_seen = false;
@@ -98,20 +97,17 @@ fn parse_args() -> Result<Cli> {
                 );
             }
             "--once" => cli.once = true,
-            "--dry" => cli.dry = true,
             "--help" | "-h" => {
                 println!(
-                    "Usage: graine [--config PATH] [--once] [--dry]\n\n\
+                    "Usage: graine [--config PATH] [--once]\n\n\
                      Defaults to {DEFAULT_CONFIG_PATH}. Without --once, starts the web server\n\
                      and runs the management cycle immediately, then every interval_seconds.\n\
-                     --dry forces scheduled cycles to preview without deleting or persisting state.\n\
                      Configure fixture_path to run against a local read-only qBittorrent snapshot."
                 );
                 std::process::exit(0);
             }
             value if value.starts_with('-') => bail!("unknown option: {value}"),
             value if !positional_config_seen => {
-                // Preserve the previous `graine config.toml [--dry]` invocation as a convenience.
                 cli.config_path = PathBuf::from(value);
                 positional_config_seen = true;
             }
@@ -130,7 +126,7 @@ mod password_tests {
     #[test]
     fn password_storage_is_sqlite_and_file_configuration_wins() {
         let mut config: Config = toml::from_str(r#"
-            qbittorrent_address = "http://localhost:8080"
+            qbittorrent.address = "http://localhost:8080"
             disk_path = "/data"
             managed_categories = ["radarr"]
         "#).unwrap();
@@ -147,9 +143,9 @@ mod password_tests {
         assert_eq!(load_password(&config, &database).unwrap(), "replacement");
         let managed = dir.join("secret");
         fs::write(&managed, "external\n").unwrap();
-        config.password_file = Some(managed);
+        config.qbittorrent.password_file = Some(managed);
         assert_eq!(load_password(&config, &database).unwrap(), "external");
-        config.password_file = None;
+        config.qbittorrent.password_file = None;
         database.set_qbittorrent_password("").unwrap();
         assert!(load_password(&config, &database).is_err());
         fs::remove_dir_all(dir).unwrap();

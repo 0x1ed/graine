@@ -193,13 +193,13 @@ pub(crate) fn public_only_hosts(state: &AnalyticsState, events: &[ActivityEvent]
     let mut public = HashSet::new();
     let mut other = HashSet::new();
     for torrent in state.torrents.values() {
-        let hosts = if torrent.is_private == Some(false) { &mut public } else { &mut other };
+        let hosts = if crate::config::is_public(torrent.is_private, &torrent.tracker, &torrent.tracker_domains) { &mut public } else { &mut other };
         hosts.insert(torrent.tracker.clone());
         hosts.extend(torrent.tracker_domains.iter().cloned());
     }
     for event in events {
         let is_public = state.torrents.get(&event.hash)
-            .is_some_and(|torrent| torrent.is_private == Some(false));
+            .map_or_else(|| crate::config::known_public_tracker(&event.tracker), |torrent| crate::config::is_public(torrent.is_private, &torrent.tracker, &torrent.tracker_domains));
         let hosts = if is_public || event.tracker == "public" { &mut public } else { &mut other };
         hosts.insert(event.tracker.clone());
     }
@@ -219,7 +219,7 @@ fn all_time_baseline(
     let mut baseline = BTreeMap::<String, TrackerHistoryTotals>::new();
     for (hash, torrent) in &state.torrents {
         let totals = observed.get(hash.as_str()).cloned().unwrap_or_default();
-        let tracker = label(if torrent.is_private == Some(false) { "public" } else { &torrent.tracker });
+        let tracker = label(if crate::config::is_public(torrent.is_private, &torrent.tracker, &torrent.tracker_domains) { "public" } else { &torrent.tracker });
         baseline.entry(tracker).or_default().add(
             torrent.all_time_uploaded_bytes.saturating_sub(totals.uploaded_bytes),
             torrent.all_time_downloaded_bytes.saturating_sub(totals.downloaded_bytes),
@@ -323,7 +323,7 @@ fn all_time_period(
         .map(|(hash, torrent)| LeaderboardEntry {
             hash: hash.clone(),
             name: torrent.name.clone(),
-            tracker: label(if torrent.is_private == Some(false) { "public" } else { &torrent.tracker }),
+            tracker: label(if crate::config::is_public(torrent.is_private, &torrent.tracker, &torrent.tracker_domains) { "public" } else { &torrent.tracker }),
             category: torrent.category.clone(),
             is_cross_seed: torrent.category.ends_with(".cross"),
             uploaded_bytes: torrent.all_time_uploaded_bytes,
@@ -396,11 +396,13 @@ fn activity_period(
 fn classified_events(state: &AnalyticsState, events: &[ActivityEvent]) -> Vec<ActivityEvent> {
     events.iter().cloned().map(|mut event| {
         if let Some(torrent) = state.torrents.get(&event.hash) {
-            if torrent.is_private == Some(false) {
+            if crate::config::is_public(torrent.is_private, &torrent.tracker, &torrent.tracker_domains) {
                 event.tracker = "public".into();
             } else if event.added_on == 0 || event.added_on == torrent.added_on {
                 event.tracker.clone_from(&torrent.tracker);
             }
+        } else if crate::config::known_public_tracker(&event.tracker) {
+            event.tracker = "public".into();
         }
         event
     }).collect()
@@ -441,7 +443,7 @@ mod public_tracker_tests {
     #[test]
     fn known_public_history_is_grouped_without_changing_totals() {
         let cfg: Config = toml::from_str(r#"
-            qbittorrent_address = "http://localhost:8080"
+            qbittorrent.address = "http://localhost:8080"
             disk_path = "/data"
             managed_categories = ["radarr"]
         "#).unwrap();
@@ -470,7 +472,7 @@ mod public_tracker_tests {
     #[test]
     fn regrouping_does_not_change_raw_counters() {
         let mut cfg: Config = toml::from_str(r#"
-            qbittorrent_address = "http://localhost:8080"
+            qbittorrent.address = "http://localhost:8080"
             disk_path = "/data"
             managed_categories = ["radarr"]
         "#).unwrap();

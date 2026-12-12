@@ -104,7 +104,7 @@ type Theme = "system" | "light" | "dark";
 type Preferences = {
   theme?: Theme | null;
   hide_public_trackers?: boolean | null;
-  dry_run?: boolean | null;
+  apply?: boolean | null;
   interval_seconds?: number | null;
   grace_days?: number | null;
   high_watermark?: number | null;
@@ -115,19 +115,57 @@ type Preferences = {
   disk_path?: string | null;
   password?: string;
   reset?: boolean;
+  webhook_address?: string;
+  integrations?: Partial<Record<IntegrationName, IntegrationDraft>>;
 };
+const INTEGRATIONS = ["autobrr", "sonarr", "radarr"] as const;
+type IntegrationName = typeof INTEGRATIONS[number];
+type IntegrationDraft = { address: string; api_key: string; filter_ids: number[] | null };
+const SERVICE_LABELS = { qbittorrent: "qBittorrent", autobrr: "Autobrr", sonarr: "Sonarr", radarr: "Radarr" } as const;
+type ServiceName = keyof typeof SERVICE_LABELS;
+const validAddress = (address: string) => /^https?:\/\/[^\s]+$/.test(address.trim());
+function integrationDrafts(settings: SettingsData): Record<IntegrationName, IntegrationDraft> {
+  return Object.fromEntries(INTEGRATIONS.map(name => [name, { address: settings.integrations[name].address, api_key: "", filter_ids: settings.integrations[name].filter_ids }])) as Record<IntegrationName, IntegrationDraft>;
+}
+type IntegrationConfig = { address: string; key_locked: boolean; key_set: boolean; last_received_at: number | null; filter_ids: number[] | null };
+type IntegrationReport = { connected: boolean | number; callback: string; filters?: { id: number; name: string; selected: boolean; connected: boolean }[] };
+type ConnectionStatus = { state: "idle" | "unconfigured" | "checking" | "ok" | "error"; report?: IntegrationReport; error?: string };
+const SERVICE_NAMES = Object.keys(SERVICE_LABELS) as ServiceName[];
+const ConnectionContext = createContext<{
+  statuses: Partial<Record<ServiceName, ConnectionStatus>>;
+  check: (name: ServiceName, url: string, body?: unknown) => Promise<boolean>;
+  invalidate: (name: ServiceName) => void;
+}>({ statuses: {}, check: async () => false, invalidate: () => {} });
+
+function connectionLabel(status: ConnectionStatus | undefined, t: (key: string) => string) {
+  if (status?.state === "checking") return t("Testing…");
+  if (status?.state === "error") return status.error || t("Connection failed");
+  if (status?.state === "unconfigured") return t("Not configured");
+  if (status?.state !== "ok") return t("Not tested");
+  const connected = status.report?.connected;
+  const webhook = typeof connected === "number" ? `${connected} ${t("connected filters")}` : connected === true ? t("Webhook connected") : connected === false ? t("No webhook connected") : "";
+  return [t("Connection successful"), status.report?.callback ? webhook : ""].filter(Boolean).join(" · ");
+}
+
+function ConnectionDot({ status }: { status?: ConnectionStatus }) {
+  const color = status?.state === "ok" ? "bg-emerald-500" : status?.state === "error" ? "bg-red-500" : status?.state === "checking" ? "bg-amber-400 animate-pulse" : "bg-muted-foreground/50";
+  return <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${color}`} />;
+}
+
 type SettingsData = {
+  integrations: Record<IntegrationName, IntegrationConfig>;
+  webhook_address: string;
   theme: Theme;
   hide_public_trackers: boolean;
   available_categories: string[];
-  preview_locked: boolean;
+  apply_locked: boolean;
   password_locked: boolean;
   password_set: boolean;
   management: {
     qbittorrent_address: string;
     username: string;
     disk_path: string;
-    dry_run: boolean;
+    apply: boolean;
     interval_seconds: number;
     grace_days: number;
     high_watermark: number;
@@ -183,6 +221,41 @@ export default function App() {
   const [trackerError, setTrackerError] = useState("");
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [settingsRevision, setSettingsRevision] = useState(0);
+  const [connectionStatuses, setConnectionStatuses] = useState<Partial<Record<ServiceName, ConnectionStatus>>>({});
+  const connectionVersions = useRef<Partial<Record<ServiceName, number>>>({});
+  const startupChecked = useRef(false);
+  const invalidateConnection = useCallback((name: ServiceName) => {
+    connectionVersions.current[name] = (connectionVersions.current[name] ?? 0) + 1;
+    setConnectionStatuses(previous => ({ ...previous, [name]: { state: "idle" } }));
+  }, []);
+  const checkConnection = useCallback(async (name: ServiceName, url: string, body?: unknown) => {
+    const version = (connectionVersions.current[name] ?? 0) + 1;
+    connectionVersions.current[name] = version;
+    const publish = (status: ConnectionStatus) => {
+      if (connectionVersions.current[name] === version) setConnectionStatuses(previous => ({ ...previous, [name]: status.state === "checking" ? { ...status, report: previous[name]?.report } : status }));
+    };
+    publish({ state: "checking" });
+    try {
+      const response = await fetch(url, body === undefined ? { cache: "no-store" } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.error || `HTTP ${response.status}`);
+      if (body === undefined) {
+        if (!result || !["ok", "idle", "unconfigured", "error"].includes(result.state)) throw new Error("Invalid connection status");
+        publish(result as ConnectionStatus);
+        return result.state === "ok";
+      }
+      publish({ state: "ok", report: result as IntegrationReport });
+      return true;
+    } catch (reason) {
+      publish({ state: "error", error: reason instanceof Error ? reason.message : String(reason) });
+      return false;
+    }
+  }, []);
+  useEffect(() => {
+    if (startupChecked.current) return;
+    startupChecked.current = true;
+    for (const name of SERVICE_NAMES) void checkConnection(name, `/api/integrations/status/${name}`);
+  }, [checkConnection]);
   const [settingsError, setSettingsError] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
   const hidePublic = settings?.hide_public_trackers ?? false;
@@ -209,6 +282,7 @@ export default function App() {
       }
       setSettings(await response.json() as SettingsData);
       if (patch.reset) {
+        SERVICE_NAMES.forEach(invalidateConnection);
         setSettingsRevision(value => value + 1);
         await Promise.all([loadTrackers(), loadDashboard()]);
       }
@@ -309,27 +383,18 @@ export default function App() {
     return <PageState title={t("Loading dashboard")} detail={t("Connecting to the Graine API…")} />;
   }
 
-  if (!dashboard) {
-    return (
-      <PageState
-        title={t("Dashboard unavailable")}
-        detail={error || t("No completed management run has been stored yet.")}
-        action={<Button onClick={() => void loadDashboard(true)} disabled={refreshing}><RefreshCw className="h-4 w-4" /> {t("Retry")}</Button>}
-      />
-    );
-  }
-
-  const run = dashboard.run;
-  const notice = run.mode === "dry"
+  const run = dashboard?.run;
+  const notice = run?.mode === "dry"
     ? { variant: "info" as const, text: t("Dry run — no torrents were removed.") }
-    : run.result === "over_limit"
+    : run?.result === "over_limit"
       ? { variant: "warning" as const, text: t("Disk remains above the high watermark: Graine could not reclaim enough space while keeping torrents within their grace period.") }
       : null;
-  const lastRun = `${t("Last execution")} ${formatDate(run.timestamp, language)}`;
+  const lastRun = run ? `${t("Last execution")} ${formatDate(run.timestamp, language)}` : t("No runs yet");
 
   return (
     <LanguageContext.Provider value={language}>
     <TrackerContext.Provider value={{ groups: trackerSettings?.groups ?? {}, hidePublic }}>
+    <ConnectionContext.Provider value={{ statuses: connectionStatuses, check: checkConnection, invalidate: invalidateConnection }}>
     <main className="min-h-screen bg-background text-foreground">
       <div className="mx-auto max-w-[1280px] px-5 pb-10 sm:px-8 lg:px-10">
         <header className="flex min-h-20 flex-wrap items-center justify-between gap-4 border-b border-border py-4">
@@ -344,7 +409,7 @@ export default function App() {
           </div>
 
           <div className="flex shrink-0 items-center gap-3">
-            <div className="text-right text-xs text-muted-foreground"><div>{t(isRunning ? "Management running" : "Last execution")}</div><div className="font-medium tabular-nums text-foreground">{formatDate(run.timestamp, language)}</div></div>
+            <div className="text-right text-xs text-muted-foreground"><div>{t(isRunning ? "Management running" : "Last execution")}</div><div className="font-medium tabular-nums text-foreground">{run ? formatDate(run.timestamp, language) : "—"}</div></div>
             <Button size="icon" onClick={() => void triggerRun()}
               disabled={isRunning || refreshing}
               title={`${t(runStatus?.can_run ? (isRunning ? "Management running" : "Run management now") : "Refresh dashboard")} · ${lastRun}`}
@@ -375,7 +440,7 @@ export default function App() {
               {t("Manual run failed")}: {runError}
             </div>
           )}
-          {error && (
+          {error && dashboard && (
             <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
               <span>{t("Refresh failed")}: {error}. {t("Showing the last successfully loaded data.")}</span>
               <Button size="sm" variant="outline" onClick={() => void loadDashboard(true)} disabled={refreshing}>Retry</Button>
@@ -383,7 +448,7 @@ export default function App() {
           )}
 
           <TabsContent value="overview">
-            <Overview
+            {dashboard ? <Overview
               dashboard={dashboard}
               trackerPeriod={trackerPeriod}
               setTrackerPeriod={setTrackerPeriod}
@@ -391,17 +456,17 @@ export default function App() {
               setTrackerMetric={setTrackerMetric}
               rankingSearch={rankingSearch}
               setRankingSearch={setRankingSearch}
-            />
+            /> : <Card className="mt-5 p-6 text-sm text-muted-foreground">{t("No completed management run has been stored yet.")}</Card>}
           </TabsContent>
           <TabsContent value="storage">
-            <StoragePage dashboard={dashboard} />
+            {dashboard ? <StoragePage dashboard={dashboard} /> : <Card className="mt-5 p-6 text-sm text-muted-foreground">{t("No completed management run has been stored yet.")}</Card>}
           </TabsContent>
           <TabsContent value="leaderboard">
-            <LeaderboardPage
+            {dashboard ? <LeaderboardPage
               dashboard={dashboard}
               leaderPeriod={leaderPeriod}
               setLeaderPeriod={setLeaderPeriod}
-            />
+            /> : <Card className="mt-5 p-6 text-sm text-muted-foreground">{t("No completed management run has been stored yet.")}</Card>}
           </TabsContent>
           <TabsContent value="runs">
             <ExecutionHistoryPage refreshKey={runStatus?.completed_cycles ?? 0} showAll={showAllRuns} setShowAll={setShowAllRuns} />
@@ -416,6 +481,7 @@ export default function App() {
 
       </div>
     </main>
+    </ConnectionContext.Provider>
     </TrackerContext.Provider>
     </LanguageContext.Provider>
   );
@@ -930,7 +996,7 @@ function SettingsForm({ settings, saving, update, trackers, trackerError, reload
   const [high, setHigh] = useState(String(Math.round(policy.high_watermark * 10000) / 100));
   const [low, setLow] = useState(String(Math.round(policy.low_watermark * 10000) / 100));
   const [interval, setIntervalValue] = useState(String(policy.interval_seconds / 60));
-  const [preview, setPreview] = useState(policy.dry_run);
+  const [applyChanges, setApplyChanges] = useState(policy.apply);
   const [categories, setCategories] = useState(policy.managed_categories);
   const theme = settings.theme;
   const hidePublic = settings.hide_public_trackers;
@@ -938,6 +1004,21 @@ function SettingsForm({ settings, saving, update, trackers, trackerError, reload
   const [username, setUsername] = useState(policy.username);
   const [password, setPassword] = useState("");
   const [diskPath, setDiskPath] = useState(policy.disk_path);
+  const [selectedService, setSelectedService] = useState<ServiceName>("qbittorrent");
+  const [callback, setCallback] = useState(settings.webhook_address);
+  const [drafts, setDrafts] = useState(() => integrationDrafts(settings));
+  const connections = useContext(ConnectionContext);
+  const changeDraft = (name: IntegrationName, change: Partial<IntegrationDraft>) => {
+    if (change.address !== undefined || change.api_key !== undefined) connections.invalidate(name);
+    setDrafts(previous => ({ ...previous, [name]: { ...previous[name], ...change } }));
+  };
+  const [testingQbit, setTestingQbit] = useState(false);
+  const testQbit = async () => {
+    setTestingQbit(true);
+    try {
+      await connections.check("qbittorrent", "/api/qbittorrent/test", { address: address.trim(), username: username.trim(), password: password || undefined });
+    } finally { setTestingQbit(false); }
+  };
   const [confirm, setConfirm] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (confirm) dialog.current?.showModal(); else dialog.current?.close(); }, [confirm]);
@@ -951,11 +1032,26 @@ function SettingsForm({ settings, saving, update, trackers, trackerError, reload
   if (Number(high) / 100 !== policy.high_watermark) patch.high_watermark = Number(high) / 100;
   if (Number(low) / 100 !== policy.low_watermark) patch.low_watermark = Number(low) / 100;
   if (Math.round(Number(interval) * 60) !== policy.interval_seconds) patch.interval_seconds = Math.round(Number(interval) * 60);
-  if (preview !== policy.dry_run && !settings.preview_locked) patch.dry_run = preview;
+  if (applyChanges !== policy.apply && !settings.apply_locked) patch.apply = applyChanges;
   if (JSON.stringify(categories) !== JSON.stringify(policy.managed_categories)) patch.managed_categories = categories;
-  const valid = /^https?:\/\/[^\s]+$/.test(address.trim()) && !!username.trim() && !!diskPath.trim() && grace !== "" && high !== "" && low !== "" && interval !== "" && Number.isSafeInteger(Number(grace)) && Number(grace) >= 0 && Number(low) >= 0 && Number(high) <= 100 && Number(low) < Number(high) && Math.round(Number(interval) * 60) > 0 && Number.isSafeInteger(Math.round(Number(interval) * 60)) && categories.length > 0;
+  if (callback.trim() !== settings.webhook_address) patch.webhook_address = callback.trim();
+  const integrationChanges: Partial<Record<IntegrationName, IntegrationDraft>> = {};
+  for (const name of INTEGRATIONS) {
+    const draft = drafts[name];
+    const original = settings.integrations[name];
+    if (draft.address.trim() !== original.address || draft.api_key || JSON.stringify(draft.filter_ids) !== JSON.stringify(original.filter_ids)) {
+      integrationChanges[name] = { ...draft, address: draft.address.trim() };
+    }
+  }
+  if (Object.keys(integrationChanges).length) patch.integrations = integrationChanges;
+  const valid = validAddress(callback) && INTEGRATIONS.every(name => !drafts[name].address.trim() || validAddress(drafts[name].address)) && validAddress(address) && !!username.trim() && !!diskPath.trim() && grace !== "" && high !== "" && low !== "" && interval !== "" && Number.isSafeInteger(Number(grace)) && Number(grace) >= 0 && Number(low) >= 0 && Number(high) <= 100 && Number(low) < Number(high) && Math.round(Number(interval) * 60) > 0 && Number.isSafeInteger(Math.round(Number(interval) * 60)) && categories.length > 0;
   const reset = async () => { await update({ reset: true }); };
-  const save = async () => { if (await update(patch)) setPassword(""); };
+  const save = async () => {
+    if (await update(patch)) {
+      setPassword("");
+      setDrafts(previous => Object.fromEntries(INTEGRATIONS.map(name => [name, { ...previous[name], api_key: "" }])) as Record<IntegrationName, IntegrationDraft>);
+    }
+  };
   const inputRow = (label: string, value: string, change: (value: string) => void, description?: string) => <SettingRow label={t(label)} description={description ? t(description) : undefined}>
     <input required aria-label={t(label)} className={`${settingInput} w-56 max-w-full sm:w-64`} value={value} onChange={event => change(event.target.value)} />
   </SettingRow>;
@@ -976,25 +1072,44 @@ function SettingsForm({ settings, saving, update, trackers, trackerError, reload
     <TrackerGroups data={trackers} error={trackerError} reload={reload} />
     <form className="space-y-5" onSubmit={event => {
       event.preventDefault();
-      if (!valid) return;
+      if (!valid || saving || !Object.keys(patch).length) return;
       void save();
     }}>
       <section className="space-y-2">
-        <h3 className="text-lg font-semibold">qBittorrent</h3>
-        <Card className="divide-y divide-border/50 px-5">
-          {inputRow("Address", address, setAddress)}
-          {inputRow("Username", username, setUsername)}
+        <h3 className="text-lg font-semibold">{t("Integrations")}</h3>
+        <nav className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg border p-1" aria-label={t("Integrations")}>
+          {SERVICE_NAMES.map(name => {
+            const status = connections.statuses[name];
+            const last = name === "qbittorrent" ? null : settings.integrations[name].last_received_at;
+            const label = [connectionLabel(status, t), last ? `${t("Last acquisition")}: ${formatDate(last, language)}` : ""].filter(Boolean).join(" · ");
+            return <Button key={name} type="button" size="sm" variant="ghost" aria-pressed={selectedService === name} aria-label={`${SERVICE_LABELS[name]}: ${label}`} title={label} className={`shrink-0 gap-2 ${selectedService === name ? "bg-muted text-foreground" : "text-muted-foreground"}`} onClick={() => setSelectedService(name)}><ConnectionDot status={status} />{SERVICE_LABELS[name]}</Button>;
+          })}
+        </nav>
+        <Card className="px-5">
+          <div hidden={selectedService !== "qbittorrent"}>
+          <div className="divide-y divide-border/50">
+          {inputRow("Address", address, value => { connections.invalidate("qbittorrent"); setAddress(value); })}
+          {inputRow("Username", username, value => { connections.invalidate("qbittorrent"); setUsername(value); })}
           <SettingRow label={t("Password")} description={settings.password_locked ? t("Managed externally") : undefined}>
-            <input type="password" autoComplete="new-password" aria-label={t("Password")} disabled={settings.password_locked || saving} placeholder={settings.password_locked ? "••••••••" : settings.password_set ? t("Password saved") : t("Enter password")} className={`${settingInput} w-56 max-w-full sm:w-64 disabled:opacity-50`} value={password} onChange={event => setPassword(event.target.value)} />
+            <input type="password" autoComplete="new-password" aria-label={t("Password")} disabled={settings.password_locked || saving} placeholder={settings.password_locked ? "••••••••" : settings.password_set ? t("Password saved") : t("Enter password")} className={`${settingInput} w-56 max-w-full sm:w-64 disabled:opacity-50`} value={password} onChange={event => { connections.invalidate("qbittorrent"); setPassword(event.target.value); }} />
           </SettingRow>
+          </div>
+          <div className="flex items-center justify-end gap-3 py-3"><Button variant="outline" type="button" size="sm" disabled={testingQbit || !address.trim() || !username.trim()} onClick={() => void testQbit()}>{t("Test connection")}</Button></div>
+          </div>
+          {selectedService !== "qbittorrent" && <div className="border-b border-border/50"><SettingRow label={t("Webhook address")} description={t("Graine's address as seen by the connected services.")}>
+            <input aria-label={t("Webhook address")} className={`${settingInput} w-56 max-w-full sm:w-64`} value={callback} onChange={event => { INTEGRATIONS.forEach(connections.invalidate); setCallback(event.target.value); }} />
+          </SettingRow></div>}
+          {INTEGRATIONS.map(name => <div key={name} hidden={selectedService !== name}>
+            <IntegrationForm name={name} config={settings.integrations[name]} draft={drafts[name]} change={value => changeDraft(name, value)} callback={callback} apply={policy.apply} dirty={!!integrationChanges[name] || !!patch.webhook_address || patch.apply !== undefined} saving={saving} reload={reload} />
+          </div>)}
         </Card>
       </section>
       <section className="space-y-2">
         <h3 className="text-lg font-semibold">{t("Management")}</h3>
         <Card className="divide-y divide-border/50 px-5">
           {inputRow("Managed filesystem", diskPath, setDiskPath, "Filesystem monitored for disk usage.")}
-      <SettingRow label={t("Preview only")} description={t(settings.preview_locked ? "Preview is enforced for this instance." : "Plan deletions without removing torrents or recording transfer activity.")}>
-        <Toggle label={t("Preview only")} hideLabel checked={preview} disabled={saving || settings.preview_locked} onChange={setPreview} />
+      <SettingRow label={t("Apply changes")} description={t("Enable automatic runs, torrent deletion and integration setup.")}>
+        <Toggle label={t("Apply changes")} hideLabel checked={applyChanges} disabled={saving || settings.apply_locked} onChange={setApplyChanges} />
       </SettingRow>
       <SettingRow label={t("Run interval")} description={t("Time between automatic management runs.")}>
         <div className="flex items-center gap-2"><input type="number" min="0.016" step="any" required aria-label={t("Run interval")} className={numberInput} value={interval} onChange={event => setIntervalValue(event.target.value)} /><span className="text-xs text-muted-foreground">{t("minutes")}</span></div>
@@ -1024,9 +1139,43 @@ function SettingsForm({ settings, saving, update, trackers, trackerError, reload
       {confirm && <div className="space-y-4">
         <div><h4 id="settings-confirm-title" className="text-lg font-semibold">{t("Reset settings?")}</h4>
           <p className="mt-1 text-sm text-muted-foreground">{t("Reload the configured settings and discard temporary changes. Password and tracker groups will be kept.")}</p></div>
-        <div className="grid w-full grid-cols-2 gap-2 sm:ml-auto sm:w-72"><Button variant="outline" size="sm" className="h-auto min-h-8 w-full min-w-0 whitespace-normal py-1.5" onClick={() => setConfirm(false)}>{t("Cancel")}</Button><Button size="sm" className="h-auto min-h-8 w-full min-w-0 whitespace-normal py-1.5" variant="destructive" onClick={() => { setConfirm(false); void reset(); }}>{t("Reset settings")}</Button></div>
+        <div className="flex items-stretch justify-end gap-2"><Button variant="outline" size="sm" className="h-auto min-h-8 whitespace-normal py-1.5" onClick={() => setConfirm(false)}>{t("Cancel")}</Button><Button size="sm" className="h-auto min-h-8 whitespace-normal py-1.5" variant="destructive" onClick={() => { setConfirm(false); void reset(); }}>{t("Reset settings")}</Button></div>
       </div>}
     </dialog>
+  </div>;
+}
+
+function IntegrationForm({ name, config, draft, change, callback, apply, dirty, saving, reload }: {
+  name: IntegrationName; config: IntegrationConfig; draft: IntegrationDraft; change: (value: Partial<IntegrationDraft>) => void;
+  callback: string; apply: boolean; dirty: boolean; saving: boolean; reload: () => Promise<void>;
+}) {
+  const language = useLanguage();
+  const t = (key: string) => translate(language, key);
+  const { address, api_key: key, filter_ids: filterIds } = draft;
+  const connections = useContext(ConnectionContext);
+  const report = connections.statuses[name]?.report;
+  const [busy, setBusy] = useState(false);
+  const valid = validAddress(address) && validAddress(callback);
+  const run = async (operation: "inspect" | "connect" | "disconnect") => {
+    setBusy(true);
+    try {
+      const body = operation === "inspect" ? { operation, address: address.trim(), api_key: key || undefined, webhook_address: callback.trim(), filter_ids: filterIds } : { operation };
+      if (await connections.check(name, `/api/integrations/${name}`, body) && operation !== "inspect") await reload();
+    } finally { setBusy(false); }
+  };
+  return <div>
+    <div className="divide-y divide-border/50">
+    <SettingRow label={t("Address")}><input aria-label={t("Address")} className={`${settingInput} w-56 max-w-full sm:w-64`} value={address} disabled={busy || saving} onChange={event => change({ address: event.target.value, filter_ids: null })} /></SettingRow>
+    <SettingRow label={t("API key")} description={config.key_locked ? t("Managed externally") : undefined}><input type="password" autoComplete="new-password" aria-label={t("API key")} className={`${settingInput} w-56 max-w-full sm:w-64 disabled:opacity-50`} value={key} disabled={config.key_locked || busy || saving} placeholder={config.key_set ? "••••••••" : ""} onChange={event => change({ api_key: event.target.value })} /></SettingRow>
+    {report?.filters && <div className="space-y-2 py-3"><div className="flex items-center justify-between gap-2"><div className="text-sm font-medium">{t("Filters")}</div>{filterIds !== null && <Button type="button" size="sm" variant="ghost" disabled={busy || saving} onClick={() => { change({ filter_ids: null }); connections.invalidate(name); }}>{t("Automatic selection")}</Button>}</div><div className="max-h-64 divide-y divide-border/50 overflow-auto rounded-md border">{report.filters.map(filter => <div key={filter.id} className="flex items-center gap-2 px-3 py-2"><span className="flex-1 text-sm">{filter.name}</span>{filter.connected && <Check className="h-4 w-4 text-primary" aria-label={t("Connected")} />}<Toggle label={filter.name} hideLabel checked={filterIds === null ? filter.selected : filterIds.includes(filter.id)} disabled={busy || saving} onChange={enabled => { const current = filterIds ?? report.filters!.filter(f => f.selected).map(f => f.id); change({ filter_ids: enabled ? [...current, filter.id] : current.filter(id => id !== filter.id) }); }} /></div>)}</div></div>}
+    </div>
+    <div className="py-3">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {report && !!report.connected && <Button type="button" variant="ghost" size="sm" disabled={busy || saving || !apply || dirty} onClick={() => void run("disconnect")}>{t("Disconnect")}</Button>}
+        <Button type="button" variant="outline" size="sm" disabled={busy || saving || !valid} onClick={() => void run("inspect")}>{t("Test connection")}</Button>
+        <span title={dirty ? t("Save changes before connecting.") : !apply ? t("Apply changes is off.") : undefined}><Button type="button" size="sm" disabled={busy || saving || !valid || !apply || dirty} onClick={() => void run("connect")}>{t("Connect")}</Button></span>
+      </div>
+    </div>
   </div>;
 }
 
@@ -1095,7 +1244,7 @@ function TrackerGroups({ data, error, reload }: { data: TrackerSettingsData | nu
         {editing.kind !== "rename" && <div className="max-h-32 overflow-auto text-xs text-muted-foreground">{editing.hosts.map(host => <div key={host}>{host}</div>)}</div>}
         {editing.kind !== "split" && <label className="block space-y-1.5 text-sm font-medium"><span>{t("Group name")}</span><input autoFocus aria-label={t("Group name")} value={alias} onChange={event => setAlias(event.target.value)} maxLength={80} required className={`${settingInput} w-full`} /></label>}
         {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
-        <div className="grid w-full grid-cols-2 gap-2 sm:ml-auto sm:w-56"><Button size="sm" className="h-auto min-h-8 w-full min-w-0 whitespace-normal py-1.5" variant="outline" type="button" disabled={saving} onClick={() => setEditing(null)}>{t("Cancel")}</Button><Button size="sm" className="h-auto min-h-8 w-full min-w-0 whitespace-normal py-1.5" type="submit" disabled={saving || (editing.kind !== "split" && (!alias.trim() || isPublic(alias.trim())))}>{t(editing.kind === "split" ? "Split" : editing.kind === "merge" ? "Merge" : "Rename")}</Button></div>
+        <div className="flex items-stretch justify-end gap-2"><Button size="sm" className="h-auto min-h-8 whitespace-normal py-1.5" variant="outline" type="button" disabled={saving} onClick={() => setEditing(null)}>{t("Cancel")}</Button><Button size="sm" className="h-auto min-h-8 whitespace-normal py-1.5" type="submit" disabled={saving || (editing.kind !== "split" && (!alias.trim() || isPublic(alias.trim())))}>{t(editing.kind === "split" ? "Split" : editing.kind === "merge" ? "Merge" : "Rename")}</Button></div>
       </form>}
     </dialog>
   </section>;

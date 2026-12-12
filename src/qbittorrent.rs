@@ -27,7 +27,7 @@ impl ConnectionInfo {
     ) -> Result<Self> {
         let Some(fixture_path) = fixture_path else {
             return Ok(Self::Api {
-                agent: ureq::agent(),
+                agent: Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(30))).max_redirects(0).build().into(),
                 url: url.trim_end_matches('/').to_string(),
             });
         };

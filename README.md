@@ -26,14 +26,14 @@ The interface follows the browser language (French or English) and light/dark pr
 
 ## Install with Docker Compose
 
-A published image is available as `ghcr.io/0x7375/graine:latest` once the GitHub Actions publishing workflow has completed. See [`deploy/`](deploy/) for an example `compose.yaml` and `config.toml` suitable for a Linux Docker or Podman host (including NixOS and UGREEN NAS devices with Docker support).
+A published image is available as `ghcr.io/0x7375/graine:latest` once the GitHub Actions publishing workflow has completed. See [`deploy/`](deploy/) for an example `compose.yaml` suitable for a Linux Docker or Podman host (including NixOS and UGREEN NAS devices with Docker support).
 
 On the host:
 
-1. Copy `deploy/compose.yaml` and `deploy/config.toml` into your chosen directory.
+1. Copy `deploy/compose.yaml` and `config.example.toml` into your chosen directory, naming the latter `config.toml`. Set `web_dir = "/opt/graine/web"` and `apply = false` for initial testing.
 2. Adjust the qBittorrent URL, tracker groups, categories, and absolute `disk_path`. Torrent paths returned by qBittorrent must also exist inside Graine's container; preserve them with a read-only bind mount.
-3. Set the qBittorrent password in Settings, or mount a password file at the configured `password_file`.
-4. Persist `/var/lib/graine` for SQLite. Use `management_enabled = false` for dashboard-only operation. The refresh button reloads stored data without contacting qBittorrent.
+3. Set the qBittorrent password in Settings, or mount a password file at the configured `qbittorrent.password_file`.
+4. Persist `/var/lib/graine` for SQLite. Use `apply = false` for dashboard-only operation. The refresh button reloads stored data without contacting qBittorrent.
 5. Run `docker compose pull && docker compose up -d` and inspect `docker compose logs -f graine`.
 
 The example uses Linux host networking so `127.0.0.1` can reach a local qBittorrent WebUI. A bridged container also works, but requires an accessible qBittorrent address, Axum listening on a container interface, and a published web port. See [`deploy/README.md`](deploy/README.md).
@@ -42,12 +42,12 @@ The example uses Linux host networking so `127.0.0.1` can reach a local qBittorr
 
 ## Configuration
 
-Copy [`config.example.toml`](config.example.toml) and adjust it. By default the executable reads `/etc/graine/config.toml`; override with `--config PATH`. Set the qBittorrent password in Settings, or specify `password_file` to manage it externally. The UI password is stored in SQLite with owner-only database permissions and is never returned by the API. Database backups include the saved password. Keep the settings API restricted to trusted users.
+Copy [`config.example.toml`](config.example.toml) and adjust it. By default the executable reads `/etc/graine/config.toml`; override with `--config PATH`. Set the qBittorrent password in Settings, or specify `qbittorrent.password_file` to manage it externally. The UI password is stored in SQLite with owner-only database permissions and is never returned by the API. Database backups include the saved password. Keep the settings API restricted to trusted users.
 
 | Option | Meaning |
 | --- | --- |
-| `qbittorrent_address` | qBittorrent WebUI base URL |
-| `username` | qBittorrent WebUI username |
+| `qbittorrent.address` | qBittorrent WebUI base URL |
+| `qbittorrent.username` | qBittorrent WebUI username |
 | `disk_path` | Filesystem containing the torrent data; absolute paths must agree with qBittorrent |
 | `managed_categories` | Managed categories, automatically including `.cross` variants |
 | `trackers` | Display groups with a name and announce hosts |
@@ -56,8 +56,9 @@ Copy [`config.example.toml`](config.example.toml) and adjust it. By default the 
 | `high_watermark` / `low_watermark` | Begin eviction above the high threshold, target the low threshold |
 | `grace_days` | Seeding grace period for original torrents |
 | `interval_seconds` | Worker frequency; default **3600** seconds |
-| `management_enabled` | Enable hourly worker (and one cycle immediately on startup); default true |
-| `dry_run` | Preview decisions without deleting or persisting analytics/history |
+| `apply` | Enable scheduled runs, real deletions and webhook provisioning; default true |
+| `webhook_address` | Graine base URL as seen by connected services |
+| `[autobrr]`, `[sonarr]`, `[radarr]` | Optional integration addresses and API key files |
 | `database_path` | Persistent SQLite database path |
 | `listen` / `web_dir` | Axum bind address and compiled React directory |
 | `fixture_path` | Optional local JSON fixture; always read-only, never connects to qBittorrent |
@@ -69,8 +70,8 @@ Copy [`config.example.toml`](config.example.toml) and adjust it. By default the 
 # Run one management cycle
 ./target/release/graine --config ./config.toml --once
 
-# Preview once, without deleting torrents
-./target/release/graine --config ./config.toml --once --dry
+# Preview once, with apply = false in the configuration
+./target/release/graine --config ./config.toml --once
 ```
 
 ### SQLite and backups
@@ -87,6 +88,8 @@ Do not copy only a live `.sqlite3` file while WAL transactions may be pending. D
 
 ## Local development
 
+Copy `config.example.toml` to `config.dev.toml` if needed. Set `apply = false`, `disk_path = "./fixtures/disk"` and `database_path = "./data/dev.sqlite3"` before starting the backend.
+
 Use the Nix development shell, or install Rust, Node.js, pnpm and Watchexec yourself:
 
 ```sh
@@ -96,14 +99,14 @@ make backend-dev    # terminal 1: Axum on http://127.0.0.1:3000
 make frontend-dev   # terminal 2: Vite on http://localhost:5173
 ```
 
-`config.dev.toml` sets `management_enabled = false` and `dry_run = true`; the backend serves the copied database without contacting qBittorrent. The refresh button reloads the snapshot instead of starting management. Vite proxies `/api` requests to Axum. `make back` and `make front` are aliases for the development targets.
+The backend serves the copied database without contacting qBittorrent. The refresh button reloads the snapshot instead of starting management. Vite proxies `/api` requests to Axum. `make back` and `make front` are aliases for the development targets.
 
 For **realistic dashboard data**, stop the local backend and run `make sync` (defaults to `naitoh:/var/lib/graine/graine.sqlite3`; override `GRAINE_HOST` and `GRAINE_DB` as needed). The target uses SQLite `.backup` over SSH, checks the local copy, and replaces `data/dev.sqlite3`. It may prompt for remote sudo. Start `make back` and `make front` afterwards. No live API or filesystem mount is needed to view cached data. Keep the tracker mappings in `config.dev.toml` consistent with the server.
 
 For **UI demos and retention tests**, generate a complete synthetic dataset:
 
 ```sh
-make fixture-run          # regenerate 90 groups / 201 torrents, history and isolated SQLite; runs --once --dry
+make fixture-run          # regenerate 90 groups / 201 torrents, history and isolated SQLite; runs --once
 make fixture-backend-dev  # serve the synthetic dashboard at localhost:3000 (terminal 1)
 make frontend-dev         # Vite frontend at localhost:5173 (terminal 2)
 ```
@@ -140,7 +143,15 @@ parse release names or query indexers. Configure the following webhooks on the s
 trusted network as Graine. The examples assume Graine listens on port 3000 on the
 same host; use a reachable private address if services are in separate containers.
 
-### Autobrr
+### Automatic setup
+
+Open Settings → Integrations and select qBittorrent, Autobrr, Sonarr or Radarr. Enter the connection settings and use Test connection to inspect them without saving. Autobrr selects enabled filters with an enabled qBittorrent action; change the selection if needed. Use the shared Save changes button at the bottom of Settings. Connect installs only Graine-owned actions or notifications using the saved settings. The global Apply changes switch must be on for remote writes.
+
+For declarative setup, configure `[autobrr]`, `[sonarr]`, `[radarr]` with `address` and `api_key_file`. Autobrr needs `filters:read` and `filters:write`; Sonarr and Radarr use their normal API keys. When apply is enabled, configured integrations are reconciled on startup. Set the top-level `webhook_address` if the default `http://127.0.0.1:3000` is not reachable by the services. Optional `autobrr.filter_ids` overrides automatic selection.
+
+The API keys entered through Settings are stored in SQLite; externally configured key files take precedence. Addresses and filter selections changed in the UI last until restart, like other runtime settings. Remote webhooks persist; disconnect removes Graine-owned webhooks. File-configured integrations reconnect on restart. Test connection reads remote configuration; it does not prove that the remote service can deliver a webhook. The last acquisition timestamp reflects actual recorded data.
+
+### Autobrr (manual setup)
 
 For each direct-download filter, keep the qBittorrent action and add a webhook
 POST action pointing to `http://127.0.0.1:3000/api/webhooks/autobrr`.
@@ -149,15 +160,15 @@ into the webhook body. Set the content type to `application/json`. Do not add it
 cross-seed filters. Check an actual acquisition to ensure Autobrr supplies a
 nonempty torrent hash; missing hashes are rejected, not inferred from names.
 
-### Sonarr and Radarr
+### Sonarr and Radarr (manual setup)
 
 In Settings → Connect, create a Webhook with only On Grab enabled. Use
 `http://127.0.0.1:3000/api/webhooks/sonarr` or
 `http://127.0.0.1:3000/api/webhooks/radarr` respectively. The default JSON payload
 is used. Non-qBittorrent downloads are ignored.
 
-No API key or `[autobrr]` config section is needed. The old section can be removed.
-The webhooks require live mode. Do not expose write endpoints to the public internet;
+API keys are optional when installing webhooks manually.
+Incoming webhooks are accepted even when apply = false. Do not expose write endpoints to the public internet;
 restrict them to trusted services using network or reverse-proxy access control.
 
 ### Accounting and statistics
@@ -178,10 +189,9 @@ Public torrents identified by qBittorrent are grouped under Public. Other torren
 are attributed once, to their alphabetically first announce host, grouped by registered
 domain unless a configured group or alias overrides it. The announce hosts are cached
 per acquisition. `[[trackers]]` defines display groups only.
-Use Settings to merge, split or rename private tracker groups, or define `[[trackers]]` in the configuration file. File-defined groups take precedence over UI aliases. Legacy tracker priorities are ignored. Aliases, grouping and visibility are applied to
+Use Settings to merge, split or rename private tracker groups, or define `[[trackers]]` in the configuration file. File-defined groups take precedence over UI aliases. Aliases, grouping and visibility are applied to
 stored data when the dashboard is read, independently of management. Hover a tracker
-label to see its announce domains, without passkeys. Old records without a private flag
-cannot be classified reliably. Privacy and announce domains are collected during normal
+label to see its announce domains, without passkeys. For records without a private flag, the bundled public tracker domain list supplies a fallback. Explicit privacy flags always win. Unknown domains retain their existing attribution. Privacy and announce domains are collected during normal
 management runs. The dashboard reads stored records and does not query qBittorrent.
 
 ```toml
@@ -196,10 +206,9 @@ hosts = ["tracker.example.org", "announce.example.net"]
 The configuration file provides the initial settings at every process start. Changes
 in Settings are effective until Graine restarts; Theme and Hide public trackers apply
 immediately, while management changes are saved together. Reloading the browser does
-not reset these values. The listen address is configured only in the configuration file. Reset rereads the configuration file and discards runtime settings changes. It preserves the saved password and tracker groups. Changes to the listen address, database and frontend paths, management enablement and fixture mode require a process restart.
+not reset these values. The listen address is configured only in the configuration file. Reset rereads the configuration file and discards runtime settings changes. It preserves the saved password and tracker groups. Changes to the listen address, database and frontend paths, and fixture mode require a process restart.
 The qBittorrent password and UI-created tracker groups are persisted in SQLite;
-file-defined groups and `password_file` take precedence. `--dry` and fixtures always
-enforce preview mode. Restrict the UI and write endpoints to trusted administrators;
+file-defined groups and `qbittorrent.password_file` take precedence. With `apply = false`, scheduled runs and remote webhook changes are disabled. Fixtures never modify external services. Restrict the UI and write endpoints to trusted administrators;
 changing the qBittorrent address can redirect the configured credentials.
 
 ### Local development

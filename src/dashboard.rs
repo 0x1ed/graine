@@ -205,7 +205,7 @@ pub(crate) struct TrackerDisplay<'a> {
 
 impl TrackerDisplay<'_> {
     fn torrent_label(&self, torrent: &crate::model::TorrentAnalytics) -> String {
-        if torrent.is_private == Some(false) { "Public".into() } else {
+        if crate::config::is_public(torrent.is_private, &torrent.tracker, &torrent.tracker_domains) { "Public".into() } else {
             crate::config::tracker_label(self.config, &torrent.tracker)
         }
     }
@@ -220,6 +220,7 @@ impl TrackerDisplay<'_> {
         }).map(|t| self.torrent_label(t)).collect();
         labels.sort(); labels.dedup();
         if labels.len() == 1 { return labels.remove(0); }
+        if labels.is_empty() && crate::config::known_public_tracker(raw) { return "Public".into(); }
         if !raw.contains('.') && !raw.contains("://") { return raw.to_owned(); }
         crate::config::tracker_label(self.config, raw)
     }

@@ -95,18 +95,17 @@ pub(crate) fn run_management_cycle(
     cfg: &Config,
     database: &Database,
     password: Option<&str>,
-    force_dry: bool,
 ) -> Result<DashboardData> {
     let conn = ConnectionInfo::new(
-        &cfg.qbittorrent_address,
+        &cfg.qbittorrent.address,
         cfg.fixture_path.as_deref(),
         Path::new(&cfg.disk_path),
     )?;
-    // A fixture is always read-only, even when a caller forgets to request --dry.
-    let is_dry = cfg.dry_run || force_dry || conn.is_fixture();
+    // A fixture is always read-only, regardless of configuration.
+    let is_dry = !cfg.apply || conn.is_fixture();
     if !conn.is_fixture() {
         let password = password.context("qBittorrent password is required outside fixture mode")?;
-        login(&conn, &cfg.username, password)?;
+        login(&conn, &cfg.qbittorrent.username, password)?;
     }
 
     let torrents = get_torrents(&conn)?;

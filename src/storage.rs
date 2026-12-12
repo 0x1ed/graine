@@ -224,7 +224,7 @@ mod tests {
     fn config() -> Config {
         toml::from_str(
             r#"
-            qbittorrent_address = "http://localhost:8080"
+            qbittorrent.address = "http://localhost:8080"
             disk_path = "/data/shared"
             managed_categories = ["radarr", "sonarr"]
             grace_days = 7

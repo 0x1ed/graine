@@ -1,38 +1,38 @@
-# qBittorrent Web API. In remote development, forward this port over SSH and use 127.0.0.1.
-qbittorrent_address = "http://127.0.0.1:8080"
-username = "admin"
-
-# Filesystem that Graine manages against.
 disk_path = "/data/shared"
-high_watermark = 0.85
-low_watermark = 0.82
-grace_days = 7
 managed_categories = ["autobrr", "sonarr", "radarr"]
 
-# Run immediately when the server starts, then at this interval.
-# Defaults to 3600 seconds (one hour) when omitted.
+high_watermark = 0.85
+low_watermark = 0.80
+grace_days = 7
 interval_seconds = 3600
+apply = true # Set to false to preview without external changes.
 
-# Axum API and production frontend.
-listen = "127.0.0.1:3000"
-web_dir = "./web/dist"
-
-# Persistent SQLite application state.
-database_path = "./data/graine.sqlite3"
-
-# Optional: omit to set the password in Settings.
-# password_file = "./secrets/qbittorrent-password"
-
-# Enable management (defaults to true). False serves stored data only.
-management_enabled = true
-
-# Set true for preview-only operation. Live mode is the default when omitted.
-dry_run = true
-
-hide_public_trackers = false
 theme = "system"
+hide_public_trackers = false
 
-# Optional display groups.
+listen = "127.0.0.1:3000"
+database_path = "/var/lib/graine/graine.sqlite3"
+web_dir = "web/dist"
+webhook_address = "http://127.0.0.1:3000"
+
+[qbittorrent]
+address = "http://127.0.0.1:8080"
+username = "admin"
+# password_file = "/run/secrets/qbittorrent-pw"
+
+# [autobrr]
+# address = "http://127.0.0.1:7474"
+# api_key_file = "/run/secrets/autobrr-api-key"
+# filter_ids = [1, 2] # Omit for automatic selection.
+
+# [sonarr]
+# address = "http://127.0.0.1:8989"
+# api_key_file = "/run/secrets/sonarr-api-key"
+
+# [radarr]
+# address = "http://127.0.0.1:7878"
+# api_key_file = "/run/secrets/radarr-api-key"
+
 # [[trackers]]
-# name = "Example"
-# hosts = ["tracker.example.org", "announce.example.net"]
+# name = "C411"
+# hosts = ["c411.org", "tk.c411.tw"]
