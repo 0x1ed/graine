@@ -498,6 +498,20 @@ mod tests {
     }
 
     #[test]
+    fn settings_roll_back_credentials_when_alias_write_fails() {
+        let root = test_directory();
+        let db = Database::new(root.join("graine.sqlite3"));
+        db.initialize().unwrap();
+        db.connect().unwrap().execute_batch(
+            "CREATE TRIGGER reject_alias BEFORE INSERT ON tracker_aliases BEGIN SELECT RAISE(ABORT, 'rejected'); END;"
+        ).unwrap();
+        let changes = std::collections::BTreeMap::from([("example.test".to_owned(), "Test".to_owned())]);
+        assert!(db.save_settings(Some("test"), &[], &changes).is_err());
+        assert_eq!(db.qbittorrent_password().unwrap(), None);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn preserves_existing_sqlite_snapshots_as_historical_runs() {
         let root = test_directory();
         let db = Database::new(root.join("graine.sqlite3"));
@@ -621,11 +635,11 @@ impl Database {
 
     #[cfg(test)]
     pub(crate) fn set_qbittorrent_password(&self, password: &str) -> Result<()> {
-        self.set_credentials(Some(password), &[])
+        self.save_settings(Some(password), &[], &Default::default())
     }
 
-    pub(crate) fn set_credentials(&self, password: Option<&str>, keys: &[(String, String)]) -> Result<()> {
-        if password.is_none() && keys.is_empty() {
+    pub(crate) fn save_settings(&self, password: Option<&str>, keys: &[(String, String)], aliases: &std::collections::BTreeMap<String, String>) -> Result<()> {
+        if password.is_none() && keys.is_empty() && aliases.is_empty() {
             return Ok(());
         }
         let mut conn = self.connect()?;
@@ -640,6 +654,13 @@ impl Database {
         for (name, secret) in keys {
             let key = format!("{name}_api_key");
             tx.execute("INSERT INTO metadata(key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value", params![key, secret])?;
+        }
+        for (host, alias) in aliases {
+            if alias.is_empty() {
+                tx.execute("DELETE FROM tracker_aliases WHERE host = ?1", [host])?;
+            } else {
+                tx.execute("INSERT INTO tracker_aliases(host, alias) VALUES (?1, ?2) ON CONFLICT(host) DO UPDATE SET alias = excluded.alias", params![host, alias])?;
+            }
         }
         tx.commit()?;
         Ok(())
@@ -665,17 +686,7 @@ impl Database {
     }
 
     pub(crate) fn set_tracker_aliases(&self, hosts: &[String], alias: &str, split: bool) -> Result<()> {
-        let mut conn = self.connect()?;
-        let tx = conn.transaction()?;
-        for host in hosts {
-            let alias = if split { host.as_str() } else { alias };
-            if alias.is_empty() {
-                tx.execute("DELETE FROM tracker_aliases WHERE host = ?1", [host])?;
-            } else {
-                tx.execute("INSERT INTO tracker_aliases(host, alias) VALUES (?1, ?2) ON CONFLICT(host) DO UPDATE SET alias = excluded.alias", params![host, alias])?;
-            }
-        }
-        tx.commit()?;
-        Ok(())
+        let aliases = hosts.iter().map(|host| (host.clone(), if split { host.clone() } else { alias.to_owned() })).collect();
+        self.save_settings(None, &[], &aliases)
     }
 }

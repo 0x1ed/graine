@@ -290,6 +290,10 @@ async fn dashboard(State(state): State<AppState>) -> Response<Body> {
         } else {
             display.periods(&mut payload);
         }
+        // Older snapshots predate per-torrent hover details.
+        if payload.get("torrent_hosts").is_none() {
+            payload["torrent_hosts"] = serde_json::to_value(crate::dashboard::torrent_hosts(&analytics))?;
+        }
         display.ranking(&mut payload);
         Ok(Some(serde_json::to_string(&payload)?))
     }).await {
@@ -350,6 +354,7 @@ fn settings_json(config: &Config, database: &Database) -> Result<serde_json::Val
         "password_locked": config.qbittorrent.password_file.is_some(),
         "password_set": config.qbittorrent.password_file.is_some() || database.qbittorrent_password()?.is_some(),
         "theme": config.theme,
+        "palette": config.palette,
         "hide_public_trackers": config.hide_public_trackers,
         "management": {
             "qbittorrent_address": config.qbittorrent.address,
@@ -393,10 +398,12 @@ struct SettingsInput {
     integrations: std::collections::BTreeMap<String, IntegrationSettingsInput>,
     #[serde(default)]
     reset: bool,
+    #[serde(default)]
+    tracker_changes: Vec<TrackerAlias>,
 }
 
 async fn set_settings(State(state): State<AppState>, Json(input): Json<SettingsInput>) -> impl IntoResponse {
-    let SettingsInput { preferences: patch, password, webhook_address, integrations, reset } = input;
+    let SettingsInput { preferences: patch, password, webhook_address, integrations, reset, tracker_changes } = input;
     let Ok(_permit) = state.runner.clone().try_acquire_owned() else { return (StatusCode::CONFLICT, Json(json!({"error":"A run is in progress"}))).into_response(); };
     let mut current = state.config.lock().await;
     if current.fixture_path.is_some() { return StatusCode::FORBIDDEN.into_response(); }
@@ -445,6 +452,18 @@ async fn set_settings(State(state): State<AppState>, Json(input): Json<SettingsI
     if password.as_ref().is_some_and(|value| value.contains(['\r', '\n'])) {
         return (StatusCode::BAD_REQUEST, Json(json!({"error": "Password cannot contain line breaks"}))).into_response();
     }
+    let mut aliases = BTreeMap::new();
+    if !reset {
+        for change in tracker_changes {
+            if !valid_tracker_change(&config, &change) {
+                return (StatusCode::BAD_REQUEST, Json(json!({"error":"Invalid tracker group"}))).into_response();
+            }
+            for host in change.hosts {
+                let name = if change.split { host.clone() } else { change.alias.trim().to_owned() };
+                aliases.insert(host, name);
+            }
+        }
+    }
     let mut changed_connections = Vec::new();
     if reset || password.is_some() || config.qbittorrent.address != current.qbittorrent.address
         || config.qbittorrent.username != current.qbittorrent.username {
@@ -461,7 +480,7 @@ async fn set_settings(State(state): State<AppState>, Json(input): Json<SettingsI
     let database = state.database.clone();
     let saved = config.clone();
     match task::spawn_blocking(move || -> Result<_> {
-        database.set_credentials(password.as_deref(), &keys)?;
+        database.save_settings(password.as_deref(), &keys, &aliases)?;
         settings_json(&saved, &database)
     }).await {
         Ok(Ok(value)) => {
@@ -641,14 +660,20 @@ async fn trackers(State(state): State<AppState>) -> impl IntoResponse {
 #[derive(Deserialize)]
 struct TrackerAlias { hosts: Vec<String>, alias: String, #[serde(default)] split: bool }
 
-async fn set_tracker_alias(State(state): State<AppState>, Json(input): Json<TrackerAlias>) -> impl IntoResponse {
-    let config = state.config.lock().await.clone();
+fn valid_tracker_change(config: &Config, input: &TrackerAlias) -> bool {
     let alias = input.alias.trim().to_owned();
-    if input.hosts.is_empty() || input.hosts.len() > 1000 || alias.len() > 80 || alias.eq_ignore_ascii_case("public") || input.hosts.iter().any(|host| {
+    let invalid = input.hosts.is_empty() || input.hosts.len() > 1000 || alias.len() > 80 || alias.eq_ignore_ascii_case("public") || input.hosts.iter().any(|host| {
         crate::config::tracker_host(host) != *host || host == "public" || host == "unknown" || host.chars().any(char::is_whitespace)
         || config.tracker_aliases.contains_key(host) || config.tracker_aliases.contains_key(&crate::config::tracker_domain(host))
-        || crate::config::tracker_group(&config, host).is_some() || crate::config::tracker_group(&config, &crate::config::tracker_domain(host)).is_some()
-    }) { return StatusCode::BAD_REQUEST; }
+        || crate::config::tracker_group(config, host).is_some() || crate::config::tracker_group(config, &crate::config::tracker_domain(host)).is_some()
+    });
+    !invalid
+}
+
+async fn set_tracker_alias(State(state): State<AppState>, Json(input): Json<TrackerAlias>) -> impl IntoResponse {
+    let config = state.config.lock().await.clone();
+    if !valid_tracker_change(&config, &input) { return StatusCode::BAD_REQUEST; }
+    let alias = input.alias.trim().to_owned();
     if config.fixture_path.is_some() { return StatusCode::FORBIDDEN; }
     match task::spawn_blocking(move || state.database.set_tracker_aliases(&input.hosts, &alias, input.split)).await {
         Ok(Ok(())) => StatusCode::NO_CONTENT,
@@ -656,10 +681,10 @@ async fn set_tracker_alias(State(state): State<AppState>, Json(input): Json<Trac
     }
 }
 
-async fn autobrr_data(State(state): State<AppState>) -> impl IntoResponse {
+async fn autobrr_data(State(state): State<AppState>, Query(filter): Query<autobrr::ReportFilter>) -> impl IntoResponse {
     let config = state.config.lock().await.clone();
     let database = state.database.clone();
-    match task::spawn_blocking(move || autobrr::report(&database.display_config(&config)?, &database)).await {
+    match task::spawn_blocking(move || autobrr::report(&database.display_config(&config)?, &database, filter)).await {
         Ok(Ok(payload)) => {
             ([(CACHE_CONTROL, "no-store")], Json(payload)).into_response()
         }

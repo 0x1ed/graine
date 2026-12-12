@@ -8,6 +8,7 @@ interval_seconds = 3600
 apply = true # Set to false to preview without external changes.
 
 theme = "system"
+palette = "ink" # ink or plum
 hide_public_trackers = false
 
 listen = "127.0.0.1:3000"

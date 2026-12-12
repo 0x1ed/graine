@@ -123,20 +123,8 @@ pub(crate) fn observe(db: &Database, torrents: &[Torrent], previous: &AnalyticsS
     Ok(())
 }
 
-pub(crate) fn report(cfg: &Config, db: &Database) -> Result<Value> {
-    let analytics = db.load_analytics()?;
-    let acquisitions: Vec<_> = db.load_acquisitions()?.into_iter().filter_map(|record| {
-        let tracker = record.tracker?;
-        let tracker = analytics.torrents.get(&record.hash).filter(|t| Some(t.added_on) == record.added_on)
-            .map(|t| if crate::config::is_public(t.is_private, &t.tracker, &t.tracker_domains) { "public".to_owned() } else { t.tracker.clone() }).unwrap_or(tracker);
-        let release = record.release?;
-        let mut row = serde_json::to_value(release).ok()?;
-        row["indexer"] = json!(tracker_label(cfg, &tracker));
-        row["net_at_7d"] = json!(record.net_at_7d);
-        Some(row)
-    }).collect();
-    Ok(json!({"enabled": true, "acquisitions": acquisitions}))
-}
+mod distribution;
+pub(crate) use distribution::{ReportFilter, report};
 
 #[cfg(test)]
 mod tests {

@@ -33,6 +33,7 @@ export type HistorySnapshot = {
 };
 
 export type DashboardMember = {
+  hash?: string;
   name: string;
   tracker: string;
   category: string;
@@ -112,6 +113,7 @@ export type DeletionBatch = {
 };
 
 export type DashboardData = {
+  torrent_hosts?: Record<string, string[]>;
   generated_at: number;
   run: RunSummary;
   history: HistorySnapshot[];

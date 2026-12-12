@@ -42,11 +42,20 @@ pub(crate) enum Theme {
     Dark,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Palette {
+    #[default]
+    Ink,
+    Plum,
+}
+
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub(crate) struct Preferences {
     pub(crate) hide_public_trackers: Option<bool>,
     pub(crate) theme: Option<Theme>,
+    pub(crate) palette: Option<Palette>,
     pub(crate) apply: Option<bool>,
     pub(crate) interval_seconds: Option<u64>,
     pub(crate) grace_days: Option<u64>,
@@ -60,6 +69,7 @@ pub(crate) struct Preferences {
 
 impl Preferences {
     pub(crate) fn apply(&self, config: &mut Config) {
+        if let Some(value) = self.palette { config.palette = value; }
         if let Some(value) = self.theme { config.theme = value; }
         if let Some(value) = self.hide_public_trackers { config.hide_public_trackers = value; }
         if let Some(value) = &self.qbittorrent_address { config.qbittorrent.address.clone_from(value); }
@@ -111,6 +121,8 @@ pub(crate) struct Config {
     pub(crate) hide_public_trackers: bool,
     #[serde(default)]
     pub(crate) theme: Theme,
+    #[serde(default)]
+    pub(crate) palette: Palette,
     #[serde(default)]
     pub(crate) qbittorrent: QbittorrentConfig,
     #[serde(default)]

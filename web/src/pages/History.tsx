@@ -1,0 +1,287 @@
+import { decimal } from "@/lib/format";
+import { Filter } from "@/components/Filter";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { formatBytes, formatDate } from "@/lib/format";
+import { translate, useLanguage } from "@/lib/i18n";
+import type { ManagementRun } from "@/types";
+import { ChevronDown } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import { EmptyState } from "@/components/EmptyState";
+import { TrackerLabel, displayCategory } from "@/components/trackers";
+const RUNS_PAGE_SIZE = 30;
+type HistoryFilter = "activity" | "all";
+
+function formatDuration(milliseconds: number | null): string {
+  if (milliseconds === null) return "—";
+  if (milliseconds < 1000) return `${milliseconds} ms`;
+  const seconds = Math.round(milliseconds / 100) / 10;
+  if (seconds < 60) return `${seconds} s`;
+  return `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`;
+}
+
+export function ExecutionHistoryPage({
+  refreshKey,
+  showAll,
+  setShowAll,
+}: {
+  refreshKey: number;
+  showAll: boolean;
+  setShowAll: (value: boolean) => void;
+}) {
+  const language = useLanguage();
+  const t = (key: string) => translate(language, key);
+  const [runs, setRuns] = useState<ManagementRun[]>([]);
+  const filter: HistoryFilter = showAll ? "all" : "activity";
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError(null);
+    const load = async () => {
+      try {
+        const response = await fetch(`/api/runs?limit=${RUNS_PAGE_SIZE}&filter=${filter}`, {
+          cache: "no-store",
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = (await response.json()) as ManagementRun[];
+        if (!active) return;
+        setRuns(data);
+        setHasMore(data.length === RUNS_PAGE_SIZE);
+      } catch (reason) {
+        if (active) setError(reason instanceof Error ? reason.message : String(reason));
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [refreshKey, filter]);
+
+  const loadMore = async () => {
+    if (loadingMore || !hasMore || !runs.length) return;
+    setLoadingMore(true);
+    setError(null);
+    try {
+      const before = runs[runs.length - 1].id;
+      const response = await fetch(`/api/runs?limit=${RUNS_PAGE_SIZE}&before=${before}&filter=${filter}`, {
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = (await response.json()) as ManagementRun[];
+      setRuns((previous) => [
+        ...previous,
+        ...data.filter((item) => !previous.some((old) => old.id === item.id)),
+      ]);
+      setHasMore(data.length === RUNS_PAGE_SIZE);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  return (
+    <section className="space-y-3 pt-5">
+      <div className="filter-bar">
+        <div>
+          <Filter
+            label={t("Runs")}
+            value={filter}
+            onChange={(v) => setShowAll(v === "all")}
+            options={[
+              ["activity", t("Errors and deletions")],
+              ["all", t("All")],
+            ]}
+          />
+        </div>
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {t("Could not load execution history.")} {error}
+        </p>
+      )}
+      {loading && runs.length === 0 ? (
+        <EmptyState message={t("Loading executions…")} />
+      ) : runs.length === 0 ? (
+        <Card>
+          <EmptyState
+            message={t(filter === "all" ? "No executions recorded yet." : "No matching executions.")}
+          />
+        </Card>
+      ) : (
+        <div>
+          <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+            {runs.map((run) => (
+              <ExecutionItem key={run.id} run={run} />
+            ))}
+          </div>
+          {hasMore && (
+            <div className="flex justify-center pt-3">
+              <Button variant="outline" disabled={loadingMore} onClick={() => void loadMore()}>
+                {t(loadingMore ? "Loading executions…" : "Show earlier executions")}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ExecutionItem({ run }: { run: ManagementRun }) {
+  const language = useLanguage();
+  const t = (key: string) => translate(language, key);
+  const isArchive = run.trigger === "archive" || run.status === "historical";
+  const isPreview = run.mode === "dry" || run.mode === "fixture";
+  const batch = run.deletion_batch;
+  // One row per inode-linked cluster: a cross-seed never creates a duplicate row.
+  const groups = batch?.clusters ?? [];
+  const recordedTorrentCount = groups.reduce(
+    (total, cluster) => total + (cluster.torrent_names.length || 1),
+    0,
+  );
+  const removed = run.summary?.removed_torrents ?? recordedTorrentCount;
+  const planned = run.summary?.planned_torrents ?? 0;
+  // Display logical data belonging to the deleted groups (unique unlinkable
+  // inodes), not the unrelated global `df` delta recorded by older versions.
+  const removedData = batch?.estimated_reclaimed_bytes ?? null;
+  const statusLabels: Partial<Record<ManagementRun["status"], string>> = {
+    running: "Running",
+    ok: "Success",
+    over_limit: "Storage limit reached",
+    error: "Failed",
+    interrupted: "Interrupted",
+  };
+  const triggerLabels: Record<Exclude<ManagementRun["trigger"], "archive">, string> = {
+    scheduled: "Automatic",
+    manual: "Manual",
+    once: "Command line",
+  };
+  const statusLabel = statusLabels[run.status];
+  const statusColor =
+    run.status === "ok"
+      ? "text-primary"
+      : run.status === "error" || run.status === "interrupted"
+        ? "text-destructive"
+        : run.status === "over_limit"
+          ? "text-amber-600 dark:text-amber-400"
+          : "text-muted-foreground";
+  const expandable = groups.length > 0 || Boolean(run.error);
+  const count = isPreview ? planned : removed;
+  const countLabel = isPreview
+    ? t(count === 1 ? "torrent would be removed" : "torrents would be removed")
+    : t(count === 1 ? "torrent removed" : "torrents removed");
+
+  const header = (
+    <div className="w-full min-w-0 px-4 py-3">
+      <div className="flex min-w-0 items-start justify-between gap-3 text-xs">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <time
+            className="shrink-0 whitespace-nowrap font-medium tabular-nums text-muted-foreground"
+            dateTime={new Date(run.started_at * 1000).toISOString()}
+          >
+            {formatDate(run.started_at, language)}
+          </time>
+          {isArchive ? (
+            <span className="text-muted-foreground">{t("Archived")}</span>
+          ) : (
+            <>
+              {statusLabel && <span className={`font-semibold ${statusColor}`}>{t(statusLabel)}</span>}
+              <span className="text-muted-foreground">
+                {t(triggerLabels[run.trigger as keyof typeof triggerLabels])}
+              </span>
+              {isPreview && <span className="text-muted-foreground">· {t("Dry run")}</span>}
+            </>
+          )}
+        </div>
+        {run.duration_ms !== null && (
+          <span className="shrink-0 whitespace-nowrap text-muted-foreground tabular-nums">
+            {formatDuration(run.duration_ms)}
+          </span>
+        )}
+      </div>
+      <div className="mt-1.5 flex min-w-0 items-center justify-between gap-3 text-sm">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-foreground">
+            {isArchive && !groups.length ? (
+              <span className="text-muted-foreground">{t("No recorded deletions")}</span>
+            ) : (
+              <>
+                <strong className="font-semibold">{count}</strong> <span>{countLabel}</span>
+              </>
+            )}
+          </span>
+          {!isPreview && removedData !== null && removed > 0 && (
+            <span className="inline-flex items-center gap-2 whitespace-nowrap text-muted-foreground tabular-nums">
+              <span className="text-muted-foreground/60">·</span>
+              <span>{formatBytes(removedData)}</span>
+              <span>{t("data removed")}</span>
+            </span>
+          )}
+        </div>
+        {expandable && (
+          <ChevronDown
+            aria-hidden="true"
+            className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+          />
+        )}
+      </div>
+    </div>
+  );
+
+  return expandable ? (
+    <details className="group min-w-0 bg-card">
+      <summary className="cursor-pointer list-none hover:bg-muted/30 [&::-webkit-details-marker]:hidden">
+        {header}
+      </summary>
+      <div className="border-t border-border bg-muted/70 px-8 py-1">
+        {run.error && <p className="py-2 text-sm text-destructive">{run.error}</p>}
+        {groups.length > 0 && (
+          <div className="divide-y divide-border/60">
+            {groups.map((cluster, index) => {
+              const details = [displayCategory(cluster.category), cluster.tracker_hosts.join(", ")]
+                .filter(Boolean)
+                .join(" · ");
+              return (
+                <div
+                  key={`${run.id}-${index}`}
+                  className="flex min-w-0 items-center justify-between gap-4 py-2"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium" title={cluster.torrent_names.join("\n")}>
+                      {cluster.name}
+                    </div>
+                    <div
+                      className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground"
+                      title={details}
+                    >
+                      <span>{displayCategory(cluster.category)}</span>
+                      {cluster.tracker_hosts.map((name) => (
+                        <TrackerLabel key={name} name={name} />
+                      ))}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right font-mono text-sm tabular-nums">
+                    <div>{formatBytes(cluster.estimated_reclaimed_bytes)}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {t("Score")} {cluster.score == null ? "—" : decimal(cluster.score, 2)}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </details>
+  ) : (
+    <div className="min-w-0 bg-card">{header}</div>
+  );
+}

@@ -271,6 +271,7 @@ pub(crate) struct ManagementRun {
 
 #[derive(Serialize)]
 pub(crate) struct DashboardData {
+    pub(crate) torrent_hosts: HashMap<String, Vec<String>>,
     pub(crate) generated_at: u64,
     pub(crate) run: RunSummary,
     pub(crate) history: Vec<HistorySnapshot>,

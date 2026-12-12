@@ -46,3 +46,18 @@ Graine is a Rust service with an Axum API and React dashboard. Rust is the sourc
 - `make check` runs Rust format, check, tests, Clippy, and TypeScript checks; `make build` builds Vite and the release binary.
 - Avoid production qBittorrent tests. New sqlite migrations must be additive and non-destructive. The source lockfiles (`Cargo.lock`, `web/pnpm-lock.yaml`) must be retained in Git.
 - `POST /api/run` can delete torrents and has no authentication. Documentation must require a trusted network or access control at the reverse proxy.
+
+## Frontend design
+
+- Localize every user-facing string in English and French through `web/src/lib/i18n.ts`, including accessible names, tooltips, validation and empty states. Use locale-aware formatting and plural forms.
+- Use the same labeled filter component across views. Show short option lists inline when they fit and use a select for longer lists or narrow layouts. Keep the Autobrr criteria in a single scrollable row.
+- For the redesign, use a flat desktop sidebar with disk usage at the bottom. Keep the Overview chart legend on the right when space permits. Use Ink Green by default and offer Plum. Keep layout controls out of the product.
+- Show each page title once. Section headings should identify distinct content. Keep appearance controls in Settings.
+
+- Start each view with its title and relevant actions on one line. Keep filters next to the results they affect. Avoid subtitles that repeat labels, decorative cards and nested panels.
+- Use the shared shadcn/ui primitives in `web/src/components/ui`. Add missing controls there with Radix behavior where appropriate. Share page headers, filter bars, table controls and settings rows across features. Extend variants before adding local overrides.
+- Use Tailwind spacing in 4 px steps, 8 px between related controls and 16–24 px between groups. Default to 14 px body text, 12 px metadata, 20 px page titles and 32 px desktop controls. Use Lucide icons with accessible names for icon-only actions.
+- Separate mode (system/light/dark) from the full theme palette. Default to neutral near-black or white surfaces with soft green actions. A theme sets the tones of the entire UI, including backgrounds, panels, menus, borders, text and interactive states. Define semantic tokens centrally for surfaces, text, borders, actions, selection, focus, charts and status. No literal palette colors in views. Changing themes must preserve success, warning, error and destructive meanings.
+- Use compact tables with aligned headers, right-aligned tabular numbers and stable units. Prioritize names and decision-critical values on mobile. Keep overflow within the table and secondary details in an expandable row or sheet.
+- Use shared AlertDialog confirmations for destructive actions. Name the action and its scope. Support keyboard navigation, visible focus, Escape and focus restoration. Pair status colors with text or accessible icons. Never hide essential information behind hover.
+- Check changed views in French and English, light and dark, at phone and desktop widths. Verify long names, empty/loading/error states, keyboard use and contrast. Test alternate themes once available.

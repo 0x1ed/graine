@@ -385,6 +385,7 @@ pub(crate) fn run_management_cycle(
     };
 
     let mut dashboard = DashboardData {
+        torrent_hosts: crate::dashboard::torrent_hosts(&analytics),
         generated_at: timestamp,
         run,
         history,

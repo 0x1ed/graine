@@ -195,7 +195,27 @@ pub(crate) fn history_snapshot(input: SnapshotInput) -> HistorySnapshot {
     }
 }
 
-
+// Keep hosts once per hash across ranking and all leaderboard periods.
+pub(crate) fn torrent_hosts(
+    state: &crate::model::AnalyticsState,
+) -> std::collections::HashMap<String, Vec<String>> {
+    state
+        .torrents
+        .iter()
+        .filter_map(|(hash, torrent)| {
+            let mut hosts: Vec<_> = torrent
+                .tracker_domains
+                .iter()
+                .chain(std::iter::once(&torrent.tracker))
+                .map(|value| crate::config::tracker_host(value))
+                .filter(|host| !matches!(host.as_str(), "public" | "unknown"))
+                .collect();
+            hosts.sort_unstable();
+            hosts.dedup();
+            (!hosts.is_empty()).then(|| (hash.clone(), hosts))
+        })
+        .collect()
+}
 
 pub(crate) struct TrackerDisplay<'a> {
     pub(crate) config: &'a crate::config::Config,
@@ -308,4 +328,25 @@ impl TrackerDisplay<'_> {
             }
         }
     }
+}
+
+#[test]
+fn public_tracker_details_are_scoped_to_each_hash() {
+    let mut state = crate::model::AnalyticsState::default();
+    for hash in ["a", "b"] {
+        let host = format!("{hash}.example.org");
+        let torrent = serde_json::from_value(serde_json::json!({
+            "name": "same name", "tracker": "public", "category": "radarr",
+            "added_on": 1, "first_seen_at": 1, "last_seen_at": 1,
+            "all_time_uploaded_bytes": 0, "all_time_downloaded_bytes": 0,
+            "last_uploaded_counter": 0, "last_downloaded_counter": 0,
+            "is_private": false,
+            "tracker_domains": [host, format!("https://{host}/announce?key=private"), "unknown"]
+        }))
+        .unwrap();
+        state.torrents.insert(hash.into(), torrent);
+    }
+    let hosts = torrent_hosts(&state);
+    assert_eq!(hosts["a"], ["a.example.org"]);
+    assert_eq!(hosts["b"], ["b.example.org"]);
 }

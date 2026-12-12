@@ -1,0 +1,220 @@
+import { ByteTick } from "@/components/ByteTick";
+import { Filter } from "@/components/Filter";
+import { Card, CardContent } from "@/components/ui/card";
+import { formatNetBytes, formatShortDate } from "@/lib/format";
+import { translate, useLanguage } from "@/lib/i18n";
+import { byteAxis, trackerColor } from "@/lib/tracker";
+import type { DashboardData, PeriodKey, TrackerMetric } from "@/types";
+import { useContext, useMemo } from "react";
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+
+import { EmptyState } from "@/components/EmptyState";
+import { EMPTY_PERIOD, PeriodFilter, TRACKER_METRICS } from "@/components/period";
+import { TrackerContext, TrackerLabel } from "@/components/trackers";
+import { RankingPage } from "@/pages/Ranking";
+export function Overview({
+  dashboard,
+  trackerPeriod,
+  setTrackerPeriod,
+  trackerMetric,
+  setTrackerMetric,
+  rankingSearch,
+  setRankingSearch,
+}: {
+  dashboard: DashboardData;
+  trackerPeriod: PeriodKey;
+  setTrackerPeriod: (value: PeriodKey) => void;
+  trackerMetric: TrackerMetric;
+  setTrackerMetric: (value: TrackerMetric) => void;
+  rankingSearch: string;
+  setRankingSearch: (value: string) => void;
+}) {
+  return (
+    <div className="space-y-6 pt-5">
+      <TrackerPerformance
+        periods={dashboard.periods}
+        trackerPeriod={trackerPeriod}
+        setTrackerPeriod={setTrackerPeriod}
+        trackerMetric={trackerMetric}
+        setTrackerMetric={setTrackerMetric}
+      />
+      <RankingPage rows={dashboard.ranking} search={rankingSearch} onSearch={setRankingSearch} />
+    </div>
+  );
+}
+
+function TrackerPerformance({
+  periods,
+  trackerPeriod,
+  setTrackerPeriod,
+  trackerMetric,
+  setTrackerMetric,
+}: {
+  periods: DashboardData["periods"];
+  trackerPeriod: PeriodKey;
+  setTrackerPeriod: (value: PeriodKey) => void;
+  trackerMetric: TrackerMetric;
+  setTrackerMetric: (value: TrackerMetric) => void;
+}) {
+  const language = useLanguage();
+  const t = (key: string) => translate(language, key);
+  const { hidePublic } = useContext(TrackerContext);
+  const periodData = periods[trackerPeriod] || EMPTY_PERIOD;
+  const trackerNames = useMemo(
+    () =>
+      [...new Set(periodData.tracker_history.flatMap((point) => Object.keys(point.trackers || {})))].sort(),
+    [periodData.tracker_history],
+  );
+
+  const trackerData = useMemo(
+    () =>
+      periodData.tracker_history.map((point) => {
+        const row: Record<string, number | string> = {
+          timestamp: point.timestamp,
+          date: formatShortDate(point.timestamp, language),
+        };
+        for (const name of trackerNames) {
+          row[name] = Number(point.trackers?.[name]?.[trackerMetric] || 0);
+        }
+        return row;
+      }),
+    [periodData.tracker_history, trackerNames, trackerMetric, language],
+  );
+
+  const lastPoint = trackerData[trackerData.length - 1];
+  const visibleSeries = trackerNames
+    .filter(
+      (name) =>
+        !(hidePublic && name.toLowerCase() === "public") &&
+        (name.toLowerCase() === "public" || trackerData.some((point) => Number(point[name]) !== 0)),
+    )
+    .sort((a, b) => Number(lastPoint?.[b] ?? 0) - Number(lastPoint?.[a] ?? 0));
+  const axis = byteAxis(trackerData.flatMap((point) => visibleSeries.map((name) => Number(point[name]))));
+
+  return (
+    <section className="space-y-3">
+      <h2>{t("Tracker performance")}</h2>
+      <div className="filter-bar">
+        <div>
+          <PeriodFilter value={trackerPeriod} onChange={setTrackerPeriod} />
+          <Filter
+            label={t("Metric")}
+            value={trackerMetric}
+            onChange={setTrackerMetric}
+            options={TRACKER_METRICS.map((m) => [m.value, t(m.label)])}
+          />
+        </div>
+      </div>
+      <Card>
+        <CardContent className="performance pt-5">
+          {trackerData.length === 0 || visibleSeries.length === 0 ? (
+            <EmptyState message={t("No tracker activity recorded for this period yet.")} />
+          ) : (
+            <>
+              <div className="h-[280px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={trackerData} margin={{ top: 22, right: 18, left: 0, bottom: 10 }}>
+                    <CartesianGrid stroke="var(--border)" strokeDasharray="3 5" vertical={false} />
+                    <XAxis
+                      dataKey="date"
+                      tickLine={false}
+                      axisLine={false}
+                      minTickGap={35}
+                      tickMargin={12}
+                      height={34}
+                      tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+                    />
+                    <YAxis
+                      ticks={axis.ticks}
+                      domain={axis.domain}
+                      tickFormatter={axis.format}
+                      tickLine={false}
+                      axisLine={false}
+                      width={axis.width}
+                      tickMargin={6}
+                      tick={<ByteTick format={axis.format} />}
+                    />
+                    <ReferenceLine y={0} stroke="var(--border)" />
+                    <Tooltip content={<TrackerTooltip metric={trackerMetric} />} />
+                    {visibleSeries.map((name) => (
+                      <Line
+                        key={name}
+                        type="monotone"
+                        name={name}
+                        dataKey={(row: Record<string, number | string>) => Number(row[name])}
+                        stroke={trackerColor(name)}
+                        strokeWidth={2}
+                        dot={false}
+                        activeDot={{ r: 4 }}
+                      />
+                    ))}
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+                {visibleSeries.map((name) => {
+                  const last = trackerData[trackerData.length - 1];
+                  return (
+                    <div key={name} className="flex items-center gap-2 text-xs">
+                      <TrackerLabel name={name} />
+                      <span
+                        className={`font-mono tabular-nums ${Number(last[name]) >= 0 ? "text-primary" : "text-destructive"}`}
+                      >
+                        {formatNetBytes(Number(last[name]))}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+    </section>
+  );
+}
+
+function TrackerTooltip({
+  active,
+  payload,
+  label,
+  metric,
+}: {
+  active?: boolean;
+  payload?: Array<{ name: string; value: number; color?: string }>;
+  label?: string;
+  metric: TrackerMetric;
+}) {
+  const language = useLanguage();
+  const t = (key: string) => translate(language, key);
+  if (!active || !payload?.length) return null;
+  const metricLabel = TRACKER_METRICS.find((item) => item.value === metric)?.label || "Net";
+  return (
+    <div className="max-w-[280px] rounded-md border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md">
+      <p className="mb-1.5 font-medium">
+        {label} · {t(metricLabel)}
+      </p>
+      {[...payload]
+        .sort((a, b) => b.value - a.value)
+        .map((item) => (
+          <div key={item.name} className="flex items-center justify-between gap-5 py-0.5">
+            <TrackerLabel name={item.name} />
+            <span
+              className={`font-mono tabular-nums ${Number(item.value) >= 0 ? "text-primary" : "text-destructive"}`}
+            >
+              {formatNetBytes(Number(item.value))}
+            </span>
+          </div>
+        ))}
+    </div>
+  );
+}

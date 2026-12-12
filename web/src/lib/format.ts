@@ -1,14 +1,20 @@
 import type { Language } from "./i18n";
 
+const french = navigator.language.toLowerCase().startsWith("fr");
+export function decimal(value: number, digits: number) {
+  const number = value.toFixed(digits);
+  return french ? number.replace(".", ",") : number;
+}
+
 export function formatBytes(input: number | null | undefined): string {
   if (input === null || input === undefined || !Number.isFinite(input)) return "—";
   const value = Number(input);
   const absolute = Math.abs(value);
   const sign = value < 0 ? "−" : "";
-  if (absolute >= 1024 ** 4) return `${sign}${(absolute / 1024 ** 4).toFixed(2)} TiB`;
-  if (absolute >= 1024 ** 3) return `${sign}${(absolute / 1024 ** 3).toFixed(2)} GiB`;
-  if (absolute >= 1024 ** 2) return `${sign}${(absolute / 1024 ** 2).toFixed(1)} MiB`;
-  if (absolute >= 1024) return `${sign}${(absolute / 1024).toFixed(1)} KiB`;
+  if (absolute >= 1024 ** 4) return `${sign}${decimal(absolute / 1024 ** 4, 2)} TiB`;
+  if (absolute >= 1024 ** 3) return `${sign}${decimal(absolute / 1024 ** 3, 2)} GiB`;
+  if (absolute >= 1024 ** 2) return `${sign}${decimal(absolute / 1024 ** 2, 1)} MiB`;
+  if (absolute >= 1024) return `${sign}${decimal(absolute / 1024, 1)} KiB`;
   return `${sign}${absolute.toFixed(0)} B`;
 }
 
@@ -52,7 +58,7 @@ export function formatShortDate(timestamp: number | null | undefined, language: 
 }
 
 export function formatPercent(value: number | null | undefined): string {
-  return `${Number(value || 0).toFixed(1)}%`;
+  return `${decimal(Number(value || 0), 1)}${french ? " %" : "%"}`;
 }
 
 export function netUpload(uploaded: number, downloaded: number): number {
