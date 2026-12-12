@@ -1,5 +1,5 @@
 use crate::{
-    config::{Config, base_category, tracker_priority},
+    config::{Config, base_category},
     model::{Cluster, Entry, FileRef, Torrent},
     qbittorrent::{ConnectionInfo, get_torrent_files},
     util::DAY_IN_SEC,
@@ -191,16 +191,10 @@ pub(crate) fn build_cluster(cfg: &Config, entries: Vec<Entry>) -> Cluster {
     } else {
         upload_rate / cost as f64
     };
-    let priority = entries
-        .iter()
-        .map(|entry| tracker_priority(cfg, &entry.torrent.tracker))
-        .max()
-        .unwrap_or(0);
 
     Cluster {
         torrents: entries.into_iter().map(|entry| entry.torrent).collect(),
         category,
-        priority,
         cost,
         data_bytes,
         disk_bytes,
@@ -214,11 +208,10 @@ pub(crate) fn build_cluster(cfg: &Config, entries: Vec<Entry>) -> Cluster {
     }
 }
 
-/// Best first: grace, then higher tracker priority, then higher score.
+/// Best first: grace, then score.
 pub(crate) fn compare_clusters(a: &Cluster, b: &Cluster) -> Ordering {
     b.is_grace
         .cmp(&a.is_grace)
-        .then(b.priority.cmp(&a.priority))
         .then(b.score.total_cmp(&a.score))
 }
 
@@ -231,7 +224,7 @@ mod tests {
     fn config() -> Config {
         toml::from_str(
             r#"
-            url = "http://localhost:8080"
+            qbittorrent_address = "http://localhost:8080"
             disk_path = "/data/shared"
             managed_categories = ["radarr", "sonarr"]
             grace_days = 7
@@ -239,12 +232,10 @@ mod tests {
             [[trackers]]
             name = "Low"
             hosts = ["low.example"]
-            priority = 2
 
             [[trackers]]
             name = "High"
             hosts = ["high.example"]
-            priority = 10
             "#,
         )
         .expect("test config should deserialize")
@@ -274,6 +265,8 @@ mod tests {
                 uploaded,
                 downloaded: 0,
                 tracker: format!("https://{tracker}/announce"),
+                is_private: None,
+                tracker_domains: Vec::new(),
             },
             files: vec![FileRef {
                 dev: 1,
@@ -287,7 +280,7 @@ mod tests {
     }
 
     #[test]
-    fn cluster_keeps_existing_cost_category_grace_priority_and_score_semantics() {
+    fn cluster_keeps_existing_cost_category_grace_and_score_semantics() {
         let cfg = config();
         let cluster = build_cluster(
             &cfg,
@@ -300,13 +293,20 @@ mod tests {
         assert_eq!(cluster.category, "radarr");
         assert!(cluster.is_grace);
         assert_eq!(cluster.grace_remaining_seconds, 5 * DAY_IN_SEC);
-        assert_eq!(cluster.priority, 10);
         assert_eq!(cluster.cost, 100);
         assert_eq!(cluster.data_bytes, 100);
         assert_eq!(cluster.disk_bytes, 80);
         assert_eq!(cluster.protected_disk_bytes, 0);
         assert_eq!(cluster.uploaded, 3_000);
         assert!((cluster.score - 11.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn tracker_groups_do_not_affect_retention_order() {
+        let cfg = config();
+        let better = build_cluster(&cfg, vec![entry("better", "radarr", 10, 10 * DAY_IN_SEC, 2000, "low.example", 7, 1, "/data/shared/a")]);
+        let worse = build_cluster(&cfg, vec![entry("worse", "radarr", 10, 10 * DAY_IN_SEC, 1000, "high.example", 8, 1, "/data/shared/b")]);
+        assert_eq!(compare_clusters(&better, &worse), Ordering::Less);
     }
 
     #[test]

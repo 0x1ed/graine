@@ -1,5 +1,4 @@
 use crate::{
-    config::{Config, tracker_is_visible, tracker_label},
     model::{
         ActivityEvent, AnalyticsPeriod, AnalyticsState, LeaderboardEntry, Torrent,
         TorrentAnalytics, TrackerAnalytics, TrackerHistoryPoint, TrackerHistoryTotals,
@@ -38,6 +37,7 @@ fn counter_delta(current: u64, previous: u64) -> u64 {
 pub(crate) fn track_analytics(
     torrents: &[Torrent],
     mut state: AnalyticsState,
+    acquisitions: &[crate::autobrr::Acquisition],
 ) -> (AnalyticsState, Vec<ActivityEvent>) {
     let now = now_unix();
     if state.tracking_started_at == 0 {
@@ -45,17 +45,21 @@ pub(crate) fn track_analytics(
     }
     state.version = ANALYTICS_VERSION;
     let mut events = Vec::new();
+    let captured: HashSet<_> = acquisitions.iter().filter_map(|a| Some((a.hash.as_str(), a.added_on?))).collect();
 
     for torrent in torrents {
-        let tracker = crate::config::tracker_host(&torrent.tracker);
+        let tracker = crate::config::tracker_key(torrent);
         let is_cross_seed = torrent.is_cross();
 
         if let Some(previous) = state.torrents.get_mut(&torrent.hash) {
-            let previous_uploaded = previous.last_uploaded_counter;
-            let previous_downloaded = previous.last_downloaded_counter;
+            let same_acquisition = previous.added_on == torrent.added_on;
+            let previous_uploaded = if same_acquisition { previous.last_uploaded_counter } else { 0 };
+            let previous_downloaded = if same_acquisition { previous.last_downloaded_counter } else { 0 };
             let uploaded_delta = counter_delta(torrent.uploaded, previous_uploaded);
             let downloaded_delta = counter_delta(torrent.downloaded, previous_downloaded);
 
+            previous.is_private = torrent.is_private;
+            previous.tracker_domains.clone_from(&torrent.tracker_domains);
             previous.name = torrent.name.clone();
             previous.tracker = tracker.clone();
             previous.category = torrent.category.clone();
@@ -81,14 +85,15 @@ pub(crate) fn track_analytics(
             if uploaded_delta > 0 || downloaded_delta > 0 {
                 events.push(ActivityEvent {
                     event_id: format!(
-                        "{}:{}:{}:{}:{}",
-                        torrent.hash,
+                        "{}:{}:{}:{}:{}:{}",
+                        torrent.hash, torrent.added_on,
                         previous_uploaded,
                         torrent.uploaded,
                         previous_downloaded,
                         torrent.downloaded
                     ),
                     timestamp: now,
+                    added_on: torrent.added_on,
                     hash: torrent.hash.clone(),
                     name: torrent.name.clone(),
                     tracker,
@@ -100,7 +105,8 @@ pub(crate) fn track_analytics(
             }
         } else {
             let added_during_tracking =
-                torrent.added_on >= state.tracking_started_at && torrent.added_on <= now;
+                (torrent.added_on >= state.tracking_started_at && torrent.added_on <= now)
+                || captured.contains(&(torrent.hash.as_str(), torrent.added_on));
             let period_uploaded = if added_during_tracking {
                 torrent.uploaded
             } else {
@@ -125,6 +131,8 @@ pub(crate) fn track_analytics(
                     all_time_downloaded_bytes: torrent.downloaded,
                     last_uploaded_counter: torrent.uploaded,
                     last_downloaded_counter: torrent.downloaded,
+                    is_private: torrent.is_private,
+                    tracker_domains: torrent.tracker_domains.clone(),
                 },
             );
             add_tracker_totals(
@@ -138,10 +146,11 @@ pub(crate) fn track_analytics(
             if period_uploaded > 0 || period_downloaded > 0 {
                 events.push(ActivityEvent {
                     event_id: format!(
-                        "{}:0:{}:0:{}",
-                        torrent.hash, torrent.uploaded, torrent.downloaded
+                        "{}:{}:0:{}:0:{}",
+                        torrent.hash, torrent.added_on, torrent.uploaded, torrent.downloaded
                     ),
                     timestamp: now,
+                    added_on: torrent.added_on,
                     hash: torrent.hash.clone(),
                     name: torrent.name.clone(),
                     tracker,
@@ -178,53 +187,55 @@ fn unique_events(events: &[ActivityEvent]) -> Vec<&ActivityEvent> {
         .collect()
 }
 
-fn subtract_totals(current: &TransferTotals, observed: &TransferTotals) -> TransferTotals {
-    TransferTotals {
-        uploaded_bytes: current
-            .uploaded_bytes
-            .saturating_sub(observed.uploaded_bytes),
-        downloaded_bytes: current
-            .downloaded_bytes
-            .saturating_sub(observed.downloaded_bytes),
+// A legacy host can be folded into Public only when every known association is public.
+// Unknown or mixed associations retain their original attribution.
+pub(crate) fn public_only_hosts(state: &AnalyticsState, events: &[ActivityEvent]) -> HashSet<String> {
+    let mut public = HashSet::new();
+    let mut other = HashSet::new();
+    for torrent in state.torrents.values() {
+        let hosts = if torrent.is_private == Some(false) { &mut public } else { &mut other };
+        hosts.insert(torrent.tracker.clone());
+        hosts.extend(torrent.tracker_domains.iter().cloned());
     }
+    for event in events {
+        let is_public = state.torrents.get(&event.hash)
+            .is_some_and(|torrent| torrent.is_private == Some(false));
+        let hosts = if is_public || event.tracker == "public" { &mut public } else { &mut other };
+        hosts.insert(event.tracker.clone());
+    }
+    public.retain(|host| !other.contains(host));
+    public
 }
 
 fn all_time_baseline(
     state: &AnalyticsState,
     events: &[ActivityEvent],
-    cfg: &Config,
+    label: &impl Fn(&str) -> String,
 ) -> BTreeMap<String, TrackerHistoryTotals> {
-    // The analytics state contains lifetime totals. Subtract all timestamped deltas to recover
-    // the lifetime-counter baseline that existed when Graine first observed each tracker.
-    let mut observed_by_host: HashMap<String, TrackerAnalytics> = HashMap::new();
+    let mut observed = HashMap::<&str, TransferTotals>::new();
     for event in unique_events(events) {
-        add_tracker_totals(
-            &mut observed_by_host,
-            &event.tracker,
-            event.is_cross_seed,
-            event.uploaded_bytes,
-            event.downloaded_bytes,
+        observed.entry(&event.hash).or_default().add(event.uploaded_bytes, event.downloaded_bytes);
+    }
+    let mut baseline = BTreeMap::<String, TrackerHistoryTotals>::new();
+    for (hash, torrent) in &state.torrents {
+        let totals = observed.get(hash.as_str()).cloned().unwrap_or_default();
+        let tracker = label(if torrent.is_private == Some(false) { "public" } else { &torrent.tracker });
+        baseline.entry(tracker).or_default().add(
+            torrent.all_time_uploaded_bytes.saturating_sub(totals.uploaded_bytes),
+            torrent.all_time_downloaded_bytes.saturating_sub(totals.downloaded_bytes),
+            torrent.category.ends_with(".cross"),
         );
     }
-
-    let mut baseline = BTreeMap::new();
-    for (host, totals) in &state.trackers {
-        if !tracker_is_visible(cfg, host) {
-            continue;
-        }
-
-        let observed = observed_by_host.get(host).cloned().unwrap_or_default();
-        let regular = subtract_totals(&totals.regular, &observed.regular);
-        let cross_seed = subtract_totals(&totals.cross_seed, &observed.cross_seed);
-        let label = tracker_label(cfg, host);
-        let entry = baseline
-            .entry(label)
-            .or_insert_with(TrackerHistoryTotals::default);
-        entry.add(regular.uploaded_bytes, regular.downloaded_bytes, false);
-        entry.add(cross_seed.uploaded_bytes, cross_seed.downloaded_bytes, true);
-    }
-
     baseline
+}
+
+type Discounts<'a> = HashMap<(&'a str, u64), u8>;
+
+fn charged_event(event: &ActivityEvent, discounts: &Discounts<'_>) -> u64 {
+    let discount = if event.added_on == 0 || event.is_cross_seed { 0 } else {
+        discounts.get(&(event.hash.as_str(), event.added_on)).copied().unwrap_or(0)
+    };
+    crate::autobrr::charged(event.downloaded_bytes, discount)
 }
 
 fn tracker_history(
@@ -232,14 +243,14 @@ fn tracker_history(
     now: u64,
     baseline: BTreeMap<String, TrackerHistoryTotals>,
     events: &[ActivityEvent],
-    cfg: &Config,
+    label: &impl Fn(&str) -> String,
+    discounts: &Discounts<'_>,
 ) -> Vec<TrackerHistoryPoint> {
     // One point per day keeps the graph readable without losing the observed transfer totals.
     let mut daily: BTreeMap<u64, BTreeMap<String, TrackerHistoryTotals>> = BTreeMap::new();
     for event in unique_events(events) {
         if event.timestamp < start
             || event.timestamp > now
-            || !tracker_is_visible(cfg, &event.tracker)
         {
             continue;
         }
@@ -251,11 +262,11 @@ fn tracker_history(
         daily
             .entry(timestamp)
             .or_default()
-            .entry(tracker_label(cfg, &event.tracker))
+            .entry(label(&event.tracker))
             .or_default()
             .add(
                 event.uploaded_bytes,
-                event.downloaded_bytes,
+                charged_event(event, discounts),
                 event.is_cross_seed,
             );
     }
@@ -298,20 +309,26 @@ fn all_time_period(
     state: &AnalyticsState,
     events: &[ActivityEvent],
     now: u64,
-    cfg: &Config,
+    label: &impl Fn(&str) -> String,
+    discounts: &Discounts<'_>,
+    classified: &[ActivityEvent],
 ) -> AnalyticsPeriod {
+    let mut savings: HashMap<&str, u64> = HashMap::new();
+    for event in unique_events(events) {
+        *savings.entry(event.hash.as_str()).or_default() += event.downloaded_bytes - charged_event(event, discounts);
+    }
     let torrents = state
         .torrents
         .iter()
-        .filter(|(_, torrent)| tracker_is_visible(cfg, &torrent.tracker))
         .map(|(hash, torrent)| LeaderboardEntry {
             hash: hash.clone(),
             name: torrent.name.clone(),
-            tracker: tracker_label(cfg, &torrent.tracker),
+            tracker: label(if torrent.is_private == Some(false) { "public" } else { &torrent.tracker }),
             category: torrent.category.clone(),
             is_cross_seed: torrent.category.ends_with(".cross"),
             uploaded_bytes: torrent.all_time_uploaded_bytes,
             downloaded_bytes: torrent.all_time_downloaded_bytes,
+            net_bytes: i128::from(torrent.all_time_uploaded_bytes) - i128::from(torrent.all_time_downloaded_bytes.saturating_sub(savings.get(hash.as_str()).copied().unwrap_or(0))),
             timestamp: torrent.last_seen_at,
         })
         .collect();
@@ -321,11 +338,11 @@ fn all_time_period(
     } else {
         state.tracking_started_at
     };
-    let baseline = all_time_baseline(state, events, cfg);
+    let baseline = all_time_baseline(state, events, label);
 
     AnalyticsPeriod {
         torrents,
-        tracker_history: tracker_history(start, now, baseline, events, cfg),
+        tracker_history: tracker_history(start, now, baseline, classified, label, discounts),
     }
 }
 
@@ -333,14 +350,14 @@ fn activity_period(
     events: &[ActivityEvent],
     start: u64,
     now: u64,
-    cfg: &Config,
+    label: &impl Fn(&str) -> String,
+    discounts: &Discounts<'_>,
 ) -> AnalyticsPeriod {
     let mut torrents: HashMap<String, LeaderboardEntry> = HashMap::new();
 
     for event in unique_events(events) {
         if event.timestamp < start
             || event.timestamp > now
-            || !tracker_is_visible(cfg, &event.tracker)
         {
             continue;
         }
@@ -350,50 +367,137 @@ fn activity_period(
             .or_insert_with(|| LeaderboardEntry {
                 hash: event.hash.clone(),
                 name: event.name.clone(),
-                tracker: tracker_label(cfg, &event.tracker),
+                tracker: label(&event.tracker),
                 category: event.category.clone(),
                 is_cross_seed: event.is_cross_seed,
                 uploaded_bytes: 0,
                 downloaded_bytes: 0,
+                net_bytes: 0,
                 timestamp: event.timestamp,
             });
         torrent.name = event.name.clone();
-        torrent.tracker = tracker_label(cfg, &event.tracker);
+        torrent.tracker = label(&event.tracker);
         torrent.category = event.category.clone();
         torrent.is_cross_seed = event.is_cross_seed;
         torrent.uploaded_bytes = torrent.uploaded_bytes.saturating_add(event.uploaded_bytes);
         torrent.downloaded_bytes = torrent
             .downloaded_bytes
             .saturating_add(event.downloaded_bytes);
+        torrent.net_bytes += i128::from(event.uploaded_bytes) - i128::from(charged_event(event, discounts));
         torrent.timestamp = torrent.timestamp.max(event.timestamp);
     }
 
     AnalyticsPeriod {
         torrents: torrents.into_values().collect(),
-        tracker_history: tracker_history(start, now, BTreeMap::new(), events, cfg),
+        tracker_history: tracker_history(start, now, BTreeMap::new(), events, label, discounts),
     }
+}
+
+fn classified_events(state: &AnalyticsState, events: &[ActivityEvent]) -> Vec<ActivityEvent> {
+    events.iter().cloned().map(|mut event| {
+        if let Some(torrent) = state.torrents.get(&event.hash) {
+            if torrent.is_private == Some(false) {
+                event.tracker = "public".into();
+            } else if event.added_on == 0 || event.added_on == torrent.added_on {
+                event.tracker.clone_from(&torrent.tracker);
+            }
+        }
+        event
+    }).collect()
 }
 
 pub(crate) fn build_periods(
     state: &AnalyticsState,
     stored_events: &[ActivityEvent],
     current_events: &[ActivityEvent],
+    acquisitions: &[crate::autobrr::Acquisition],
     now: u64,
-    cfg: &Config,
+    label: &impl Fn(&str) -> String,
 ) -> HashMap<String, AnalyticsPeriod> {
     let mut events = stored_events.to_vec();
     // In --dry mode current deltas are not persisted, but should appear in the preview.
     events.extend_from_slice(current_events);
+    let discounts: Discounts<'_> = acquisitions.iter().filter_map(|a| Some(((a.hash.as_str(), a.added_on?), a.discount))).collect();
     let (week, month, year) = period_starts(now);
+    let classified = classified_events(state, &events);
 
     HashMap::from([
-        ("all".to_string(), all_time_period(state, &events, now, cfg)),
-        ("year".to_string(), activity_period(&events, year, now, cfg)),
+        ("all".to_string(), all_time_period(state, &events, now, label, &discounts, &classified)),
+        ("year".to_string(), activity_period(&classified, year, now, label, &discounts)),
         (
             "month".to_string(),
-            activity_period(&events, month, now, cfg),
+            activity_period(&classified, month, now, label, &discounts),
         ),
-        ("week".to_string(), activity_period(&events, week, now, cfg)),
+        ("week".to_string(), activity_period(&classified, week, now, label, &discounts)),
     ])
 }
 
+
+#[cfg(test)]
+mod public_tracker_tests {
+    use super::*;
+    use crate::config::{Config, tracker_label};
+
+    #[test]
+    fn known_public_history_is_grouped_without_changing_totals() {
+        let cfg: Config = toml::from_str(r#"
+            qbittorrent_address = "http://localhost:8080"
+            disk_path = "/data"
+            managed_categories = ["radarr"]
+        "#).unwrap();
+        let now = 1_700_000_000;
+        let mut state = AnalyticsState { tracking_started_at: now - DAY_IN_SEC, ..Default::default() };
+        state.torrents.insert("hash".into(), serde_json::from_value(serde_json::json!({
+            "name": "torrent", "tracker": "public", "category": "radarr",
+            "added_on": 1, "first_seen_at": 1, "last_seen_at": now,
+            "all_time_uploaded_bytes": 100, "all_time_downloaded_bytes": 20,
+            "last_uploaded_counter": 100, "last_downloaded_counter": 20,
+            "is_private": false, "tracker_domains": ["public.example.org"]
+        })).unwrap());
+        add_tracker_totals(&mut state.trackers, "public.example.org", false, 100, 20);
+        let event = ActivityEvent {
+            event_id: "old".into(), added_on: 0, timestamp: now - 60,
+            hash: "hash".into(), name: "torrent".into(), tracker: "public.example.org".into(),
+            category: "radarr".into(), is_cross_seed: false, uploaded_bytes: 40, downloaded_bytes: 10,
+        };
+        let periods = build_periods(&state, &[event], &[], &[], now, &|host| tracker_label(&cfg, host));
+        let totals = &periods["all"].tracker_history.last().unwrap().trackers;
+        assert_eq!(totals.len(), 1);
+        assert_eq!(totals["Public"].total_net_bytes, 80);
+        assert_eq!(periods["all"].torrents[0].tracker, "Public");
+    }
+
+    #[test]
+    fn regrouping_does_not_change_raw_counters() {
+        let mut cfg: Config = toml::from_str(r#"
+            qbittorrent_address = "http://localhost:8080"
+            disk_path = "/data"
+            managed_categories = ["radarr"]
+        "#).unwrap();
+        let now = 1_700_000_000;
+        let mut state = AnalyticsState { tracking_started_at: now - DAY_IN_SEC, ..Default::default() };
+        for (hash, host, private) in [("a", "one.example.org", true), ("b", "two.example.net", true), ("c", "public.example.org", false)] {
+            state.torrents.insert(hash.into(), serde_json::from_value(serde_json::json!({
+                "name": hash, "tracker": host, "category": "radarr", "added_on": 1,
+                "first_seen_at": 1, "last_seen_at": now, "all_time_uploaded_bytes": 100,
+                "all_time_downloaded_bytes": 20, "last_uploaded_counter": 100,
+                "last_downloaded_counter": 20, "is_private": private, "tracker_domains": [host]
+            })).unwrap());
+        }
+        let before = serde_json::to_value(&state).unwrap();
+        let periods = build_periods(&state, &[], &[], &[], now, &|host| tracker_label(&cfg, host));
+        assert_eq!(periods["all"].tracker_history.last().unwrap().trackers.len(), 3);
+        cfg.tracker_aliases.insert("one.example.org".into(), "Merged".into());
+        cfg.tracker_aliases.insert("two.example.net".into(), "Merged".into());
+        let periods = build_periods(&state, &[], &[], &[], now, &|host| tracker_label(&cfg, host));
+        let totals = &periods["all"].tracker_history.last().unwrap().trackers;
+        assert_eq!(totals.len(), 2);
+        assert_eq!(totals["Merged"].total_net_bytes, 160);
+        assert_eq!(totals["Public"].total_net_bytes, 80);
+        assert_eq!(serde_json::to_value(&state).unwrap(), before);
+        cfg.tracker_aliases.clear();
+        let periods = build_periods(&state, &[], &[], &[], now, &|host| tracker_label(&cfg, host));
+        assert_eq!(periods["all"].tracker_history.last().unwrap().trackers.len(), 3);
+    }
+
+}

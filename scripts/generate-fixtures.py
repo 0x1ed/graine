@@ -283,7 +283,7 @@ def seed_database(torrents: list[dict], now: int) -> None:
                     'name': f'Removed.{named_torrent(CATEGORIES[member % 3], i * 3 + member)}',
                     'cross_seed_count': member % 3, 'torrent_names': [f'Original {member}'] + [f'Cross-seed {c}' for c in range(member % 3)],
                     'tracker_hosts': ['C411', 'TR4KER'], 'category': CATEGORIES[member % 3],
-                    'reason': 'Disk watermark', 'priority': 10, 'score': round(0.5 + member / 3, 2),
+                    'reason': 'Disk watermark', 'score': round(0.5 + member / 3, 2),
                     'estimated_reclaimed_bytes': size, 'uploaded_bytes': (50 + 8 * member) * GIB,
                     'seeding_days': 30.0,
                 })

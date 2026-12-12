@@ -1,4 +1,5 @@
 mod analytics;
+mod autobrr;
 mod config;
 mod dashboard;
 mod db;
@@ -19,7 +20,6 @@ const DEFAULT_CONFIG_PATH: &str = "/etc/graine/config.toml";
 
 struct Cli {
     config_path: PathBuf,
-    password_file: Option<PathBuf>,
     once: bool,
     dry: bool,
 }
@@ -33,14 +33,7 @@ async fn main() -> Result<()> {
         .init();
 
     let cli = parse_args()?;
-    let config_text = fs::read_to_string(&cli.config_path)
-        .with_context(|| format!("cannot read config {}", cli.config_path.display()))?;
-    let mut config: Config = toml::from_str(&config_text)
-        .with_context(|| format!("invalid TOML config {}", cli.config_path.display()))?;
-    if let Some(password_file) = cli.password_file {
-        config.password_file = Some(password_file);
-    }
-    config.validate().map_err(anyhow::Error::msg)?;
+    let config = Config::load(&cli.config_path)?;
 
     let database = Database::new(config.database_path.clone());
     database.initialize()?;
@@ -54,7 +47,7 @@ async fn main() -> Result<()> {
             let password = if config.fixture_path.is_some() {
                 None
             } else {
-                Some(load_password(&config)?)
+                Some(load_password(&config, &database)?)
             };
             engine::run_management_cycle(&config, &database, password.as_deref(), cli.dry)
         })();
@@ -70,19 +63,17 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
-    server::run(config, database, cli.dry).await
+    server::run(config, cli.config_path, database, cli.dry).await
 }
 
-pub(crate) fn load_password(config: &Config) -> Result<String> {
-    let password = if let Some(path) = &config.password_file {
-        fs::read_to_string(path)
+pub(crate) fn load_password(config: &Config, database: &Database) -> Result<String> {
+    let password = match &config.password_file {
+        Some(path) => fs::read_to_string(path)
             .with_context(|| format!("cannot read qBittorrent password file {}", path.display()))?
-    } else {
-        env::var("QBIT_PW").context(
-            "qBittorrent password is missing; set password_file in config, pass --password-file, or set QBIT_PW",
-        )?
+            .trim_end_matches(['\r', '\n']).to_owned(),
+        None => database.qbittorrent_password()?
+            .context("qBittorrent password is missing; set it in Settings")?,
     };
-    let password = password.trim_end_matches(['\r', '\n']).to_string();
     if password.is_empty() {
         bail!("qBittorrent password is empty");
     }
@@ -92,7 +83,6 @@ pub(crate) fn load_password(config: &Config) -> Result<String> {
 fn parse_args() -> Result<Cli> {
     let mut cli = Cli {
         config_path: PathBuf::from(DEFAULT_CONFIG_PATH),
-        password_file: None,
         once: false,
         dry: false,
     };
@@ -107,17 +97,11 @@ fn parse_args() -> Result<Cli> {
                         .context("--config requires a path")?,
                 );
             }
-            "--password-file" => {
-                cli.password_file = Some(PathBuf::from(
-                    args.next()
-                        .context("--password-file requires a path")?,
-                ));
-            }
             "--once" => cli.once = true,
             "--dry" => cli.dry = true,
             "--help" | "-h" => {
                 println!(
-                    "Usage: graine [--config PATH] [--password-file PATH] [--once] [--dry]\n\n\
+                    "Usage: graine [--config PATH] [--once] [--dry]\n\n\
                      Defaults to {DEFAULT_CONFIG_PATH}. Without --once, starts the web server\n\
                      and runs the management cycle immediately, then every interval_seconds.\n\
                      --dry forces scheduled cycles to preview without deleting or persisting state.\n\
@@ -136,4 +120,38 @@ fn parse_args() -> Result<Cli> {
     }
 
     Ok(cli)
+}
+
+#[cfg(test)]
+mod password_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn password_storage_is_sqlite_and_file_configuration_wins() {
+        let mut config: Config = toml::from_str(r#"
+            qbittorrent_address = "http://localhost:8080"
+            disk_path = "/data"
+            managed_categories = ["radarr"]
+        "#).unwrap();
+        let dir = env::temp_dir().join(format!("graine-password-test-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        fs::create_dir(&dir).unwrap();
+        config.database_path = dir.join("db.sqlite3");
+        let database = Database::new(config.database_path.clone());
+        database.initialize().unwrap();
+        assert!(load_password(&config, &database).is_err());
+        database.set_qbittorrent_password("first").unwrap();
+        assert_eq!(load_password(&config, &database).unwrap(), "first");
+        assert_eq!(fs::metadata(&config.database_path).unwrap().permissions().mode() & 0o777, 0o600);
+        database.set_qbittorrent_password("replacement").unwrap();
+        assert_eq!(load_password(&config, &database).unwrap(), "replacement");
+        let managed = dir.join("secret");
+        fs::write(&managed, "external\n").unwrap();
+        config.password_file = Some(managed);
+        assert_eq!(load_password(&config, &database).unwrap(), "external");
+        config.password_file = None;
+        database.set_qbittorrent_password("").unwrap();
+        assert!(load_password(&config, &database).is_err());
+        fs::remove_dir_all(dir).unwrap();
+    }
 }

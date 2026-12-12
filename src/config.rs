@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 fn default_username() -> String {
@@ -17,10 +17,6 @@ fn default_grace() -> u64 {
     7
 }
 
-fn default_hide_unconfigured_trackers() -> bool {
-    true
-}
-
 fn default_interval_seconds() -> u64 {
     60 * 60
 }
@@ -37,8 +33,45 @@ fn default_database_path() -> PathBuf {
     PathBuf::from("/var/lib/graine/graine.sqlite3")
 }
 
-fn default_legacy_data_dir() -> PathBuf {
-    PathBuf::from("/var/lib/graine")
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct Preferences {
+    pub(crate) hide_public_trackers: Option<bool>,
+    pub(crate) theme: Option<Theme>,
+    pub(crate) dry_run: Option<bool>,
+    pub(crate) interval_seconds: Option<u64>,
+    pub(crate) grace_days: Option<u64>,
+    pub(crate) high_watermark: Option<f64>,
+    pub(crate) low_watermark: Option<f64>,
+    pub(crate) managed_categories: Option<Vec<String>>,
+    pub(crate) qbittorrent_address: Option<String>,
+    pub(crate) username: Option<String>,
+    pub(crate) disk_path: Option<String>,
+}
+
+impl Preferences {
+    pub(crate) fn apply(&self, config: &mut Config) {
+        if let Some(value) = self.theme { config.theme = value; }
+        if let Some(value) = self.hide_public_trackers { config.hide_public_trackers = value; }
+        if let Some(value) = &self.qbittorrent_address { config.qbittorrent_address.clone_from(value); }
+        if let Some(value) = &self.username { config.username.clone_from(value); }
+        if let Some(value) = &self.disk_path { config.disk_path.clone_from(value); }
+        if let Some(value) = self.interval_seconds { config.interval_seconds = value; }
+        if let Some(value) = self.dry_run { config.dry_run = value; }
+        if let Some(value) = self.grace_days { config.grace_days = value; }
+        if let Some(value) = self.high_watermark { config.high_watermark = value; }
+        if let Some(value) = self.low_watermark { config.low_watermark = value; }
+        if let Some(value) = &self.managed_categories { config.managed_categories.clone_from(value); }
+    }
 }
 
 /// A logical private-tracker group. Multiple announce hosts can share one dashboard identity.
@@ -46,16 +79,19 @@ fn default_legacy_data_dir() -> PathBuf {
 pub(crate) struct TrackerGroup {
     pub(crate) name: String,
     pub(crate) hosts: Vec<String>,
-    pub(crate) priority: i32,
 }
 
 #[derive(Clone, Deserialize)]
 pub(crate) struct Config {
     #[serde(default)]
     pub(crate) trackers: Vec<TrackerGroup>,
-    #[serde(default = "default_hide_unconfigured_trackers")]
-    pub(crate) hide_unconfigured_trackers: bool,
-    pub(crate) url: String,
+    #[serde(default)]
+    pub(crate) tracker_aliases: std::collections::HashMap<String, String>,
+    #[serde(default)]
+    pub(crate) hide_public_trackers: bool,
+    #[serde(default)]
+    pub(crate) theme: Theme,
+    pub(crate) qbittorrent_address: String,
     /// qBittorrent WebUI login name.
     #[serde(default = "default_username")]
     pub(crate) username: String,
@@ -82,10 +118,7 @@ pub(crate) struct Config {
     /// SQLite database path.
     #[serde(default = "default_database_path")]
     pub(crate) database_path: PathBuf,
-    /// Directory containing analytics.json and the legacy JSONL files to import once.
-    #[serde(default = "default_legacy_data_dir")]
-    pub(crate) legacy_data_dir: PathBuf,
-    /// Path to a file containing the qBittorrent password. Can be overridden by --password-file.
+    /// Optional externally managed qBittorrent password file.
     #[serde(default)]
     pub(crate) password_file: Option<PathBuf>,
     /// Enable the periodic management worker. Disable this for dashboard-only development.
@@ -108,6 +141,27 @@ fn default_web_dir() -> PathBuf {
 }
 
 impl Config {
+    pub(crate) fn load(path: &std::path::Path) -> anyhow::Result<Self> {
+        use anyhow::Context;
+        let text = std::fs::read_to_string(path)
+            .with_context(|| format!("cannot read config {}", path.display()))?;
+        let config: Self = toml::from_str(&text)
+            .with_context(|| format!("invalid TOML config {}", path.display()))?;
+        config.validate().map_err(anyhow::Error::msg)?;
+        Ok(config)
+    }
+
+    pub(crate) fn reload(&self, path: &std::path::Path) -> anyhow::Result<Self> {
+        Ok(Self {
+            listen: self.listen.clone(),
+            database_path: self.database_path.clone(),
+            web_dir: self.web_dir.clone(),
+            management_enabled: self.management_enabled,
+            fixture_path: self.fixture_path.clone(),
+            ..Self::load(path)?
+        })
+    }
+
     pub(crate) fn validate(&self) -> Result<(), String> {
         if self.low_watermark >= self.high_watermark
             || !(0.0..=1.0).contains(&self.low_watermark)
@@ -132,16 +186,20 @@ impl Config {
             return Err("interval_seconds must be greater than zero".to_string());
         }
 
-        if self.listen.trim().is_empty() {
-            return Err("listen cannot be empty".to_string());
+        if !self.listen.rsplit_once(':').is_some_and(|(host, port)| {
+            !host.is_empty() && !host.chars().any(char::is_whitespace) && port.parse::<u16>().is_ok()
+        }) {
+            return Err("Listen address must contain a host and port".to_string());
         }
 
         if self.username.trim().is_empty() {
             return Err("username cannot be empty".to_string());
         }
 
-        if self.url.trim().is_empty() {
-            return Err("url cannot be empty".to_string());
+        if !self.qbittorrent_address.split_once("://").is_some_and(|(scheme, rest)| {
+            matches!(scheme, "http" | "https") && !rest.is_empty() && !rest.chars().any(char::is_whitespace)
+        }) {
+            return Err("qBittorrent address must start with http:// or https://".to_string());
         }
 
         if self.disk_path.trim().is_empty() {
@@ -200,28 +258,122 @@ pub(crate) fn tracker_group<'a>(cfg: &'a Config, tracker: &str) -> Option<&'a Tr
     })
 }
 
+pub(crate) fn tracker_domain(tracker: &str) -> String {
+    let host = tracker_host(tracker);
+    if host.parse::<std::net::IpAddr>().is_ok() { return host; }
+    psl::domain_str(&host).unwrap_or(&host).to_owned()
+}
+
+pub(crate) fn tracker_key(torrent: &crate::model::Torrent) -> String {
+    if torrent.is_private == Some(false) {
+        return "public".into();
+    }
+    torrent.tracker_domains.iter().map(|host| tracker_host(host))
+        .filter(|host| host != "unknown").min()
+        .unwrap_or_else(|| tracker_host(&torrent.tracker))
+}
+
 pub(crate) fn tracker_label(cfg: &Config, tracker: &str) -> String {
-    tracker_group(cfg, tracker)
-        .map_or_else(|| tracker_host(tracker), |group| group.name.clone())
+    let host = tracker_host(tracker);
+    if host == "public" { return "Public".into(); }
+    let domain = tracker_domain(&host);
+    cfg.tracker_aliases.get(&host).or_else(|| cfg.tracker_aliases.get(&domain)).cloned()
+        .or_else(|| tracker_group(cfg, &host).or_else(|| tracker_group(cfg, &domain)).map(|g| g.name.clone()))
+        .unwrap_or(domain)
 }
 
-pub(crate) fn tracker_priority(cfg: &Config, tracker: &str) -> i32 {
-    tracker_group(cfg, tracker).map_or(0, |group| group.priority)
-}
-
-pub(crate) fn tracker_is_visible(cfg: &Config, tracker: &str) -> bool {
-    !cfg.hide_unconfigured_trackers || tracker_group(cfg, tracker).is_some()
-}
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
+    fn primary_tracker_is_independent_of_active_announce() {
+        let mut torrent: crate::model::Torrent = serde_json::from_value(serde_json::json!({
+            "hash": "hash", "name": "torrent", "category": "autobrr", "save_path": "/data",
+            "progress": 1.0, "seeding_time": 0, "added_on": 0, "last_activity": 0,
+            "uploaded": 0, "downloaded": 0, "tracker": "https://tk.c411.tw/announce",
+            "private": true, "tracker_domains": ["tk.c411.tw", "c411.org"]
+        })).unwrap();
+        assert_eq!(tracker_key(&torrent), "c411.org");
+        torrent.tracker = "https://c411.org/announce".into();
+        torrent.tracker_domains.reverse();
+        assert_eq!(tracker_key(&torrent), "c411.org");
+        torrent.is_private = Some(false);
+        assert_eq!(tracker_key(&torrent), "public");
+        torrent.is_private = None;
+        torrent.tracker_domains.clear();
+        assert_eq!(tracker_key(&torrent), "c411.org");
+    }
+
+    #[test]
+    fn groups_are_display_only() {
+        let cfg: Config = toml::from_str(r#"
+            qbittorrent_address = "http://localhost:8080"
+            disk_path = "/data"
+            managed_categories = ["radarr"]
+            [[trackers]]
+            name = "C411"
+            hosts = ["c411.org", "tk.c411.tw"]
+        "#).unwrap();
+        assert_eq!(tracker_label(&cfg, "c411.org"), "C411");
+        assert_eq!(tracker_label(&cfg, "tk.c411.tw"), "C411");
+        assert_eq!(cfg.qbittorrent_address, "http://localhost:8080");
+        let old_preferences: Preferences = serde_json::from_str(r#"{"show_all_runs":true,"grace_days":5}"#).unwrap();
+        assert_eq!(old_preferences.grace_days, Some(5));
+    }
+
+    #[test]
+    fn runtime_preferences_reset_to_file_defaults() {
+        let base: Config = toml::from_str(r#"
+            qbittorrent_address = "http://localhost:8080"
+            disk_path = "/data"
+            managed_categories = ["radarr"]
+            theme = "dark"
+            hide_public_trackers = true
+            grace_days = 7
+        "#).unwrap();
+        let mut effective = base.clone();
+        let patch: Preferences = serde_json::from_str(r#"{"theme":"light","hide_public_trackers":false,"grace_days":3,"disk_path":"/other"}"#).unwrap();
+        patch.apply(&mut effective);
+        assert!(matches!(effective.theme, Theme::Light));
+        assert!(!effective.hide_public_trackers);
+        assert_eq!(effective.grace_days, 3);
+        assert_eq!(effective.disk_path, "/other");
+        let path = std::env::temp_dir().join(format!("graine-reset-test-{}.toml", std::process::id()));
+        std::fs::write(&path, r#"
+            qbittorrent_address = "http://localhost:8080"
+            disk_path = "/new-data"
+            managed_categories = ["radarr"]
+            theme = "dark"
+            hide_public_trackers = true
+            grace_days = 7
+            listen = "127.0.0.1:9999"
+        "#).unwrap();
+        let restarted = effective.reload(&path).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(restarted.disk_path, "/new-data");
+        assert_eq!(restarted.listen, effective.listen);
+        assert!(matches!(restarted.theme, Theme::Dark));
+        assert!(restarted.hide_public_trackers);
+        assert_eq!(restarted.grace_days, 7);
+    }
+
+    #[test]
+    fn old_url_key_is_not_supported() {
+        let config = toml::from_str::<Config>(r#"
+            url = "http://localhost:8080"
+            disk_path = "/data"
+            managed_categories = ["radarr"]
+        "#);
+        assert!(config.is_err());
+    }
+
+    #[test]
     fn username_can_be_configured() {
         let config: Config = toml::from_str(
             r#"
-            url = "http://localhost:8080"
+            qbittorrent_address = "http://localhost:8080"
             username = "qb-user"
             disk_path = "/data"
             managed_categories = ["radarr"]
@@ -235,7 +387,7 @@ mod tests {
     fn management_interval_defaults_to_one_hour() {
         let config: Config = toml::from_str(
             r#"
-            url = "http://localhost:8080"
+            qbittorrent_address = "http://localhost:8080"
             disk_path = "/data/shared"
             managed_categories = ["radarr"]
             "#,

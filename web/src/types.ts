@@ -51,7 +51,6 @@ export type DashboardCluster = {
   category: string;
   status: string;
   reason: string | null;
-  priority: number;
   score: number | null;
   cost_bytes: number;
   data_bytes: number;
@@ -71,6 +70,7 @@ export type LeaderboardEntry = {
   is_cross_seed: boolean;
   uploaded_bytes: number;
   downloaded_bytes: number;
+  net_bytes?: number;
   timestamp: number;
 };
 
@@ -97,7 +97,6 @@ export type DeletionEvent = {
   tracker_hosts: string[];
   category: string;
   reason: string;
-  priority: number;
   score: number | null;
   estimated_reclaimed_bytes: number;
   uploaded_bytes: number;

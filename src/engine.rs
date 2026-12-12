@@ -17,8 +17,8 @@ use std::{collections::{BTreeMap, HashMap, HashSet}, path::Path};
 fn period_ranks(period: &AnalyticsPeriod) -> HashMap<String, i32> {
     let mut sorted: Vec<_> = period.torrents.iter().collect();
     sorted.sort_by(|a, b| {
-        let net_a = a.uploaded_bytes as i128 - a.downloaded_bytes as i128;
-        let net_b = b.uploaded_bytes as i128 - b.downloaded_bytes as i128;
+        let net_a = a.net_bytes;
+        let net_b = b.net_bytes;
         net_b.cmp(&net_a).then_with(|| a.hash.cmp(&b.hash))
     });
     sorted.iter().enumerate()
@@ -74,8 +74,8 @@ fn rank_changes_from_baselines(
             let mut previous_ranks: Vec<(String, i128)> = old.iter().filter_map(|item| {
                 Some((
                     item.get("hash")?.as_str()?.to_owned(),
-                    item.get("uploaded_bytes")?.as_u64()? as i128
-                        - item.get("downloaded_bytes")?.as_u64()? as i128,
+                    item.get("net_bytes").and_then(|v| v.as_i64()).map(i128::from).unwrap_or(
+                        item.get("uploaded_bytes")?.as_u64()? as i128 - item.get("downloaded_bytes")?.as_u64()? as i128),
                 ))
             }).collect();
             previous_ranks.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
@@ -98,7 +98,7 @@ pub(crate) fn run_management_cycle(
     force_dry: bool,
 ) -> Result<DashboardData> {
     let conn = ConnectionInfo::new(
-        &cfg.url,
+        &cfg.qbittorrent_address,
         cfg.fixture_path.as_deref(),
         Path::new(&cfg.disk_path),
     )?;
@@ -109,13 +109,25 @@ pub(crate) fn run_management_cycle(
         login(&conn, &cfg.username, password)?;
     }
 
-    let managed: Vec<_> = get_torrents(&conn)?
-        .into_iter()
+    let torrents = get_torrents(&conn)?;
+    if !is_dry {
+        let mut categories = crate::qbittorrent::get_categories(&conn).unwrap_or_default();
+        categories.extend(torrents.iter().map(|t| t.category.clone()));
+        let mut categories: Vec<_> = categories.iter().map(|c| crate::config::base_category(c).to_owned()).filter(|c| !c.is_empty()).collect();
+        categories.sort(); categories.dedup();
+        database.save_available_categories(&categories)?;
+    }
+    let mut managed: Vec<_> = torrents.into_iter()
         .filter(|torrent| is_managed_category(cfg, &torrent.category))
         .collect();
     let managed_count = managed.len();
     let analytics_state = database.load_analytics()?;
-    let (analytics, current_activity) = track_analytics(&managed, analytics_state);
+    crate::qbittorrent::enrich_tracker_metadata(&conn, &mut managed, &analytics_state);
+    if !is_dry {
+        crate::autobrr::observe(database, &managed, &analytics_state, cfg.interval_seconds)?;
+    }
+    let acquisitions = database.load_acquisitions()?;
+    let (analytics, current_activity) = track_analytics(&managed, analytics_state, &acquisitions);
     // Match the old JSONL persistence point: analytics and transfer deltas are committed before
     // filesystem accounting or deletion can fail. Dry runs remain entirely non-persistent.
     database.persist_analytics(&analytics, &current_activity, is_dry)?;
@@ -214,11 +226,11 @@ pub(crate) fn run_management_cycle(
     let timestamp = now_unix();
     let mut ranking: Vec<_> = final_kept
         .iter()
-        .map(|(tag, cluster)| cluster_dashboard_row(cfg, tag, cluster, is_dry))
+        .map(|(tag, cluster)| cluster_dashboard_row(tag, cluster, is_dry))
         .chain(
             dropped
                 .iter()
-                .map(|cluster| cluster_dashboard_row(cfg, "(DEL-DISK)", cluster, is_dry)),
+                .map(|cluster| cluster_dashboard_row("(DEL-DISK)", cluster, is_dry)),
         )
         .collect();
     ranking.sort_by_key(|cluster| cluster.rank);
@@ -279,7 +291,7 @@ pub(crate) fn run_management_cycle(
         // Keep the disk-history snapshot accurate, but never use the global
         // filesystem delta to report data removed by these torrents.
         disk_after = disk_usage(&cfg.disk_path)?;
-        let batch = deletion_batch(cfg, &dropped, timestamp, None);
+        let batch = deletion_batch(&dropped, timestamp, None);
         deletions.push(batch.clone());
         new_deletion_batch = Some(batch);
         tracing::info!(
@@ -329,8 +341,9 @@ pub(crate) fn run_management_cycle(
         &analytics,
         &stored_activity,
         &current_activity,
+        &acquisitions,
         timestamp,
-        cfg,
+        &|host| host.to_owned(),
     );
     for key in ["all", "year", "month", "week"] {
         periods.entry(key.to_string()).or_insert(AnalyticsPeriod {
@@ -405,7 +418,6 @@ pub(crate) fn run_management_cycle(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
     fn rank_difference_uses_reference_ranks_and_ignores_new_torrents() {

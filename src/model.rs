@@ -15,6 +15,10 @@ pub(crate) struct Torrent {
     pub(crate) uploaded: u64,
     pub(crate) downloaded: u64,
     pub(crate) tracker: String,
+    #[serde(default, rename = "private", alias = "isPrivate", alias = "is_private")]
+    pub(crate) is_private: Option<bool>,
+    #[serde(default)]
+    pub(crate) tracker_domains: Vec<String>,
 }
 
 impl Torrent {
@@ -61,6 +65,10 @@ pub(crate) struct TorrentAnalytics {
     pub(crate) all_time_downloaded_bytes: u64,
     pub(crate) last_uploaded_counter: u64,
     pub(crate) last_downloaded_counter: u64,
+    #[serde(default)]
+    pub(crate) is_private: Option<bool>,
+    #[serde(default)]
+    pub(crate) tracker_domains: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -76,6 +84,8 @@ pub(crate) struct AnalyticsState {
 pub(crate) struct ActivityEvent {
     #[serde(default)]
     pub(crate) event_id: String,
+    #[serde(default)]
+    pub(crate) added_on: u64,
     pub(crate) timestamp: u64,
     pub(crate) hash: String,
     pub(crate) name: String,
@@ -108,6 +118,8 @@ pub(crate) struct HistorySnapshot {
 
 #[derive(Serialize, Deserialize, Clone)]
 pub(crate) struct DeletionEvent {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) torrent_hashes: Vec<String>,
     pub(crate) name: String,
     /// Optional for deletion batches recorded before this field was introduced.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -118,7 +130,6 @@ pub(crate) struct DeletionEvent {
     #[serde(alias = "pool")]
     pub(crate) category: String,
     pub(crate) reason: String,
-    pub(crate) priority: i32,
     pub(crate) score: Option<f64>,
     pub(crate) estimated_reclaimed_bytes: u64,
     pub(crate) uploaded_bytes: u64,
@@ -144,6 +155,7 @@ pub(crate) struct LeaderboardEntry {
     pub(crate) is_cross_seed: bool,
     pub(crate) uploaded_bytes: u64,
     pub(crate) downloaded_bytes: u64,
+    pub(crate) net_bytes: i128,
     pub(crate) timestamp: u64,
 }
 
@@ -181,6 +193,7 @@ pub(crate) struct AnalyticsPeriod {
 
 #[derive(Serialize)]
 pub(crate) struct DashboardMember {
+    pub(crate) hash: String,
     pub(crate) name: String,
     pub(crate) tracker: String,
     pub(crate) category: String,
@@ -201,7 +214,6 @@ pub(crate) struct DashboardCluster {
     pub(crate) category: String,
     pub(crate) status: String,
     pub(crate) reason: Option<String>,
-    pub(crate) priority: i32,
     pub(crate) score: Option<f64>,
     pub(crate) cost_bytes: u64,
     pub(crate) data_bytes: u64,
@@ -288,7 +300,6 @@ pub(crate) struct Entry {
 pub(crate) struct Cluster {
     pub(crate) torrents: Vec<Torrent>,
     pub(crate) category: String,
-    pub(crate) priority: i32,
     pub(crate) cost: u64,
     pub(crate) data_bytes: u64,
     /// Allocated filesystem blocks, deduplicated by inode, for the disk-usage chart.

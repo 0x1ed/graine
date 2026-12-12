@@ -28,7 +28,7 @@ impl ConnectionInfo {
         let Some(fixture_path) = fixture_path else {
             return Ok(Self::Api {
                 agent: ureq::agent(),
-                url: url.to_string(),
+                url: url.trim_end_matches('/').to_string(),
             });
         };
 
@@ -102,7 +102,7 @@ pub(crate) fn login(conn: &ConnectionInfo, username: &str, password: &str) -> Re
                 .post(format!("{url}/api/v2/auth/login"))
                 .header("Referer", url)
                 .send_form([("username", username), ("password", password)])
-                .context("qBittorrent login request failed")?;
+                .with_context(|| format!("qBittorrent login request failed at {url}/api/v2/auth/login"))?;
 
             if !response.headers().contains_key("set-cookie") {
                 bail!("qBittorrent login failed: response did not include an authentication cookie");
@@ -124,6 +124,76 @@ pub(crate) fn get_torrents(conn: &ConnectionInfo) -> Result<Vec<Torrent>> {
                 .body_mut()
                 .read_json::<Vec<Torrent>>()
                 .context("cannot parse qBittorrent torrent list")
+        }
+    }
+}
+
+pub(crate) fn get_categories(conn: &ConnectionInfo) -> Result<Vec<String>> {
+    match conn {
+        ConnectionInfo::Fixture { torrents, .. } => Ok(torrents.iter().map(|t| t.category.clone()).collect()),
+        ConnectionInfo::Api { agent, url } => {
+            let mut response = agent.get(format!("{url}/api/v2/torrents/categories")).call()?;
+            let categories: HashMap<String, serde_json::Value> = response.body_mut().read_json()?;
+            Ok(categories.into_keys().collect())
+        }
+    }
+}
+
+pub(crate) fn torrent_is_private(conn: &ConnectionInfo, hash: &str) -> Result<Option<bool>> {
+    match conn {
+        ConnectionInfo::Fixture { .. } => Ok(None),
+        ConnectionInfo::Api { agent, url } => {
+            let mut response = agent.get(format!("{url}/api/v2/torrents/properties?hash={hash}")).call()?;
+            let properties: serde_json::Value = response.body_mut().read_json()?;
+            if properties.get("has_metadata").and_then(serde_json::Value::as_bool) == Some(false) { return Ok(None); }
+            Ok(properties.get("private").or_else(|| properties.get("isPrivate")).or_else(|| properties.get("is_private")).and_then(serde_json::Value::as_bool))
+        }
+    }
+}
+
+pub(crate) fn get_tracker_domains(conn: &ConnectionInfo, hash: &str) -> Result<Vec<String>> {
+    match conn {
+        ConnectionInfo::Fixture { .. } => Ok(Vec::new()),
+        ConnectionInfo::Api { agent, url } => {
+            #[derive(Deserialize)]
+            struct Tracker { url: String }
+            let mut response = agent.get(format!("{url}/api/v2/torrents/trackers?hash={hash}")).call()?;
+            let trackers: Vec<Tracker> = response.body_mut().read_json()?;
+            let mut domains: Vec<_> = trackers.iter()
+                .filter(|t| t.url.contains("://"))
+                .map(|t| crate::config::tracker_host(&t.url))
+                .filter(|h| h != "unknown")
+                .collect();
+            domains.sort();
+            domains.dedup();
+            Ok(domains)
+        }
+    }
+}
+
+pub(crate) fn enrich_tracker_metadata(conn: &ConnectionInfo, torrents: &mut [Torrent], previous: &crate::model::AnalyticsState) {
+    for torrent in torrents {
+        let old = previous.torrents.get(&torrent.hash);
+        if torrent.is_private.is_none() {
+            torrent.is_private = old.and_then(|t| t.is_private);
+        }
+        if torrent.is_private.is_none() && !conn.is_fixture() {
+            match torrent_is_private(conn, &torrent.hash) {
+                Ok(value) => torrent.is_private = value,
+                Err(error) => tracing::debug!(error = ?error, "cannot read torrent privacy"),
+            }
+        }
+        if torrent.tracker_domains.is_empty() {
+            if let Some(old) = old.filter(|old| old.added_on == torrent.added_on) {
+                torrent.tracker_domains.clone_from(&old.tracker_domains);
+            }
+        }
+        if torrent.tracker_domains.is_empty() && !conn.is_fixture() {
+            match get_tracker_domains(conn, &torrent.hash) {
+                Ok(domains) if !domains.is_empty() => torrent.tracker_domains = domains,
+                Ok(_) => {},
+                Err(error) => tracing::debug!(error = ?error, "cannot read tracker domains"),
+            }
         }
     }
 }

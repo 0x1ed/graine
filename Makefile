@@ -1,4 +1,14 @@
-.PHONY: devshell init-fixtures fixture-check backend-dev fixture-backend-dev fixture-run frontend-dev build check
+.PHONY: front back sync devshell init-fixtures fixture-check backend-dev fixture-backend-dev fixture-run frontend-dev build check
+
+front: frontend-dev
+
+back: backend-dev
+
+GRAINE_HOST ?= naitoh
+GRAINE_DB ?= /var/lib/graine/graine.sqlite3
+
+sync:
+	./scripts/sync-dev-db.sh "$(GRAINE_HOST)" "$(GRAINE_DB)"
 
 devshell:
 	nix develop
@@ -21,6 +31,7 @@ fixture-run: init-fixtures fixture-check
 	python3 scripts/seed-leaderboard-movement.py
 	cargo run -- --config config.fixture.toml --once --dry
 	python3 scripts/seed-leaderboard-movement.py --verify
+	python3 scripts/seed-autobrr-fixtures.py
 
 # Serve the synthetic dashboard for UI development (terminal 1).
 fixture-backend-dev:

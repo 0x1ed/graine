@@ -1,5 +1,6 @@
 # qBittorrent Web API. In remote development, forward this port over SSH and use 127.0.0.1.
-url = "http://127.0.0.1:8080"
+qbittorrent_address = "http://127.0.0.1:8080"
+username = "admin"
 
 # Filesystem that Graine manages against.
 disk_path = "/data/shared"
@@ -7,7 +8,6 @@ high_watermark = 0.85
 low_watermark = 0.82
 grace_days = 7
 managed_categories = ["autobrr", "sonarr", "radarr"]
-hide_unconfigured_trackers = true
 
 # Run immediately when the server starts, then at this interval.
 # Defaults to 3600 seconds (one hour) when omitted.
@@ -20,18 +20,19 @@ web_dir = "./web/dist"
 # Persistent SQLite application state.
 database_path = "./data/graine.sqlite3"
 
-# The file contains only the qBittorrent password. Alternatively pass --password-file.
-password_file = "./secrets/qbittorrent-password"
-# Required for real qBittorrent management; dashboard-only mode can start without it.
+# Optional: omit to set the password in Settings.
+# password_file = "./secrets/qbittorrent-password"
 
-# Enable the periodic worker (defaults to true).
+# Enable management (defaults to true). False serves stored data only.
 management_enabled = true
 
 # Set true for preview-only operation. Live mode is the default when omitted.
 dry_run = true
 
-# Add one block per logical private tracker group.
+hide_public_trackers = false
+theme = "system"
+
+# Optional display groups.
 # [[trackers]]
-# name = "Tracker"
-# hosts = ["tracker.example", "announce.tracker.example"]
-# priority = 10
+# name = "Example"
+# hosts = ["tracker.example.org", "announce.example.net"]

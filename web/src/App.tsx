@@ -1,11 +1,17 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
+  RadioTower,
   AlertTriangle,
   ArrowDown,
   ArrowDownUp,
   ArrowUp,
   ChevronDown,
+  Check,
+  GitMerge,
+  GitFork,
+  Monitor,
+  Pencil,
   Clock3,
   Database,
   HardDrive,
@@ -14,7 +20,11 @@ import {
   Leaf,
   Moon,
   RefreshCw,
+  RotateCcw,
+  LockKeyhole,
+  X,
   Search,
+  Settings,
   Sun,
   Upload,
 } from "lucide-react";
@@ -31,6 +41,7 @@ import {
   YAxis,
 } from "recharts";
 import { Button } from "@/components/ui/button";
+import AutobrrPage from "@/AutobrrPage";
 import {
   Card,
   CardContent,
@@ -53,6 +64,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { byteAxis, trackerColor } from "@/lib/tracker";
+import { ByteTick } from "@/components/ByteTick";
 import { formatBytes, formatDate, formatNetBytes, formatPercent, formatShortDate, netUpload } from "@/lib/format";
 import { LanguageContext, initialLanguage, translate, countLabel, useLanguage, type Language } from "@/lib/i18n";
 import type {
@@ -63,9 +76,10 @@ import type {
   TrackerMetric,
 } from "@/types";
 
-type Page = "overview" | "storage" | "leaderboard" | "runs";
+type Page = "overview" | "storage" | "leaderboard" | "runs" | "autobrr" | "settings";
 
 type RunStatus = {
+  can_run: boolean;
   running: boolean;
   started_at: number | null;
   finished_at: number | null;
@@ -82,40 +96,62 @@ const TRACKER_METRICS: { value: TrackerMetric; label: string }[] = [
   { value: "regular_net_bytes", label: "Regular net" },
 ];
 
-const SERIES_COLORS = [
-  "var(--series-1)",
-  "var(--series-2)",
-  "var(--series-3)",
-  "var(--series-4)",
-  "var(--series-5)",
-  "var(--series-6)",
-  "var(--series-7)",
-  "var(--series-8)",
-];
-
 const EMPTY_PERIOD = { torrents: [], tracker_history: [] };
 
-// Category names already display cross-seed status separately.
+type TrackerRow = { host: string; alias: string; configured: boolean };
+type TrackerSettingsData = { rows: TrackerRow[]; groups: Record<string, string[]> };
+type Theme = "system" | "light" | "dark";
+type Preferences = {
+  theme?: Theme | null;
+  hide_public_trackers?: boolean | null;
+  dry_run?: boolean | null;
+  interval_seconds?: number | null;
+  grace_days?: number | null;
+  high_watermark?: number | null;
+  low_watermark?: number | null;
+  managed_categories?: string[] | null;
+  qbittorrent_address?: string | null;
+  username?: string | null;
+  disk_path?: string | null;
+  password?: string;
+  reset?: boolean;
+};
+type SettingsData = {
+  theme: Theme;
+  hide_public_trackers: boolean;
+  available_categories: string[];
+  preview_locked: boolean;
+  password_locked: boolean;
+  password_set: boolean;
+  management: {
+    qbittorrent_address: string;
+    username: string;
+    disk_path: string;
+    dry_run: boolean;
+    interval_seconds: number;
+    grace_days: number;
+    high_watermark: number;
+    low_watermark: number;
+    managed_categories: string[];
+  };
+};
+const TrackerContext = createContext<{ groups: Record<string, string[]>; hidePublic: boolean }>({ groups: {}, hidePublic: false });
+const isPublic = (name: string) => name.toLowerCase() === "public";
 const displayCategory = (category: string) => category.replace(/\.cross$/i, "");
 
-function useSystemTheme() {
-  const [dark, setDark] = useState(() =>
-    typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches,
-  );
-
+function useSystemTheme(theme: Theme) {
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const update = (event: MediaQueryListEvent) => setDark(event.matches);
+    const update = (event: MediaQueryListEvent) => setSystemDark(event.matches);
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
-
+  const dark = theme === "dark" || (theme === "system" && systemDark);
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
     document.documentElement.style.colorScheme = dark ? "dark" : "light";
   }, [dark]);
-
-  return { dark, setDark };
 }
 
 export default function App() {
@@ -137,7 +173,58 @@ export default function App() {
   const [trackerMetric, setTrackerMetric] = useState<TrackerMetric>("total_net_bytes");
   const [leaderPeriod, setLeaderPeriod] = useState<PeriodKey>("all");
   const [rankingSearch, setRankingSearch] = useState("");
-  const { dark, setDark } = useSystemTheme();
+  const [showAllRuns, setShowAllRuns] = useState(() => {
+    try { return localStorage.getItem("graine-all-runs") === "true"; } catch { return false; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem("graine-all-runs", String(showAllRuns)); } catch { /* storage unavailable */ }
+  }, [showAllRuns]);
+  const [trackerSettings, setTrackerSettings] = useState<TrackerSettingsData | null>(null);
+  const [trackerError, setTrackerError] = useState("");
+  const [settings, setSettings] = useState<SettingsData | null>(null);
+  const [settingsRevision, setSettingsRevision] = useState(0);
+  const [settingsError, setSettingsError] = useState("");
+  const [savingSettings, setSavingSettings] = useState(false);
+  const hidePublic = settings?.hide_public_trackers ?? false;
+  useSystemTheme(settings?.theme ?? "system");
+  const loadSettings = useCallback(async () => {
+    try {
+      const response = await fetch("/api/settings", { cache: "no-store" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      setSettings(await response.json() as SettingsData);
+      setSettingsError("");
+    } catch (reason) { setSettingsError(String(reason)); }
+  }, []);
+  useEffect(() => { void loadSettings(); }, [loadSettings]);
+  useEffect(() => { if (page === "settings") void loadSettings(); }, [page, loadSettings]);
+  const updateSettings = async (patch: Preferences) => {
+    if (!settings || savingSettings) return false;
+    setSavingSettings(true);
+    setSettingsError("");
+    try {
+      const response = await fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null) as { error?: string } | null;
+        throw new Error(body?.error || `HTTP ${response.status}`);
+      }
+      setSettings(await response.json() as SettingsData);
+      if (patch.reset) {
+        setSettingsRevision(value => value + 1);
+        await Promise.all([loadTrackers(), loadDashboard()]);
+      }
+      return true;
+    } catch (reason) { setSettingsError(String(reason)); return false; }
+    finally { setSavingSettings(false); }
+  };
+  const loadTrackers = useCallback(async () => {
+    try {
+      const response = await fetch("/api/trackers", { cache: "no-store" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      setTrackerSettings(await response.json() as TrackerSettingsData);
+      setTrackerError("");
+    } catch (reason) { setTrackerError(String(reason)); }
+  }, []);
+  useEffect(() => { void loadTrackers(); }, [loadTrackers, runStatus?.completed_cycles]);
 
   const loadDashboard = useCallback(async (manual = false) => {
     if (manual) setRefreshing(true);
@@ -194,7 +281,8 @@ export default function App() {
   }, [loadDashboard, language]);
 
   const triggerRun = useCallback(async () => {
-    if (runStatus?.running || startingRun) return;
+    if (!runStatus?.can_run) { await Promise.all([loadDashboard(true), loadTrackers(), loadSettings()]); return; }
+    if (runStatus.running || startingRun) return;
     setRunError(null);
     setStartingRun(true);
     try {
@@ -213,7 +301,7 @@ export default function App() {
     } finally {
       setStartingRun(false);
     }
-  }, [runStatus, startingRun, language]);
+  }, [runStatus, startingRun, language, loadDashboard, loadTrackers, loadSettings]);
 
   const isRunning = startingRun || Boolean(runStatus?.running);
 
@@ -241,6 +329,7 @@ export default function App() {
 
   return (
     <LanguageContext.Provider value={language}>
+    <TrackerContext.Provider value={{ groups: trackerSettings?.groups ?? {}, hidePublic }}>
     <main className="min-h-screen bg-background text-foreground">
       <div className="mx-auto max-w-[1280px] px-5 pb-10 sm:px-8 lg:px-10">
         <header className="flex min-h-20 flex-wrap items-center justify-between gap-4 border-b border-border py-4">
@@ -254,15 +343,13 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <Button variant="outline" size="icon" onClick={() => setDark(!dark)} aria-label={t(dark ? "Switch to light theme" : "Switch to dark theme")}>
-              {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </Button>
+          <div className="flex shrink-0 items-center gap-3">
+            <div className="text-right text-xs text-muted-foreground"><div>{t(isRunning ? "Management running" : "Last execution")}</div><div className="font-medium tabular-nums text-foreground">{formatDate(run.timestamp, language)}</div></div>
             <Button size="icon" onClick={() => void triggerRun()}
-              disabled={isRunning}
-              title={`${t(isRunning ? "Management running" : "Run management now")} · ${lastRun}`}
-              aria-label={isRunning ? t("Management running") : t("Run management now")}>
-              <RefreshCw className={`h-4 w-4 ${isRunning ? "animate-spin" : ""}`} />
+              disabled={isRunning || refreshing}
+              title={`${t(runStatus?.can_run ? (isRunning ? "Management running" : "Run management now") : "Refresh dashboard")} · ${lastRun}`}
+              aria-label={t(runStatus?.can_run ? (isRunning ? "Management running" : "Run management now") : "Refresh dashboard")}>
+              <RefreshCw className={`h-4 w-4 ${isRunning || refreshing ? "animate-spin" : ""}`} />
             </Button>
           </div>
         </header>
@@ -273,6 +360,8 @@ export default function App() {
             <TabsTrigger value="storage" className="gap-2"><HardDrive className="h-4 w-4" /> {t("Storage")} </TabsTrigger>
             <TabsTrigger value="leaderboard" className="gap-2"><Upload className="h-4 w-4" /> {t("Leaderboard")} </TabsTrigger>
             <TabsTrigger value="runs" className="gap-2"><History className="h-4 w-4" /> {t("History")} </TabsTrigger>
+            <TabsTrigger value="autobrr" className="gap-2"><RadioTower className="h-4 w-4" /> Autobrr </TabsTrigger>
+            <TabsTrigger value="settings" className="gap-2"><Settings className="h-4 w-4" /> {t("Settings")} </TabsTrigger>
           </TabsList>
 
           {notice && (
@@ -315,12 +404,19 @@ export default function App() {
             />
           </TabsContent>
           <TabsContent value="runs">
-            <ExecutionHistoryPage refreshKey={runStatus?.completed_cycles ?? 0} />
+            <ExecutionHistoryPage refreshKey={runStatus?.completed_cycles ?? 0} showAll={showAllRuns} setShowAll={setShowAllRuns} />
+          </TabsContent>
+          <TabsContent value="autobrr">
+            <AutobrrPage />
+          </TabsContent>
+          <TabsContent value="settings">
+            <SettingsPage key={settingsRevision} settings={settings} saving={savingSettings} error={settingsError} update={updateSettings} trackers={trackerSettings} trackerError={trackerError} reload={async () => { await Promise.all([loadTrackers(), loadDashboard(), loadSettings()]); }} />
           </TabsContent>
         </Tabs>
 
       </div>
     </main>
+    </TrackerContext.Provider>
     </LanguageContext.Provider>
   );
 }
@@ -559,6 +655,7 @@ function RankingPage({
 }) {
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
+  const { hidePublic } = useContext(TrackerContext);
   const [expandedCluster, setExpandedCluster] = useState<string | null>(null);
   // Keep the same rank numbers as the original score-ordered table after changing display sort.
   const displayRanks = useMemo(() => new Map(
@@ -573,7 +670,7 @@ function RankingPage({
   };
   const filteredRows = useMemo(() => {
     const query = search.trim().toLowerCase();
-    const matching = rows.filter((cluster) => [
+    const matching = rows.filter(cluster => !hidePublic || !cluster.tracker_hosts.length || !cluster.tracker_hosts.every(isPublic)).filter((cluster) => [
       cluster.name,
       cluster.category,
       cluster.tracker_hosts.join(" "),
@@ -591,7 +688,7 @@ function RankingPage({
       }
       return (sort.direction === "asc" ? result : -result) || a.rank - b.rank;
     });
-  }, [rows, search, sort, language, displayRanks]);
+  }, [rows, search, sort, language, displayRanks, hidePublic]);
 
   return (
     <section className="space-y-3">
@@ -654,7 +751,7 @@ function RankingPage({
                             <div className="max-w-[390px] truncate font-medium" title={cluster.name}>{cluster.name}</div>
                           )}
                           <div className={`mt-1 flex max-w-[390px] items-center gap-2 text-xs text-muted-foreground ${expandable ? "pl-6" : ""}`}>
-                            <span className="min-w-0 truncate">{cluster.tracker_hosts.join(", ")}</span>
+                            <span className="flex min-w-0 flex-wrap gap-x-2 gap-y-1">{cluster.tracker_hosts.filter(name => !hidePublic || !isPublic(name)).map(name => <TrackerLabel key={name} name={name} />)}</span>
                             {inGrace && <span className="inline-flex shrink-0 items-center text-primary" title={graceTooltip} aria-label={graceTooltip}>
                               <Clock3 className="h-3.5 w-3.5" />
                             </span>}
@@ -696,7 +793,9 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
     crossSeeds: number;
     uploadedBytes: number;
   }>();
+  const { hidePublic } = useContext(TrackerContext);
   for (const member of cluster.members ?? []) {
+    if (hidePublic && isPublic(member.tracker)) continue;
     const group = byTracker.get(member.tracker) ?? {
       tracker: member.tracker,
       name: member.name,
@@ -724,7 +823,7 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium" title={group.name}>{group.name}</div>
                 <div className="mt-0.5 text-xs text-muted-foreground">
-                  {group.tracker}
+                  <TrackerLabel name={group.tracker} />
                   {group.count > 1 ? ` · ${countLabel(language, group.count, "torrent", "torrents")}` : ""}
                   {group.crossSeeds > 0 ? ` · ${t("Cross-seed")}` : ""}
                 </div>
@@ -738,7 +837,7 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
       ) : (
         // Older stored dashboards have names but no per-torrent tracker mapping.
         <div className="space-y-1 text-sm text-muted-foreground">
-          <div>{cluster.tracker_hosts.join(", ")}</div>
+          <div className="flex flex-wrap gap-x-2">{cluster.tracker_hosts.filter(name => !hidePublic || !isPublic(name)).map(name => <TrackerLabel key={name} name={name} />)}</div>
           <div>{countLabel(language, cluster.torrent_count, "torrent", "torrents")}</div>
         </div>
       )}
@@ -751,28 +850,255 @@ function scoreForSort(cluster: DashboardCluster): number {
   return cluster.cost_bytes === 0 ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY;
 }
 
-// Recharts' default SVG <Text> wraps long tick values when its view box is narrow.
-// A plain SVG text node keeps e.g. "745.06 GiB" on one line.
-function TrackerYAxisTick({ x = 0, y = 0, payload }: {
-  x?: number;
-  y?: number;
-  payload?: { value: number };
+function TrackerDot({ name }: { name: string }) {
+  return <span aria-hidden="true" className="mr-1.5 inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: trackerColor(name) }} />;
+}
+
+function TrackerLabel({ name }: { name: string }) {
+  const { groups } = useContext(TrackerContext);
+  const domains = groups[name];
+  return <span className="inline-flex items-center whitespace-nowrap text-muted-foreground" title={domains?.length ? domains.join("\n") : name}><TrackerDot name={name} />{name}</span>;
+}
+
+function Toggle({ checked, onChange, label, disabled = false, hideLabel = false }: { checked: boolean; onChange: (value: boolean) => void; label: string; disabled?: boolean; hideLabel?: boolean }) {
+  return <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)} className={`inline-flex items-center gap-3 rounded-md text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50`} >
+    {!hideLabel && <span>{label}</span>}
+    <span aria-hidden="true" className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${checked ? "border-primary bg-primary" : "border-border bg-muted"}`}>
+      <span className={`absolute left-0.5 top-0.5 h-[18px] w-[18px] rounded-full transition-transform ${checked ? "translate-x-5 bg-primary-foreground" : "bg-muted-foreground"}`} />
+    </span>
+  </button>;
+}
+
+const settingInput = "h-9 rounded-md border border-input bg-background/60 px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const numberInput = `h-8 w-[3rem] rounded-md border border-input bg-background/60 px-1 text-center text-sm tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`;
+
+function SettingRow({ label, description, children }: { label: string; description?: string; children: ReactNode }) {
+  return <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-3.5">
+    <div className="min-w-0 flex-1 basis-52">
+      <div className="text-sm font-medium">{label}</div>
+      {description && <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{description}</p>}
+    </div>
+    <div className="min-w-0 max-w-full shrink-0">{children}</div>
+  </div>;
+}
+
+function SettingsPage({ settings, saving, error, update, trackers, trackerError, reload }: {
+  settings: SettingsData | null; saving: boolean; error: string; update: (patch: Preferences) => Promise<boolean>;
+  trackers: TrackerSettingsData | null; trackerError: string; reload: () => Promise<void>;
 }) {
-  const value = payload?.value;
-  if (value === undefined || value === 0) return null;
-  return (
-    <text
-      x={x - 6}
-      y={y}
-      dominantBaseline="middle"
-      textAnchor="end"
-      fill="var(--muted-foreground)"
-      fontSize={11}
-      fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-    >
-      {formatBytes(value)}
-    </text>
-  );
+  const language = useLanguage();
+  const t = (key: string) => translate(language, key);
+  return <section className="space-y-5 pt-5">
+    <h2 className="text-2xl font-bold tracking-tight">{t("Settings")}</h2>
+    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    {!settings && !error && <p className="text-sm text-muted-foreground">{t("Loading…")}</p>}
+    {settings && <SettingsForm key={JSON.stringify([settings.management, settings.password_set, settings.password_locked])} settings={settings} saving={saving} update={update} trackers={trackers} trackerError={trackerError} reload={reload} />}
+  </section>;
+}
+
+function CategoryPicker({ values, available, onChange, disabled }: { values: string[]; available: string[]; onChange: (values: string[]) => void; disabled: boolean }) {
+  const language = useLanguage();
+  const t = (key: string) => translate(language, key);
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const search = query.trim();
+  const suggestions = available.filter(name => !values.some(value => value.toLowerCase() === name.toLowerCase()) && name.toLowerCase().includes(search.toLowerCase()));
+  const custom = search && !available.some(name => name.toLowerCase() === search.toLowerCase()) && !values.some(name => name.toLowerCase() === search.toLowerCase()) && !search.includes(",");
+  const options = [...suggestions.map(name => ({ name, label: name })), ...(custom ? [{ name: search, label: `${t("Add")} “${search}”` }] : [])];
+  const add = (name: string) => { if (!disabled && !values.includes(name)) onChange([...values, name]); setQuery(""); setActive(0); setOpen(false); };
+  return <div className="relative w-full" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+    <div className="flex min-h-10 flex-wrap items-center gap-1.5 rounded-md border border-input bg-background p-1.5 focus-within:ring-2 focus-within:ring-ring">
+      {values.map(name => <span key={name} className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-xs font-medium">{name}<button type="button" className="rounded text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40" disabled={disabled} title={`${t("Remove")} ${name}`} aria-label={`${t("Remove")} ${name}`} onClick={() => onChange(values.filter(value => value !== name))}><X className="h-3.5 w-3.5" /></button></span>)}
+      <input role="combobox" aria-label={t("Managed categories")} aria-expanded={open && options.length > 0} aria-controls={open && options.length ? "managed-category-options" : undefined} aria-activedescendant={open && options[active] ? `managed-category-${active}` : undefined} disabled={disabled} className="min-w-28 flex-1 bg-transparent px-1.5 py-1 text-sm outline-none placeholder:text-muted-foreground" placeholder={t("Add category…")} value={query} onFocus={() => setOpen(true)} onChange={event => { setQuery(event.target.value); setActive(0); setOpen(true); }} onKeyDown={event => {
+        if (event.key === "Escape") setOpen(false);
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setOpen(true); setActive(index => Math.max(0, Math.min(options.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)))); }
+        if (event.key === "Enter") { event.preventDefault(); if (open && options[active]) add(options[active].name); }
+      }} />
+    </div>
+    {open && options.length > 0 && <div id="managed-category-options" role="listbox" className="absolute z-20 mt-1 max-h-52 w-full overflow-y-auto rounded-md border bg-popover p-1 shadow-lg">
+      {options.map((option, index) => <button key={option.name} id={`managed-category-${index}`} role="option" aria-selected={index === active} type="button" className={`block w-full rounded px-2 py-1.5 text-left text-sm ${index === active ? "bg-muted" : "hover:bg-muted/70"}`} onMouseDown={event => event.preventDefault()} onMouseEnter={() => setActive(index)} onClick={() => add(option.name)}>{option.label}</button>)}
+    </div>}
+  </div>;
+}
+
+function SettingsForm({ settings, saving, update, trackers, trackerError, reload }: { settings: SettingsData; saving: boolean; update: (patch: Preferences) => Promise<boolean>; trackers: TrackerSettingsData | null; trackerError: string; reload: () => Promise<void> }) {
+  const language = useLanguage();
+  const t = (key: string) => translate(language, key);
+  const policy = settings.management;
+  const [grace, setGrace] = useState(String(policy.grace_days));
+  const [high, setHigh] = useState(String(Math.round(policy.high_watermark * 10000) / 100));
+  const [low, setLow] = useState(String(Math.round(policy.low_watermark * 10000) / 100));
+  const [interval, setIntervalValue] = useState(String(policy.interval_seconds / 60));
+  const [preview, setPreview] = useState(policy.dry_run);
+  const [categories, setCategories] = useState(policy.managed_categories);
+  const theme = settings.theme;
+  const hidePublic = settings.hide_public_trackers;
+  const [address, setAddress] = useState(policy.qbittorrent_address);
+  const [username, setUsername] = useState(policy.username);
+  const [password, setPassword] = useState("");
+  const [diskPath, setDiskPath] = useState(policy.disk_path);
+  const [confirm, setConfirm] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { if (confirm) dialog.current?.showModal(); else dialog.current?.close(); }, [confirm]);
+  const themes = [{ value: "system", label: "System", icon: Monitor }, { value: "light", label: "Light", icon: Sun }, { value: "dark", label: "Dark", icon: Moon }] as const;
+  const patch: Preferences = {};
+  if (address.trim() !== policy.qbittorrent_address) patch.qbittorrent_address = address.trim();
+  if (username.trim() !== policy.username) patch.username = username.trim();
+  if (password && !settings.password_locked) patch.password = password;
+  if (diskPath.trim() !== policy.disk_path) patch.disk_path = diskPath.trim();
+  if (Number(grace) !== policy.grace_days) patch.grace_days = Number(grace);
+  if (Number(high) / 100 !== policy.high_watermark) patch.high_watermark = Number(high) / 100;
+  if (Number(low) / 100 !== policy.low_watermark) patch.low_watermark = Number(low) / 100;
+  if (Math.round(Number(interval) * 60) !== policy.interval_seconds) patch.interval_seconds = Math.round(Number(interval) * 60);
+  if (preview !== policy.dry_run && !settings.preview_locked) patch.dry_run = preview;
+  if (JSON.stringify(categories) !== JSON.stringify(policy.managed_categories)) patch.managed_categories = categories;
+  const valid = /^https?:\/\/[^\s]+$/.test(address.trim()) && !!username.trim() && !!diskPath.trim() && grace !== "" && high !== "" && low !== "" && interval !== "" && Number.isSafeInteger(Number(grace)) && Number(grace) >= 0 && Number(low) >= 0 && Number(high) <= 100 && Number(low) < Number(high) && Math.round(Number(interval) * 60) > 0 && Number.isSafeInteger(Math.round(Number(interval) * 60)) && categories.length > 0;
+  const reset = async () => { await update({ reset: true }); };
+  const save = async () => { if (await update(patch)) setPassword(""); };
+  const inputRow = (label: string, value: string, change: (value: string) => void, description?: string) => <SettingRow label={t(label)} description={description ? t(description) : undefined}>
+    <input required aria-label={t(label)} className={`${settingInput} w-56 max-w-full sm:w-64`} value={value} onChange={event => change(event.target.value)} />
+  </SettingRow>;
+  return <div className="space-y-5">
+    <section className="space-y-2">
+      <h3 className="text-lg font-semibold">{t("Preferences")}</h3>
+      <Card className="divide-y divide-border/50 px-5">
+        <SettingRow label={t("Theme")}>
+          <div className="flex gap-0.5 rounded-lg border border-border/50 bg-background/50 p-1" role="group" aria-label={t("Theme")}>
+            {themes.map(({ value, label, icon: Icon }) => <Button key={value} size="sm" variant="ghost" className={theme === value ? "bg-secondary text-foreground shadow-sm" : "text-muted-foreground"} disabled={saving} aria-pressed={theme === value} onClick={() => { if (theme !== value) void update({ theme: value }); }}><Icon />{t(label)}</Button>)}
+          </div>
+        </SettingRow>
+        <SettingRow label={t("Hide public trackers")} description={t("Hide the Public group from transfer charts and rankings.")}>
+          <Toggle label={t("Hide public trackers")} hideLabel checked={hidePublic} disabled={saving} onChange={value => { void update({ hide_public_trackers: value }); }} />
+        </SettingRow>
+      </Card>
+    </section>
+    <TrackerGroups data={trackers} error={trackerError} reload={reload} />
+    <form className="space-y-5" onSubmit={event => {
+      event.preventDefault();
+      if (!valid) return;
+      void save();
+    }}>
+      <section className="space-y-2">
+        <h3 className="text-lg font-semibold">qBittorrent</h3>
+        <Card className="divide-y divide-border/50 px-5">
+          {inputRow("Address", address, setAddress)}
+          {inputRow("Username", username, setUsername)}
+          <SettingRow label={t("Password")} description={settings.password_locked ? t("Managed externally") : undefined}>
+            <input type="password" autoComplete="new-password" aria-label={t("Password")} disabled={settings.password_locked || saving} placeholder={settings.password_locked ? "••••••••" : settings.password_set ? t("Password saved") : t("Enter password")} className={`${settingInput} w-56 max-w-full sm:w-64 disabled:opacity-50`} value={password} onChange={event => setPassword(event.target.value)} />
+          </SettingRow>
+        </Card>
+      </section>
+      <section className="space-y-2">
+        <h3 className="text-lg font-semibold">{t("Management")}</h3>
+        <Card className="divide-y divide-border/50 px-5">
+          {inputRow("Managed filesystem", diskPath, setDiskPath, "Filesystem monitored for disk usage.")}
+      <SettingRow label={t("Preview only")} description={t(settings.preview_locked ? "Preview is enforced for this instance." : "Plan deletions without removing torrents or recording transfer activity.")}>
+        <Toggle label={t("Preview only")} hideLabel checked={preview} disabled={saving || settings.preview_locked} onChange={setPreview} />
+      </SettingRow>
+      <SettingRow label={t("Run interval")} description={t("Time between automatic management runs.")}>
+        <div className="flex items-center gap-2"><input type="number" min="0.016" step="any" required aria-label={t("Run interval")} className={numberInput} value={interval} onChange={event => setIntervalValue(event.target.value)} /><span className="text-xs text-muted-foreground">{t("minutes")}</span></div>
+      </SettingRow>
+      <SettingRow label={t("Grace period")} description={t("Minimum seeding time before a torrent can be removed.")}>
+        <div className="flex items-center gap-2"><input type="number" min="0" step="1" required aria-label={t("Grace period")} className={numberInput} value={grace} onChange={event => setGrace(event.target.value)} /><span className="text-xs text-muted-foreground">{t("days")}</span></div>
+      </SettingRow>
+      <SettingRow label={t("Disk usage limits")} description={t("Start removing torrents at the upper limit, stop at the lower limit.")}>
+        <div className="flex items-center gap-3">
+          <label className="space-y-1 text-xs text-muted-foreground"><span>{t("Upper")}</span><div className="flex items-center gap-1"><input type="number" min="0" max="100" step="any" required className={numberInput} value={high} onChange={event => setHigh(event.target.value)} />%</div></label>
+          <label className="space-y-1 text-xs text-muted-foreground"><span>{t("Lower")}</span><div className="flex items-center gap-1"><input type="number" min="0" max="100" step="any" required className={numberInput} value={low} onChange={event => setLow(event.target.value)} />%</div></label>
+        </div>
+      </SettingRow>
+      <div className="space-y-3 py-4">
+        <div><div className="text-sm font-medium">{t("Managed categories")}</div><p className="mt-0.5 text-xs text-muted-foreground">{t("Only torrents in these categories and their .cross variants are managed.")}</p></div>
+        <CategoryPicker values={categories} available={settings.available_categories ?? []} onChange={setCategories} disabled={saving} />
+        {!categories.length && <p className="text-xs text-destructive">{t("Select at least one category.")}</p>}
+      </div>
+        </Card>
+      </section>
+      <div className="flex justify-between gap-2">
+        <Button type="button" variant="destructive" className="border-0 bg-destructive/[0.15] text-destructive shadow-none hover:bg-destructive/25 hover:text-destructive" disabled={saving} onClick={() => setConfirm(true)}><RotateCcw />{t("Reset settings")}</Button>
+        <Button type="submit" disabled={saving || !valid || !Object.keys(patch).length}>{t("Save changes")}</Button>
+      </div>
+    </form>
+    <dialog ref={dialog} aria-labelledby="settings-confirm-title" onCancel={event => { event.preventDefault(); setConfirm(false); }} className="fixed inset-auto left-1/2 top-1/2 m-0 max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border bg-popover p-5 text-foreground shadow-xl backdrop:bg-black/50">
+      {confirm && <div className="space-y-4">
+        <div><h4 id="settings-confirm-title" className="text-lg font-semibold">{t("Reset settings?")}</h4>
+          <p className="mt-1 text-sm text-muted-foreground">{t("Reload the configured settings and discard temporary changes. Password and tracker groups will be kept.")}</p></div>
+        <div className="grid w-full grid-cols-2 gap-2 sm:ml-auto sm:w-72"><Button variant="outline" size="sm" className="h-auto min-h-8 w-full min-w-0 whitespace-normal py-1.5" onClick={() => setConfirm(false)}>{t("Cancel")}</Button><Button size="sm" className="h-auto min-h-8 w-full min-w-0 whitespace-normal py-1.5" variant="destructive" onClick={() => { setConfirm(false); void reset(); }}>{t("Reset settings")}</Button></div>
+      </div>}
+    </dialog>
+  </div>;
+}
+
+function TrackerGroups({ data, error, reload }: { data: TrackerSettingsData | null; error: string; reload: () => Promise<void> }) {
+  const language = useLanguage();
+  const t = (key: string) => translate(language, key);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [editing, setEditing] = useState<{ kind: "merge" | "rename" | "split"; hosts: string[]; name: string } | null>(null);
+  const [alias, setAlias] = useState("");
+  const [query, setQuery] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { if (editing) dialog.current?.showModal(); else dialog.current?.close(); }, [editing]);
+  const grouped = new Map<string, TrackerRow[]>();
+  for (const row of data?.rows ?? []) {
+    if (isPublic(row.alias)) continue;
+    const group = grouped.get(row.alias) ?? [];
+    group.push(row); grouped.set(row.alias, group);
+  }
+  const groups = [...grouped].sort(([a], [b]) => a.localeCompare(b));
+  const chosen = groups.filter(([name, members]) => selected.includes(name) && members.every(row => !row.configured));
+  const visible = groups.filter(([name, members]) => [name, ...members.map(row => row.host), ...(data?.groups[name] ?? [])].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  const begin = (kind: "merge" | "rename" | "split", hosts: string[], name: string) => { setEditing({ kind, hosts, name }); setAlias(name); setSaveError(""); };
+  const save = async () => {
+    if (!editing) return;
+    setSaving(true); setSaveError("");
+    try {
+      const response = await fetch("/api/trackers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hosts: editing.hosts, alias: editing.kind === "split" ? "" : alias.trim(), split: editing.kind === "split" }) });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      setSelected([]); setEditing(null); await reload();
+    } catch (reason) { setSaveError(String(reason)); } finally { setSaving(false); }
+  };
+  return <section className="space-y-2">
+    <div className="flex items-center justify-between gap-3">
+      <div><h3 className="text-lg font-semibold">{t("Tracker groups")}</h3><p className="mt-0.5 text-xs text-muted-foreground">{t("Merge or rename private trackers for display.")}</p></div>
+      <span className="text-sm text-muted-foreground">{data ? groups.length : ""}</span>
+    </div>
+    <Card className="space-y-3 p-5">
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><input aria-label={t("Search trackers…")} value={query} onChange={event => setQuery(event.target.value)} placeholder={t("Search trackers…")} className={`${settingInput} w-full pl-9`} /></div>
+        {chosen.length > 0 && <span className="text-xs text-muted-foreground">{chosen.length} {t("selected")}</span>}
+        <Button size="icon" variant="outline" title={t("Merge selected trackers")} aria-label={t("Merge selected trackers")} disabled={chosen.length < 2 || saving || !!editing} onClick={() => begin("merge", chosen.flatMap(([, members]) => members.map(row => row.host)), chosen[0][0])}><GitMerge /></Button>
+      </div>
+      {(error || saveError) && !editing && <p role="alert" className="text-sm text-destructive">{saveError || error}</p>}
+      <div className="max-h-[380px] overflow-y-auto rounded-md border border-border/70 bg-background/30">
+        {!data && !error ? <EmptyState message={t("Loading…")} /> : visible.length === 0 ? <EmptyState message={t("No tracker groups.")} /> : <ul className="divide-y divide-border/60">{visible.map(([name, members]) => {
+          const locked = members.some(row => row.configured);
+          const checked = selected.includes(name);
+          const domains = [...new Set([...members.map(row => row.host), ...(data?.groups[name] ?? [])])].sort();
+          return <li key={name} className={`flex items-center gap-3 px-3 py-2.5 ${checked ? "bg-primary/10" : "hover:bg-muted/40"}`}>
+            <button type="button" role="checkbox" aria-checked={checked} aria-label={`${t("Select")} ${name}`} disabled={locked || saving || !!editing} onClick={() => setSelected(previous => checked ? previous.filter(value => value !== name) : [...previous, name])} className={`grid h-5 w-5 place-items-center rounded border transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30 ${checked ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/50 bg-background hover:border-primary"}`}>{checked && <Check className="h-3.5 w-3.5" />}</button>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center font-medium text-sm"><TrackerDot name={name} /><span className="truncate" title={name}>{name}</span></div>
+              <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">{domains.map(host => <span key={host} className="break-all">{host}</span>)}</div>
+            </div>
+            <div className="shrink-0">{locked ? <span className="inline-flex p-2 text-muted-foreground" title={t("Managed externally")} aria-label={t("Managed externally")}><LockKeyhole className="h-4 w-4" /></span> : <div className="flex justify-end gap-0.5"><Button variant="ghost" size="icon" className="h-8 w-8" title={t("Rename")} aria-label={`${t("Rename")} ${name}`} disabled={saving || !!editing} onClick={() => begin("rename", members.map(row => row.host), name)}><Pencil /></Button>{members.length > 1 && <Button variant="ghost" size="icon" className="h-8 w-8" title={t("Split")} aria-label={`${t("Split")} ${name}`} disabled={saving || !!editing} onClick={() => begin("split", members.map(row => row.host), name)}><GitFork /></Button>}</div>}</div>
+          </li>;
+        })}</ul>}
+      </div>
+    </Card>
+    <dialog ref={dialog} aria-labelledby="tracker-dialog-title" onCancel={event => { event.preventDefault(); if (!saving) setEditing(null); }} className="fixed inset-auto left-1/2 top-1/2 m-0 max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border bg-popover p-5 text-foreground shadow-xl backdrop:bg-black/50">
+      {editing && <form className="space-y-4" onSubmit={event => { event.preventDefault(); void save(); }}>
+        <div><h4 id="tracker-dialog-title" className="text-lg font-semibold">{editing.kind === "merge" ? t("Merge selected trackers?") : editing.kind === "rename" ? `${t("Rename")} ${editing.name}` : `${t("Split tracker group")} ${editing.name}?`}</h4>
+          <p className="mt-1 text-sm text-muted-foreground">{t(editing.kind === "merge" ? "Show these trackers as one group." : editing.kind === "rename" ? "Choose a new display name for this tracker." : "Restore separate tracker entries for these domains.")}</p></div>
+        {editing.kind !== "rename" && <div className="max-h-32 overflow-auto text-xs text-muted-foreground">{editing.hosts.map(host => <div key={host}>{host}</div>)}</div>}
+        {editing.kind !== "split" && <label className="block space-y-1.5 text-sm font-medium"><span>{t("Group name")}</span><input autoFocus aria-label={t("Group name")} value={alias} onChange={event => setAlias(event.target.value)} maxLength={80} required className={`${settingInput} w-full`} /></label>}
+        {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
+        <div className="grid w-full grid-cols-2 gap-2 sm:ml-auto sm:w-56"><Button size="sm" className="h-auto min-h-8 w-full min-w-0 whitespace-normal py-1.5" variant="outline" type="button" disabled={saving} onClick={() => setEditing(null)}>{t("Cancel")}</Button><Button size="sm" className="h-auto min-h-8 w-full min-w-0 whitespace-normal py-1.5" type="submit" disabled={saving || (editing.kind !== "split" && (!alias.trim() || isPublic(alias.trim())))}>{t(editing.kind === "split" ? "Split" : editing.kind === "merge" ? "Merge" : "Rename")}</Button></div>
+      </form>}
+    </dialog>
+  </section>;
 }
 
 function TrackerPerformance({
@@ -790,6 +1116,7 @@ function TrackerPerformance({
 }) {
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
+  const { hidePublic } = useContext(TrackerContext);
   const periodData = periods[trackerPeriod] || EMPTY_PERIOD;
   const trackerNames = useMemo(() => [...new Set(
     periodData.tracker_history.flatMap((point) => Object.keys(point.trackers || {})),
@@ -806,14 +1133,16 @@ function TrackerPerformance({
     return row;
   }), [periodData.tracker_history, trackerNames, trackerMetric, language]);
 
-  const visibleSeries = trackerNames.filter((name) => trackerData.some((point) => Number(point[name]) !== 0));
+  const lastPoint = trackerData[trackerData.length - 1];
+  const visibleSeries = trackerNames.filter((name) => !(hidePublic && name.toLowerCase() === "public") && (name.toLowerCase() === "public" || trackerData.some((point) => Number(point[name]) !== 0)))
+    .sort((a, b) => Number(lastPoint?.[b] ?? 0) - Number(lastPoint?.[a] ?? 0));
+  const axis = byteAxis(trackerData.flatMap(point => visibleSeries.map(name => Number(point[name]))));
 
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-2xl font-bold tracking-tight">{t("Tracker performance")}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{t("Cumulative net upload by configured tracker group.")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-xs text-muted-foreground" htmlFor="tracker-period">{t("Period")}</label>
@@ -831,7 +1160,7 @@ function TrackerPerformance({
       <Card>
         <CardContent className="pt-5">
           {trackerData.length === 0 || visibleSeries.length === 0 ? (
-            <EmptyState message={t("No configured tracker activity recorded for this period yet.")} />
+            <EmptyState message={t("No tracker activity recorded for this period yet.")} />
           ) : (
             <>
               <div className="h-[280px] w-full">
@@ -839,22 +1168,21 @@ function TrackerPerformance({
                   <LineChart data={trackerData} margin={{ top: 22, right: 18, left: 0, bottom: 10 }}>
                     <CartesianGrid stroke="var(--border)" strokeDasharray="3 5" vertical={false} />
                     <XAxis dataKey="date" tickLine={false} axisLine={false} minTickGap={35} tickMargin={12} height={34} tick={{ fill: "var(--muted-foreground)", fontSize: 11 }} />
-                    <YAxis tick={<TrackerYAxisTick />} tickLine={false} axisLine={false} width={84} />
+                    <YAxis ticks={axis.ticks} domain={axis.domain} tickFormatter={axis.format} tickLine={false} axisLine={false} width={axis.width} tickMargin={6} tick={<ByteTick format={axis.format} />} />
                     <ReferenceLine y={0} stroke="var(--border)" />
                     <Tooltip content={<TrackerTooltip metric={trackerMetric} />} />
-                    {visibleSeries.map((name, index) => (
-                      <Line key={name} type="monotone" dataKey={name} stroke={SERIES_COLORS[index % SERIES_COLORS.length]} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+                    {visibleSeries.map((name) => (
+                      <Line key={name} type="monotone" name={name} dataKey={(row: Record<string, number | string>) => Number(row[name])} stroke={trackerColor(name)} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
                     ))}
                   </LineChart>
                 </ResponsiveContainer>
               </div>
               <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
-                {visibleSeries.map((name, index) => {
+                {visibleSeries.map((name) => {
                   const last = trackerData[trackerData.length - 1];
                   return (
                     <div key={name} className="flex items-center gap-2 text-xs">
-                      <span className="h-2 w-2 rounded-full" style={{ background: SERIES_COLORS[index % SERIES_COLORS.length] }} />
-                      <span className="text-muted-foreground">{name}</span>
+                      <TrackerLabel name={name} />
                       <span className={`font-mono tabular-nums ${Number(last[name]) >= 0 ? "text-primary" : "text-destructive"}`}>{formatNetBytes(Number(last[name]))}</span>
                     </div>
                   );
@@ -881,14 +1209,15 @@ function LeaderboardPage({
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
   const selectedPeriod = dashboard.periods[leaderPeriod] || EMPTY_PERIOD;
+  const { hidePublic } = useContext(TrackerContext);
   const [sort, setSort] = useState<SortState<LeaderboardSortKey>>({ key: "net", direction: "desc" });
   const sortBy = (key: LeaderboardSortKey, direction: SortDirection) => {
     setSort((previous) => nextSort(previous, key, direction));
   };
   // The top 100 are always selected by net upload, irrespective of display order.
   const leaders = useMemo(() => {
-    const top = [...selectedPeriod.torrents]
-      .sort((a, b) => compareNumeric(netUpload(b.uploaded_bytes, b.downloaded_bytes), netUpload(a.uploaded_bytes, a.downloaded_bytes)) || a.hash.localeCompare(b.hash))
+    const top = selectedPeriod.torrents.filter(torrent => !hidePublic || !isPublic(torrent.tracker))
+      .sort((a, b) => compareNumeric((b.net_bytes ?? netUpload(b.uploaded_bytes, b.downloaded_bytes)), (a.net_bytes ?? netUpload(a.uploaded_bytes, a.downloaded_bytes))) || a.hash.localeCompare(b.hash))
       .slice(0, 100)
       .map((torrent, index) => ({ torrent, rank: index + 1 }));
     return top.sort((a, b) => {
@@ -898,11 +1227,11 @@ function LeaderboardPage({
         case "name": result = a.torrent.name.localeCompare(b.torrent.name, language); break;
         case "category": result = displayCategory(a.torrent.category).localeCompare(displayCategory(b.torrent.category), language); break;
         case "activity": result = compareNumeric(a.torrent.timestamp, b.torrent.timestamp); break;
-        case "net": result = compareNumeric(netUpload(a.torrent.uploaded_bytes, a.torrent.downloaded_bytes), netUpload(b.torrent.uploaded_bytes, b.torrent.downloaded_bytes)); break;
+        case "net": result = compareNumeric((a.torrent.net_bytes ?? netUpload(a.torrent.uploaded_bytes, a.torrent.downloaded_bytes)), (b.torrent.net_bytes ?? netUpload(b.torrent.uploaded_bytes, b.torrent.downloaded_bytes))); break;
       }
       return (sort.direction === "asc" ? result : -result) || a.rank - b.rank;
     });
-  }, [selectedPeriod.torrents, sort, language]);
+  }, [selectedPeriod.torrents, sort, language, hidePublic]);
 
   const changes = dashboard.rank_changes?.[leaderPeriod] || {};
 
@@ -937,7 +1266,7 @@ function LeaderboardPage({
             </TableHeader>
             <TableBody>
               {leaders.map(({ torrent, rank }) => {
-                const net = netUpload(torrent.uploaded_bytes, torrent.downloaded_bytes);
+                const net = torrent.net_bytes ?? netUpload(torrent.uploaded_bytes, torrent.downloaded_bytes);
                 const change = changes[torrent.hash];
                 return (
                   <TableRow key={torrent.hash} className="h-[60px]">
@@ -952,7 +1281,7 @@ function LeaderboardPage({
                     </TableCell>
                     <TableCell>
                       <div className="max-w-[400px] truncate font-medium" title={torrent.name}>{torrent.name}</div>
-                      <div className="mt-1 text-xs text-muted-foreground">{torrent.tracker}{torrent.is_cross_seed ? ` · ${t("Cross-seed")}` : ""}</div>
+                      <div className="mt-1 text-xs text-muted-foreground"><TrackerLabel name={torrent.tracker} />{torrent.is_cross_seed ? ` · ${t("Cross-seed")}` : ""}</div>
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{displayCategory(torrent.category)}</TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(torrent.timestamp, language)}</TableCell>
@@ -976,9 +1305,9 @@ function TrackerTooltip({ active, payload, label, metric }: { active?: boolean; 
   return (
     <div className="max-w-[280px] rounded-md border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md">
       <p className="mb-1.5 font-medium">{label} · {t(metricLabel)}</p>
-      {payload.map((item) => (
+      {[...payload].sort((a, b) => b.value - a.value).map((item) => (
         <div key={item.name} className="flex items-center justify-between gap-5 py-0.5">
-          <span className="truncate text-muted-foreground">{item.name}</span>
+          <TrackerLabel name={item.name} />
           <span className={`font-mono tabular-nums ${Number(item.value) >= 0 ? "text-primary" : "text-destructive"}`}>{formatNetBytes(Number(item.value))}</span>
         </div>
       ))}
@@ -987,12 +1316,7 @@ function TrackerTooltip({ active, payload, label, metric }: { active?: boolean; 
 }
 
 const RUNS_PAGE_SIZE = 30;
-type HistoryFilter = "all" | "deletions" | "errors";
-const HISTORY_FILTERS: { value: HistoryFilter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "deletions", label: "Deletions" },
-  { value: "errors", label: "Errors" },
-];
+type HistoryFilter = "activity" | "all";
 
 function formatDuration(milliseconds: number | null): string {
   if (milliseconds === null) return "—";
@@ -1002,11 +1326,11 @@ function formatDuration(milliseconds: number | null): string {
   return `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`;
 }
 
-function ExecutionHistoryPage({ refreshKey }: { refreshKey: number }) {
+function ExecutionHistoryPage({ refreshKey, showAll, setShowAll }: { refreshKey: number; showAll: boolean; setShowAll: (value: boolean) => void }) {
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
   const [runs, setRuns] = useState<ManagementRun[]>([]);
-  const [filter, setFilter] = useState<HistoryFilter>("all");
+  const filter: HistoryFilter = showAll ? "all" : "activity";
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -1055,15 +1379,7 @@ function ExecutionHistoryPage({ refreshKey }: { refreshKey: number }) {
     <section className="space-y-3 pt-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-2xl font-bold tracking-tight">{t("History")}</h2>
-        <div className="inline-flex items-center gap-1 rounded-lg border border-border p-1" aria-label={t("Filter history")}>
-          {HISTORY_FILTERS.map((item) => (
-            <Button key={item.value} type="button" size="sm" variant="ghost" aria-pressed={filter === item.value}
-              className={`h-8 px-3 ${filter === item.value ? "bg-muted/80 text-foreground" : "text-muted-foreground"}`}
-              onClick={() => { if (filter !== item.value) { setRuns([]); setHasMore(false); setFilter(item.value); } }}>
-              {t(item.label)}
-            </Button>
-          ))}
-        </div>
+        <Toggle checked={showAll} onChange={setShowAll} label={t("Show all runs")} />
       </div>
       {error && <p role="alert" className="text-sm text-destructive">{t("Could not load execution history.")} {error}</p>}
       {loading && runs.length === 0 ? (
@@ -1186,13 +1502,9 @@ function ExecutionItem({ run }: { run: ManagementRun }) {
                 <div key={`${run.id}-${index}`} className="flex min-w-0 items-center justify-between gap-4 py-2">
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium" title={cluster.torrent_names.join("\n")}>{cluster.name}</div>
-                    <div className="mt-0.5 text-xs text-muted-foreground" title={details}>{details}</div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground" title={details}><span>{displayCategory(cluster.category)}</span>{cluster.tracker_hosts.map(name => <TrackerLabel key={name} name={name} />)}</div>
                   </div>
-                  <span
-                    className="shrink-0 whitespace-nowrap font-mono text-sm tabular-nums text-foreground"
-                  >
-                    {formatBytes(cluster.estimated_reclaimed_bytes)}
-                  </span>
+                  <div className="shrink-0 text-right font-mono text-sm tabular-nums"><div>{formatBytes(cluster.estimated_reclaimed_bytes)}</div><div className="text-xs text-muted-foreground">{t("Score")} {cluster.score?.toFixed(2) ?? "—"}</div></div>
                 </div>
               );
             })}

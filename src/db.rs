@@ -20,6 +20,7 @@ const RUN_HISTORY_BACKFILL_KEY: &str = "management_run_history_backfill_v1";
 #[serde(rename_all = "lowercase")]
 pub(crate) enum RunFilter {
     All,
+    Activity,
     Deletions,
     Errors,
 }
@@ -28,6 +29,7 @@ impl RunFilter {
     fn as_str(self) -> &'static str {
         match self {
             Self::All => "all",
+            Self::Activity => "activity",
             Self::Deletions => "deletions",
             Self::Errors => "errors",
         }
@@ -37,6 +39,14 @@ impl RunFilter {
 #[derive(Clone)]
 pub(crate) struct Database {
     path: PathBuf,
+}
+
+pub(crate) struct DashboardInputs {
+    pub(crate) payload: String,
+    pub(crate) analytics: AnalyticsState,
+    pub(crate) events: Vec<ActivityEvent>,
+    pub(crate) acquisitions: Vec<crate::autobrr::Acquisition>,
+    pub(crate) config: crate::config::Config,
 }
 
 impl Database {
@@ -50,6 +60,10 @@ impl Database {
                 .with_context(|| format!("cannot create database directory {}", parent.display()))?;
         }
 
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        let file = fs::OpenOptions::new().write(true).create(true).truncate(false).mode(0o600).open(&self.path)?;
+        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+        drop(file);
         let mut connection = self.connect()?;
         connection.pragma_update(None, "journal_mode", "WAL")?;
         connection.execute_batch(
@@ -106,6 +120,16 @@ impl Database {
                 error TEXT
             );
             CREATE INDEX IF NOT EXISTS management_runs_started_at ON management_runs(started_at);
+            CREATE TABLE IF NOT EXISTS acquisitions (
+                hash TEXT NOT NULL,
+                received_at INTEGER NOT NULL,
+                payload TEXT NOT NULL,
+                PRIMARY KEY (hash, received_at)
+            );
+            CREATE TABLE IF NOT EXISTS tracker_aliases (
+                host TEXT PRIMARY KEY,
+                alias TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS latest_dashboard (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 generated_at INTEGER NOT NULL,
@@ -245,6 +269,7 @@ impl Database {
              FROM management_runs
              WHERE id < ?1
                AND (?3 = 'all'
+                    OR (?3 = 'activity' AND (deletion_batch_json IS NOT NULL OR status IN ('error', 'interrupted', 'over_limit')))
                     OR (?3 = 'deletions' AND deletion_batch_json IS NOT NULL)
                     OR (?3 = 'errors' AND status IN ('error', 'interrupted', 'over_limit')))
              ORDER BY id DESC LIMIT ?2",
@@ -274,7 +299,10 @@ impl Database {
     }
 
     pub(crate) fn load_analytics(&self) -> Result<AnalyticsState> {
-        let connection = self.connect()?;
+        Self::read_analytics(&self.connect()?)
+    }
+
+    fn read_analytics(connection: &Connection) -> Result<AnalyticsState> {
         let json: Option<String> = connection
             .query_row(
                 "SELECT json FROM app_state WHERE key = ?1",
@@ -309,7 +337,10 @@ impl Database {
     }
 
     fn load_records<T: DeserializeOwned>(&self, query: &str, label: &str) -> Result<Vec<T>> {
-        let connection = self.connect()?;
+        Self::read_records(&self.connect()?, query, label)
+    }
+
+    fn read_records<T: DeserializeOwned>(connection: &Connection, query: &str, label: &str) -> Result<Vec<T>> {
         let mut statement = connection.prepare(query)?;
         let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
         let mut records = Vec::new();
@@ -418,6 +449,22 @@ impl Database {
     }
 
 
+    pub(crate) fn dashboard_inputs(&self, cfg: &crate::config::Config) -> Result<Option<DashboardInputs>> {
+        let mut connection = self.connect()?;
+        let tx = connection.transaction()?;
+        let payload: Option<String> = tx.query_row("SELECT payload FROM latest_dashboard WHERE id = 1", [], |row| row.get(0)).optional()?;
+        let Some(payload) = payload else { return Ok(None); };
+        let input = DashboardInputs {
+            payload,
+            analytics: Self::read_analytics(&tx)?,
+            events: Self::read_records(&tx, "SELECT payload FROM activity_events ORDER BY seq", "activity event")?,
+            acquisitions: Self::read_records(&tx, "SELECT payload FROM acquisitions ORDER BY received_at", "acquisition")?,
+            config: Self::read_display_config(&tx, cfg)?,
+        };
+        tx.commit()?;
+        Ok(Some(input))
+    }
+
     pub(crate) fn dashboard_json(&self) -> Result<Option<String>> {
         let connection = self.connect()?;
         Ok(connection
@@ -524,5 +571,87 @@ mod tests {
         assert_eq!(db.list_management_runs(None, 1, RunFilter::Deletions).unwrap()[0].id, 2);
         assert_eq!(db.list_management_runs(None, 1, RunFilter::Errors).unwrap()[0].id, 3);
         fs::remove_dir_all(root).unwrap();
+    }
+}
+
+impl Database {
+    pub(crate) fn store_acquisition(&self, record: &crate::autobrr::Acquisition) -> Result<()> {
+        let conn = self.connect()?;
+        conn.execute("INSERT OR IGNORE INTO acquisitions(hash, received_at, payload)
+            SELECT ?1, ?2, ?3 WHERE NOT EXISTS (SELECT 1 FROM acquisitions WHERE hash = ?1 AND received_at BETWEEN ?2 - 600 AND ?2 + 600)",
+            params![record.hash, record.received_at, serde_json::to_string(record)?])?;
+        Ok(())
+    }
+
+    pub(crate) fn load_acquisitions(&self) -> Result<Vec<crate::autobrr::Acquisition>> {
+        self.load_records("SELECT payload FROM acquisitions ORDER BY received_at", "acquisition")
+    }
+
+    pub(crate) fn update_acquisition(&self, record: &crate::autobrr::Acquisition) -> Result<()> {
+        self.connect()?.execute("UPDATE acquisitions SET payload = ?3 WHERE hash = ?1 AND received_at = ?2",
+            params![record.hash, record.received_at, serde_json::to_string(record)?])?;
+        Ok(())
+    }
+
+    pub(crate) fn available_categories(&self) -> Result<Vec<String>> {
+        let conn = self.connect()?;
+        let value: Option<String> = conn.query_row("SELECT json FROM app_state WHERE key = 'available_categories'", [], |row| row.get(0)).optional()?;
+        Ok(value.map(|value| serde_json::from_str(&value)).transpose()?.unwrap_or_default())
+    }
+
+    pub(crate) fn save_available_categories(&self, categories: &[String]) -> Result<()> {
+        let conn = self.connect()?;
+        conn.execute("INSERT INTO app_state(key, json) VALUES ('available_categories', ?1) ON CONFLICT(key) DO UPDATE SET json = excluded.json", [serde_json::to_string(categories)?])?;
+        Ok(())
+    }
+
+    pub(crate) fn qbittorrent_password(&self) -> Result<Option<String>> {
+        Ok(self.connect()?.query_row(
+            "SELECT value FROM metadata WHERE key = 'qbittorrent_password'", [], |row| row.get(0),
+        ).optional()?)
+    }
+
+    pub(crate) fn set_qbittorrent_password(&self, password: &str) -> Result<()> {
+        let conn = self.connect()?;
+        if password.is_empty() {
+            conn.execute("DELETE FROM metadata WHERE key = 'qbittorrent_password'", [])?;
+        } else {
+            conn.execute("INSERT INTO metadata(key, value) VALUES ('qbittorrent_password', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [password])?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn display_config(&self, cfg: &crate::config::Config) -> Result<crate::config::Config> {
+        Self::read_display_config(&self.connect()?, cfg)
+    }
+
+    fn read_display_config(conn: &Connection, cfg: &crate::config::Config) -> Result<crate::config::Config> {
+        let mut result = cfg.clone();
+        let mut stmt = conn.prepare("SELECT host, alias FROM tracker_aliases")?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        for row in rows {
+            let (host, alias) = row?;
+            if !cfg.tracker_aliases.contains_key(&crate::config::tracker_domain(&host))
+                && crate::config::tracker_group(cfg, &host).is_none()
+                && crate::config::tracker_group(cfg, &crate::config::tracker_domain(&host)).is_none() {
+                result.tracker_aliases.entry(host).or_insert(alias);
+            }
+        }
+        Ok(result)
+    }
+
+    pub(crate) fn set_tracker_aliases(&self, hosts: &[String], alias: &str, split: bool) -> Result<()> {
+        let mut conn = self.connect()?;
+        let tx = conn.transaction()?;
+        for host in hosts {
+            let alias = if split { host.as_str() } else { alias };
+            if alias.is_empty() {
+                tx.execute("DELETE FROM tracker_aliases WHERE host = ?1", [host])?;
+            } else {
+                tx.execute("INSERT INTO tracker_aliases(host, alias) VALUES (?1, ?2) ON CONFLICT(host) DO UPDATE SET alias = excluded.alias", params![host, alias])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
     }
 }

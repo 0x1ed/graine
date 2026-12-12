@@ -10,7 +10,7 @@ The Rust service handles the qBittorrent API, filesystem metadata, retention dec
 - Torrents sharing a hardlinked file are grouped into **one cluster**, including cross-seeds. A cluster is the unit of ranking and eviction.
 - **Cost** is the logical size of unique inodes whose hardlinks are all accounted for within the cluster. Files with external hardlinks are not considered reclaimable. Graine does not count the same file once per cross-seed.
 - A cluster remains in **grace** while any original (non-cross-seed) has seeded for fewer than `grace_days`. If there are no originals, all members are considered. Grace clusters are not evicted.
-- The order is grace protection first, then configured tracker priority, then score. Score uses lifetime upload rate adjusted for inactivity, divided by reclaimable logical size. Zero-cost groups are never evicted.
+- The order is grace protection first, then score. Score uses lifetime upload rate adjusted for inactivity, divided by reclaimable logical size. Zero-cost groups are never evicted.
 - Graine uses `df` to determine overall filesystem occupancy. Above `high_watermark`, it evicts eligible groups, worst first, until projected usage reaches `low_watermark` or no more eligible groups remain.
 
 **Storage caveat:** reclaimable *logical* bytes are not a promise of physical blocks freed. Hardlinks are deduplicated, but Btrfs reflinks, compression and snapshots can affect actual free space. The filesystem's occupancy is measured independently with `df`. Graine is designed for Linux with ext4 or Btrfs; ZFS-specific accounting is not implemented.
@@ -20,7 +20,7 @@ The Rust service handles the qBittorrent API, filesystem metadata, retention dec
 - **Overview:** tracker net-upload history (total / regular / cross-seed), searchable ranking, per-cluster details and grace indicator.
 - **Storage:** current usage and stacked category history (Radarr, Sonarr, Autobrr and unclassified).
 - **Leaderboard:** up to 100 torrents for the selected period, including deleted torrents retained in SQLite. Rank changes compare with the previous run for *All time* or the first recorded baseline of the current week/month/year.
-- **History:** scheduled, manual and command-line runs, including their outcome, duration and linked torrent deletions. Filter by **All**, **Deletions** or **Errors**. Older SQLite snapshots remain available as archived entries.
+- **History:** scheduled, manual and command-line runs, including their outcome, duration and linked torrent deletions. The feed shows deletions, errors and storage warnings by default; enable All runs to include uneventful cycles. Older SQLite snapshots remain available as archived entries.
 
 The interface follows the browser language (French or English) and light/dark preference. Its refresh icon **starts a management cycle**, not just a page reload; it disables while one is running. The automatic worker and manual action cannot overlap.
 
@@ -32,8 +32,8 @@ On the host:
 
 1. Copy `deploy/compose.yaml` and `deploy/config.toml` into your chosen directory.
 2. Adjust the qBittorrent URL, tracker groups, categories, and absolute `disk_path`. Torrent paths returned by qBittorrent must also exist inside Graine's container; preserve them with a read-only bind mount.
-3. Create a file containing **only** the qBittorrent WebUI password and mount it at the configured `password_file`.
-4. Persist `/var/lib/graine` for SQLite. Use `management_enabled = false` to disable the scheduled worker and keep `dry_run = true` while testing: manual runs are still possible through the button.
+3. Set the qBittorrent password in Settings, or mount a password file at the configured `password_file`.
+4. Persist `/var/lib/graine` for SQLite. Use `management_enabled = false` for dashboard-only operation. The refresh button reloads stored data without contacting qBittorrent.
 5. Run `docker compose pull && docker compose up -d` and inspect `docker compose logs -f graine`.
 
 The example uses Linux host networking so `127.0.0.1` can reach a local qBittorrent WebUI. A bridged container also works, but requires an accessible qBittorrent address, Axum listening on a container interface, and a published web port. See [`deploy/README.md`](deploy/README.md).
@@ -42,14 +42,17 @@ The example uses Linux host networking so `127.0.0.1` can reach a local qBittorr
 
 ## Configuration
 
-Copy [`config.example.toml`](config.example.toml) and adjust it. By default the executable reads `/etc/graine/config.toml`; override with `--config PATH`. Passwords are read from `password_file`, `--password-file PATH`, or `QBIT_PW` (fallback).
+Copy [`config.example.toml`](config.example.toml) and adjust it. By default the executable reads `/etc/graine/config.toml`; override with `--config PATH`. Set the qBittorrent password in Settings, or specify `password_file` to manage it externally. The UI password is stored in SQLite with owner-only database permissions and is never returned by the API. Database backups include the saved password. Keep the settings API restricted to trusted users.
 
 | Option | Meaning |
 | --- | --- |
-| `url` | qBittorrent WebUI base URL |
+| `qbittorrent_address` | qBittorrent WebUI base URL |
+| `username` | qBittorrent WebUI username |
 | `disk_path` | Filesystem containing the torrent data; absolute paths must agree with qBittorrent |
 | `managed_categories` | Managed categories, automatically including `.cross` variants |
-| `trackers` | Logical tracker names, announce hosts, priorities |
+| `trackers` | Display groups with a name and announce hosts |
+| `theme` | Initial theme: `system`, `light` or `dark` |
+| `hide_public_trackers` | Initially hide the Public group; default false |
 | `high_watermark` / `low_watermark` | Begin eviction above the high threshold, target the low threshold |
 | `grace_days` | Seeding grace period for original torrents |
 | `interval_seconds` | Worker frequency; default **3600** seconds |
@@ -93,9 +96,9 @@ make backend-dev    # terminal 1: Axum on http://127.0.0.1:3000
 make frontend-dev   # terminal 2: Vite on http://localhost:5173
 ```
 
-`config.dev.toml` sets `management_enabled = false`, so starting the backend does not run a scheduled scan; fixture mode forces dry-run for any manually triggered scan. Vite proxies `/api` requests to Axum.
+`config.dev.toml` sets `management_enabled = false` and `dry_run = true`; the backend serves the copied database without contacting qBittorrent. The refresh button reloads the snapshot instead of starting management. Vite proxies `/api` requests to Axum. `make back` and `make front` are aliases for the development targets.
 
-For **realistic dashboard data**, back up SQLite on the server, copy that backup to `data/dev.sqlite3` (with the local backend stopped), then start the two development processes. No live server or filesystem mount is needed to view existing dashboard data.
+For **realistic dashboard data**, stop the local backend and run `make sync` (defaults to `naitoh:/var/lib/graine/graine.sqlite3`; override `GRAINE_HOST` and `GRAINE_DB` as needed). The target uses SQLite `.backup` over SSH, checks the local copy, and replaces `data/dev.sqlite3`. It may prompt for remote sudo. Start `make back` and `make front` afterwards. No live API or filesystem mount is needed to view cached data. Keep the tracker mappings in `config.dev.toml` consistent with the server.
 
 For **UI demos and retention tests**, generate a complete synthetic dataset:
 
@@ -126,6 +129,82 @@ For deployment, the [Dockerfile](Dockerfile) builds both the frontend and Rust b
 | `GET /api/dashboard` | Latest dashboard payload |
 | `GET /api/run/status` | Worker activity and last result |
 | `POST /api/run` | Start a manual cycle; `202` accepted or `409` if one is running |
-| `GET /api/runs?limit=30&before=ID&filter=all` | Paginated run history; filters: `all`, `deletions`, `errors` |
+| `GET /api/runs?limit=30&before=ID&filter=all` | Paginated run history; filters: `activity`, `all`, `deletions`, `errors` |
 
 Page loads do not start a management cycle. Only the scheduled worker, `--once`, or `POST /api/run` can do so.
+
+## Acquisition webhooks
+
+Graine records acquisition metadata prospectively. It does not import Autobrr history,
+parse release names or query indexers. Configure the following webhooks on the same
+trusted network as Graine. The examples assume Graine listens on port 3000 on the
+same host; use a reachable private address if services are in separate containers.
+
+### Autobrr
+
+For each direct-download filter, keep the qBittorrent action and add a webhook
+POST action pointing to `http://127.0.0.1:3000/api/webhooks/autobrr`.
+Copy the JSON template in [deploy/autobrr-webhook.json.tmpl](deploy/autobrr-webhook.json.tmpl)
+into the webhook body. Set the content type to `application/json`. Do not add it to
+cross-seed filters. Check an actual acquisition to ensure Autobrr supplies a
+nonempty torrent hash; missing hashes are rejected, not inferred from names.
+
+### Sonarr and Radarr
+
+In Settings → Connect, create a Webhook with only On Grab enabled. Use
+`http://127.0.0.1:3000/api/webhooks/sonarr` or
+`http://127.0.0.1:3000/api/webhooks/radarr` respectively. The default JSON payload
+is used. Non-qBittorrent downloads are ignored.
+
+No API key or `[autobrr]` config section is needed. The old section can be removed.
+The webhooks require live mode. Do not expose write endpoints to the public internet;
+restrict them to trusted services using network or reverse-proxy access control.
+
+### Accounting and statistics
+
+The normal management cycle confirms acquisitions using exact hashes and qBittorrent's
+addition timestamp (within ten minutes of webhook receipt). No historical metadata
+is reconstructed. Missing freeleech information means normal download cost. Reported
+partial discounts reduce the credited download cost; actual transfer counters and
+existing eviction scoring remain unchanged. Autobrr comparisons use only confirmed
+direct acquisitions with a recorded observation near the seven-day cutoff (within a
+management interval). If that observation is missed, the result stays unavailable.
+A minimum of five samples per value is required to highlight the best mean net upload.
+The old history-import tables remain untouched but are no longer used.
+
+### Trackers
+
+Public torrents identified by qBittorrent are grouped under Public. Other torrents
+are attributed once, to their alphabetically first announce host, grouped by registered
+domain unless a configured group or alias overrides it. The announce hosts are cached
+per acquisition. `[[trackers]]` defines display groups only.
+Use Settings to merge, split or rename private tracker groups, or define `[[trackers]]` in the configuration file. File-defined groups take precedence over UI aliases. Legacy tracker priorities are ignored. Aliases, grouping and visibility are applied to
+stored data when the dashboard is read, independently of management. Hover a tracker
+label to see its announce domains, without passkeys. Old records without a private flag
+cannot be classified reliably. Privacy and announce domains are collected during normal
+management runs. The dashboard reads stored records and does not query qBittorrent.
+
+```toml
+hide_public_trackers = false
+theme = "system"
+
+[[trackers]]
+name = "Example"
+hosts = ["tracker.example.org", "announce.example.net"]
+```
+
+The configuration file provides the initial settings at every process start. Changes
+in Settings are effective until Graine restarts; Theme and Hide public trackers apply
+immediately, while management changes are saved together. Reloading the browser does
+not reset these values. The listen address is configured only in the configuration file. Reset rereads the configuration file and discards runtime settings changes. It preserves the saved password and tracker groups. Changes to the listen address, database and frontend paths, management enablement and fixture mode require a process restart.
+The qBittorrent password and UI-created tracker groups are persisted in SQLite;
+file-defined groups and `password_file` take precedence. `--dry` and fixtures always
+enforce preview mode. Restrict the UI and write endpoints to trusted administrators;
+changing the qBittorrent address can redirect the configured credentials.
+
+### Local development
+
+Stop the local backend before `make sync`, which copies a consistent SQLite backup
+from the server, including recorded acquisitions, aliases and saved credentials. Run `make back` and
+`make front` to view the copy. No connection to Autobrr is required.
+Use `make fixture-run` and `make fixture-backend-dev` for synthetic data.
