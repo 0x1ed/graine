@@ -131,28 +131,27 @@ export function RankingPage({
           <div>
             <Table
               key={`ranking-${sort.key}-${sort.direction}`}
-              className="table-fixed"
               containerClassName="rounded-lg"
               visibleRows={10.5}
             >
               <TableHeader className="sticky top-0 z-10 bg-card">
                 <TableRow>
-                  <SortableHead label="#" field="rank" sort={sort} onSort={sortBy} className="w-9 px-1.5" />
+                  <SortableHead label="#" field="rank" sort={sort} onSort={sortBy} className="w-[1%] whitespace-nowrap px-2" />
                   <SortableHead
                     label={t("Cluster / torrents")}
                     field="name"
                     sort={sort}
                     onSort={sortBy}
-                    className="min-w-[180px] px-1.5"
+                    className="min-w-[260px] px-2"
                   />
-                  <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="w-[88px] px-1.5" />
+                  <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="px-2" />
                   <SortableHead
                     label={t("Added")}
                     field="added"
                     sort={sort}
                     onSort={sortBy}
                     initialDirection="desc"
-                    className="w-[86px] whitespace-nowrap px-1.5"
+                    className="whitespace-nowrap px-2"
                   />
                   <SortableHead
                     label={t("Score")}
@@ -161,7 +160,7 @@ export function RankingPage({
                     onSort={sortBy}
                     initialDirection="desc"
                     numeric
-                    className="w-[64px] px-1.5"
+                    className="px-2"
                   />
                   <SortableHead
                     label={t("Cost")}
@@ -170,7 +169,7 @@ export function RankingPage({
                     onSort={sortBy}
                     initialDirection="desc"
                     numeric
-                    className="w-[80px] px-1.5"
+                    className="px-2"
                   />
                   <SortableHead
                     label={t("Uploaded")}
@@ -179,7 +178,7 @@ export function RankingPage({
                     onSort={sortBy}
                     initialDirection="desc"
                     numeric
-                    className="w-[84px] px-1.5"
+                    className="px-2"
                   />
                 </TableRow>
               </TableHeader>
@@ -204,18 +203,18 @@ export function RankingPage({
                   return (
                     <Fragment key={key}>
                       <TableRow
-                        className={`h-[44px] ${expandable ? "cursor-pointer" : "hover:bg-transparent"}`}
+                        className={`h-[60px] ${expandable ? "cursor-pointer" : "hover:bg-transparent"}`}
                         data-ranking-cluster
                         onClick={expandable ? () => setExpandedCluster(expanded ? null : key) : undefined}
                       >
-                        <TableCell className="px-1.5 font-mono text-xs text-muted-foreground">
+                        <TableCell className="whitespace-nowrap px-2 font-mono text-xs text-muted-foreground">
                           {String(displayRanks.get(cluster.rank) ?? index + 1).padStart(2, "0")}
                         </TableCell>
-                        <TableCell className="px-1.5">
+                        <TableCell className="px-2">
                           {expandable ? (
                             <button
                               type="button"
-                              className="flex w-full min-w-0 items-center gap-2 text-left focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              className="flex max-w-[390px] min-w-0 items-center gap-2 text-left focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               aria-expanded={expanded}
                               aria-controls={`cluster-details-${cluster.rank}`}
                               onClick={(event) => {
@@ -234,12 +233,12 @@ export function RankingPage({
                               </span>
                             </button>
                           ) : (
-                            <div className="w-full truncate font-medium" title={cluster.name}>
+                            <div className="max-w-[390px] truncate font-medium" title={cluster.name}>
                               {cluster.name}
                             </div>
                           )}
                           <div
-                            className={`mt-1 flex w-full min-w-0 items-center gap-2 text-xs text-muted-foreground ${expandable ? "pl-6" : ""}`}
+                            className={`mt-1 flex max-w-[390px] items-center gap-2 text-xs text-muted-foreground ${expandable ? "pl-6" : ""}`}
                           >
                             <span className="flex min-w-0 flex-wrap gap-x-2 gap-y-1">
                               {cluster.tracker_hosts
@@ -267,14 +266,14 @@ export function RankingPage({
                             )}
                           </div>
                         </TableCell>
-                        <TableCell className="whitespace-nowrap px-1.5 text-sm text-muted-foreground">
+                        <TableCell className="whitespace-nowrap px-2 text-sm text-muted-foreground">
                           {displayCategory(cluster.category)}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap px-1.5 text-sm text-muted-foreground tabular-nums">
+                        <TableCell className="whitespace-nowrap px-2 text-sm text-muted-foreground tabular-nums">
                           {formatShortDate(clusterAddedOn(cluster), language)}
                         </TableCell>
                         <TableCell
-                          className="whitespace-nowrap px-1.5 text-right font-mono font-semibold tabular-nums"
+                          className="whitespace-nowrap px-2 text-right font-mono font-medium tabular-nums"
                           style={
                             scorePercentile === undefined
                               ? undefined
@@ -289,10 +288,10 @@ export function RankingPage({
                               : "—"
                             : decimal(Number(cluster.score), 2)}
                         </TableCell>
-                        <TableCell className="px-1.5 text-right font-mono tabular-nums text-muted-foreground">
+                        <TableCell className="px-2 text-right font-mono tabular-nums text-muted-foreground">
                           {formatBytes(cluster.cost_bytes)}
                         </TableCell>
-                        <TableCell className="px-1.5 text-right font-mono tabular-nums text-muted-foreground">
+                        <TableCell className="px-2 text-right font-mono tabular-nums text-muted-foreground">
                           {formatBytes(cluster.uploaded_bytes)}
                         </TableCell>
                       </TableRow>
