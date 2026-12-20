@@ -511,7 +511,10 @@ impl<'a> TrackerDisplay<'a> {
                 let mut labels = Vec::new();
                 if let Some(members) = row.get_mut("members").and_then(|value| value.as_array_mut()) {
                     for member in members {
-                        let hash = member.get("hash").and_then(|value| value.as_str());
+                        let hash = member
+                            .get("hash")
+                            .and_then(|value| value.as_str())
+                            .map(str::to_owned);
                         // Older dashboard snapshots do not contain this field. Recover it
                         // from analytics so the UI does not need to wait for another run.
                         if member
@@ -521,6 +524,7 @@ impl<'a> TrackerDisplay<'a> {
                             == 0
                         {
                             if let Some(added_on) = hash
+                                .as_deref()
                                 .and_then(|hash| self.analytics.torrents.get(hash))
                                 .map(|torrent| torrent.added_on)
                             {
@@ -528,7 +532,7 @@ impl<'a> TrackerDisplay<'a> {
                             }
                         }
                         let label = self.member_label(
-                            hash,
+                            hash.as_deref(),
                             member["name"].as_str().unwrap_or_default(),
                             member["tracker"].as_str().unwrap_or_default(),
                         );
