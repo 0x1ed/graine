@@ -274,18 +274,25 @@ impl<'a> TrackerDisplay<'a> {
     ) -> Self {
         let mut parents = HashMap::<String, String>::new();
         let mut source_hosts = HashMap::<String, BTreeSet<String>>::new();
+        let private_torrents: Vec<_> = analytics
+            .torrents
+            .values()
+            .filter(|torrent| {
+                !crate::config::is_public(torrent.is_private, &torrent.tracker, &[])
+            })
+            .collect();
+        let primary_domains: BTreeSet<_> = private_torrents
+            .iter()
+            .map(|torrent| crate::config::tracker_domain(&torrent.tracker))
+            .filter(|domain| {
+                !matches!(domain.as_str(), "public" | "unknown")
+                    && domain.parse::<std::net::IpAddr>().is_err()
+            })
+            .collect();
 
-        for torrent in analytics.torrents.values() {
-            if crate::config::is_public(
-                torrent.is_private,
-                &torrent.tracker,
-                &torrent.tracker_domains,
-            ) {
-                continue;
-            }
-
-            // A torrent may list many unrelated public announce URLs. Only use
-            // small pairs as evidence that two domains belong to the same tracker.
+        for torrent in private_torrents {
+            // Secondary announce URLs are not tracker identities on their own.
+            // Only associate domains that also occur as primary trackers.
             let hosts: BTreeSet<_> = torrent
                 .tracker_domains
                 .iter()
@@ -294,6 +301,7 @@ impl<'a> TrackerDisplay<'a> {
                 .filter(|host| {
                     !matches!(host.as_str(), "public" | "unknown")
                         && host.parse::<std::net::IpAddr>().is_err()
+                        && primary_domains.contains(&crate::config::tracker_domain(host))
                 })
                 .collect();
             let domains: BTreeSet<_> = hosts
@@ -608,6 +616,10 @@ mod tracker_display_tests {
         analytics.torrents.insert(
             "second".into(),
             torrent("second", "tk.c411.tw", &["tk.c411.tw", "other.example"], true),
+        );
+        analytics.torrents.insert(
+            "third".into(),
+            torrent("third", "other.example", &["other.example"], true),
         );
 
         let config = config();
