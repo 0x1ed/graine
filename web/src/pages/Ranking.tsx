@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { countLabel, translate, useLanguage } from "@/lib/i18n";
 import type { DashboardCluster } from "@/types";
-import { ChevronDown, Clock3, Search } from "lucide-react";
+import { ChevronDown, Clock3, Gift, Search } from "lucide-react";
 import { Fragment, useContext, useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/EmptyState";
@@ -163,7 +163,7 @@ export function RankingPage({
                     className="whitespace-nowrap px-3"
                   />
                   <SortableHead
-                    label={t("Cost")}
+                    label={t("Disk cost")}
                     field="cost"
                     sort={sort}
                     onSort={sortBy}
@@ -196,6 +196,16 @@ export function RankingPage({
                       ? t("Protected by grace period")
                       : `${t("Protected by grace period")} · ${countLabel(language, graceCount, graceDays ? "day" : "hour", graceDays ? "days" : "hours")} ${t(language === "fr" && graceCount === 1 ? "remaining singular" : "remaining")}`;
                   const expandable = cluster.torrent_count > 1;
+                  const freeleechPercentages = [
+                    ...new Set(
+                      (cluster.members ?? [])
+                        .map((member) => member.freeleech_percent)
+                        .filter((percent): percent is number => typeof percent === "number" && percent > 0),
+                    ),
+                  ].sort((a, b) => a - b);
+                  const freeleechPercent = freeleechPercentages.length === 1
+                    ? freeleechPercentages[0]
+                    : null;
                   const scorePercentile =
                     cluster.score === null
                       ? Number(cluster.cost_bytes) === 0 ? 1 : undefined
@@ -231,10 +241,18 @@ export function RankingPage({
                               >
                                 {cluster.name}
                               </span>
+                              {freeleechPercentages.length > 0 && (
+                                <FreeleechBadge percent={freeleechPercent} compact />
+                              )}
                             </button>
                           ) : (
-                            <div className="w-full min-w-0 truncate font-medium" title={cluster.name}>
-                              {cluster.name}
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span className="min-w-0 flex-1 truncate font-medium" title={cluster.name}>
+                                {cluster.name}
+                              </span>
+                              {freeleechPercentages.length > 0 && (
+                                <FreeleechBadge percent={freeleechPercent} compact />
+                              )}
                             </div>
                           )}
                           <div
@@ -342,8 +360,13 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
             className="flex min-w-0 items-start justify-between gap-4 py-1.5"
           >
             <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-medium leading-5" title={member.name}>
-                {member.name}
+              <div className="flex min-w-0 items-center gap-2">
+                <div className="min-w-0 truncate text-sm font-medium leading-5" title={member.name}>
+                  {member.name}
+                </div>
+                {member.freeleech_percent != null && member.freeleech_percent > 0 && (
+                  <FreeleechBadge percent={member.freeleech_percent} />
+                )}
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                 <TrackerLabel name={member.tracker} members={cluster.members ?? []} />
@@ -373,6 +396,27 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
         </div>
       )}
     </div>
+  );
+}
+
+function FreeleechBadge({ percent, compact = false }: { percent: number | null; compact?: boolean }) {
+  const language = useLanguage();
+  const t = (key: string) => translate(language, key);
+  const label = percent === null
+    ? t("Freeleech in this group")
+    : compact
+      ? `${t("Freeleech in this group")} ${percent}%`
+      : `${t("Freeleech")} ${percent}%`;
+
+  return (
+    <span
+      className="inline-flex shrink-0 items-center gap-1 rounded border border-primary/25 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-primary"
+      title={label}
+      aria-label={label}
+    >
+      <Gift className="h-3 w-3" aria-hidden="true" />
+      {compact ? (percent === null ? "FL" : `${percent}%`) : label}
+    </span>
   );
 }
 
