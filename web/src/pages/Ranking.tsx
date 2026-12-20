@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { countLabel, translate, useLanguage } from "@/lib/i18n";
 import type { DashboardCluster } from "@/types";
-import { ChevronDown, Clock3, Gift, Search } from "lucide-react";
+import { ChevronDown, Gift, Hourglass, Search } from "lucide-react";
 import { Fragment, useContext, useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/EmptyState";
@@ -267,7 +267,7 @@ export function RankingPage({
                                   className="inline-flex shrink-0 items-center gap-1 text-primary"
                                   aria-label={graceTooltip}
                                 >
-                                  <Clock3 className="h-3.5 w-3.5" />
+                                  <Hourglass className="h-3.5 w-3.5" />
                                   {graceCount !== null && (
                                     <>
                                       {graceCount}
