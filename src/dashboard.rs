@@ -4,6 +4,49 @@ use crate::{
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+pub(crate) fn add_freeleech_metadata(
+    payload: &mut serde_json::Value,
+    acquisitions: &[crate::autobrr::Acquisition],
+) {
+    let discounts: HashMap<(&str, u64), u8> = acquisitions
+        .iter()
+        .filter_map(|record| {
+            record
+                .added_on
+                .map(|added_on| ((record.hash.as_str(), added_on), record.discount))
+        })
+        .collect();
+
+    let Some(rows) = payload
+        .get_mut("ranking")
+        .and_then(serde_json::Value::as_array_mut)
+    else {
+        return;
+    };
+
+    for row in rows {
+        let Some(members) = row
+            .get_mut("members")
+            .and_then(serde_json::Value::as_array_mut)
+        else {
+            continue;
+        };
+
+        for member in members {
+            let Some(hash) = member.get("hash").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            let Some(added_on) = member.get("added_on").and_then(serde_json::Value::as_u64) else {
+                continue;
+            };
+
+            if let Some(percent) = discounts.get(&(hash, added_on)) {
+                member["freeleech_percent"] = serde_json::json!(percent);
+            }
+        }
+    }
+}
+
 pub(crate) fn cluster_dashboard_row(
     tag: &str,
     cluster: &Cluster,
@@ -16,10 +59,18 @@ pub(crate) fn cluster_dashboard_row(
         .collect();
     torrent_names.sort();
 
-    let name = cluster
+    let main_torrent = cluster
         .torrents
         .iter()
+        .filter(|torrent| !torrent.is_cross())
         .min_by_key(|torrent| torrent.added_on)
+        .or_else(|| {
+            cluster
+                .torrents
+                .iter()
+                .min_by_key(|torrent| torrent.added_on)
+        });
+    let name = main_torrent
         .map(|torrent| torrent.name.clone())
         .unwrap_or_else(|| "Unknown cluster".to_string());
 
@@ -881,4 +932,41 @@ fn public_tracker_details_are_scoped_to_each_hash() {
     let hosts = torrent_hosts(&state);
     assert_eq!(hosts["a"], ["a.example.org"]);
     assert_eq!(hosts["b"], ["b.example.org"]);
+}
+
+#[cfg(test)]
+mod acquisition_display_tests {
+    use super::*;
+
+    #[test]
+    fn freeleech_metadata_matches_hash_and_addition_time() {
+        let acquisitions = [crate::autobrr::Acquisition {
+            hash: "matched-hash".into(),
+            received_at: 100,
+            origin: "autobrr".into(),
+            discount: 100,
+            release: None,
+            added_on: Some(200),
+            tracker: None,
+            net_at_7d: None,
+        }];
+        let mut payload = serde_json::json!({
+            "ranking": [{
+                "members": [
+                    {"hash": "matched-hash", "added_on": 200},
+                    {"hash": "matched-hash", "added_on": 201},
+                    {"hash": "other-hash", "added_on": 200}
+                ]
+            }]
+        });
+
+        add_freeleech_metadata(&mut payload, &acquisitions);
+
+        assert_eq!(
+            payload.pointer("/ranking/0/members/0/freeleech_percent").and_then(serde_json::Value::as_u64),
+            Some(100)
+        );
+        assert!(payload.pointer("/ranking/0/members/1/freeleech_percent").is_none());
+        assert!(payload.pointer("/ranking/0/members/2/freeleech_percent").is_none());
+    }
 }

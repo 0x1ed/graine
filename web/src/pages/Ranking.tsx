@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { countLabel, translate, useLanguage } from "@/lib/i18n";
 import type { DashboardCluster } from "@/types";
-import { ChevronDown, Clock3, Search } from "lucide-react";
+import { ChevronDown, Gift, Hourglass, Search } from "lucide-react";
 import { Fragment, useContext, useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/EmptyState";
@@ -163,7 +163,7 @@ export function RankingPage({
                     className="whitespace-nowrap px-3"
                   />
                   <SortableHead
-                    label={t("Cost")}
+                    label={t("Disk cost")}
                     field="cost"
                     sort={sort}
                     onSort={sortBy}
@@ -196,6 +196,17 @@ export function RankingPage({
                       ? t("Protected by grace period")
                       : `${t("Protected by grace period")} · ${countLabel(language, graceCount, graceDays ? "day" : "hour", graceDays ? "days" : "hours")} ${t(language === "fr" && graceCount === 1 ? "remaining singular" : "remaining")}`;
                   const expandable = cluster.torrent_count > 1;
+                  const mainMember =
+                    (cluster.members ?? []).find(
+                      (member) => member.name === cluster.name && !member.is_cross_seed,
+                    ) ??
+                    [...(cluster.members ?? [])]
+                      .filter((member) => !member.is_cross_seed)
+                      .sort((a, b) => (a.added_on ?? 0) - (b.added_on ?? 0))[0];
+                  const freeleechPercent = mainMember?.freeleech_percent ?? null;
+                  const freeleechTooltip = freeleechPercent
+                    ? `${t("Freeleech")} ${freeleechPercent}%`
+                    : "";
                   const scorePercentile =
                     cluster.score === null
                       ? Number(cluster.cost_bytes) === 0 ? 1 : undefined
@@ -233,8 +244,10 @@ export function RankingPage({
                               </span>
                             </button>
                           ) : (
-                            <div className="w-full min-w-0 truncate font-medium" title={cluster.name}>
-                              {cluster.name}
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span className="min-w-0 flex-1 truncate font-medium" title={cluster.name}>
+                                {cluster.name}
+                              </span>
                             </div>
                           )}
                           <div
@@ -251,16 +264,28 @@ export function RankingPage({
                               <Hint label={graceTooltip}>
                                 <span
                                   tabIndex={0}
-                                  className="inline-flex shrink-0 items-center gap-1 text-primary"
+                                  className="inline-flex shrink-0 items-center gap-1 text-muted-foreground"
                                   aria-label={graceTooltip}
                                 >
-                                  <Clock3 className="h-3.5 w-3.5" />
+                                  <Hourglass className="h-3.5 w-3.5" />
                                   {graceCount !== null && (
                                     <>
                                       {graceCount}
                                       {graceDays ? (language === "fr" ? "j" : "d") : "h"}
                                     </>
                                   )}
+                                </span>
+                              </Hint>
+                            )}
+                            {freeleechPercent !== null && freeleechPercent > 0 && (
+                              <Hint label={freeleechTooltip}>
+                                <span
+                                  tabIndex={0}
+                                  className="inline-flex shrink-0 items-center gap-1 text-muted-foreground"
+                                  aria-label={freeleechTooltip}
+                                >
+                                  <Gift className="h-3.5 w-3.5" />
+                                  {freeleechPercent}%
                                 </span>
                               </Hint>
                             )}

@@ -42,6 +42,7 @@ export type DashboardMember = {
   uploaded_bytes: number;
   seeding_days: number;
   inactive_days: number;
+  freeleech_percent?: number | null;
   adjusted_upload_per_day?: number;
 };
 

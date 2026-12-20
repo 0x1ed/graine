@@ -287,7 +287,7 @@ const french: Record<string, string> = {
   "Added": "Ajout",
   "Added on": "Ajouté le",
   "Score": "Score",
-  "Cost": "Coût",
+  "Disk cost": "Coût disque",
   "Uploaded": "Envoyé",
   "torrent": "torrent",
   "torrents": "torrents",
