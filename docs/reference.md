@@ -116,7 +116,7 @@ For deployment, the [Dockerfile](../Dockerfile) builds both the frontend and Rus
 | `GET /api/dashboard` | Latest dashboard payload |
 | `GET /api/run/status` | Worker activity and last result |
 | `POST /api/run` | Start a manual cycle; `202` accepted or `409` if one is running |
-| `GET /api/runs?limit=30&before=ID&filter=all` | Paginated run history; filters: `activity`, `all`, `deletions`, `errors` |
+| `GET /api/runs?limit=30&before=ID&filter=all&search=...` | Paginated run history; filters: `activity`, `all`, `deletions`, `errors`; search matches cluster or torrent names before pagination |
 
 Page loads do not start a management cycle. Only the scheduled worker, `--once`, or `POST /api/run` can do so.
 
