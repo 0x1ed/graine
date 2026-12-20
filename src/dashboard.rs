@@ -2,7 +2,7 @@ use crate::{
     config::tracker_key,
     model::{Cluster, DashboardCluster, DashboardMember, DeletionBatch, DeletionEvent, HistorySnapshot},
 };
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 pub(crate) fn cluster_dashboard_row(
     tag: &str,
@@ -217,31 +217,163 @@ pub(crate) fn torrent_hosts(
         .collect()
 }
 
+fn find_tracker_root(parents: &mut HashMap<String, String>, domain: &str) -> String {
+    let parent = parents.get(domain).cloned().unwrap_or_else(|| domain.to_owned());
+    if parent == domain {
+        return domain.to_owned();
+    }
+    let root = find_tracker_root(parents, &parent);
+    parents.insert(domain.to_owned(), root.clone());
+    root
+}
+
+fn union_tracker_domains(
+    parents: &mut HashMap<String, String>,
+    left: &str,
+    right: &str,
+) {
+    let left_root = find_tracker_root(parents, left);
+    let right_root = find_tracker_root(parents, right);
+    if left_root == right_root {
+        return;
+    }
+    if left_root < right_root {
+        parents.insert(right_root, left_root);
+    } else {
+        parents.insert(left_root, right_root);
+    }
+}
+
+fn configured_tracker_label(config: &crate::config::Config, raw: &str) -> Option<String> {
+    let host = crate::config::tracker_host(raw);
+    let domain = crate::config::tracker_domain(&host);
+    config
+        .tracker_aliases
+        .get(&host)
+        .or_else(|| config.tracker_aliases.get(&domain))
+        .cloned()
+        .or_else(|| {
+            crate::config::tracker_group(config, &host)
+                .or_else(|| crate::config::tracker_group(config, &domain))
+                .map(|group| group.name.clone())
+        })
+}
+
 pub(crate) struct TrackerDisplay<'a> {
     pub(crate) config: &'a crate::config::Config,
     pub(crate) analytics: &'a crate::model::AnalyticsState,
     pub(crate) public_hosts: &'a HashSet<String>,
+    labels: HashMap<String, String>,
 }
 
-impl TrackerDisplay<'_> {
-    fn torrent_label(&self, torrent: &crate::model::TorrentAnalytics) -> String {
-        if crate::config::is_public(torrent.is_private, &torrent.tracker, &torrent.tracker_domains) { "Public".into() } else {
-            crate::config::tracker_label(self.config, &torrent.tracker)
+impl<'a> TrackerDisplay<'a> {
+    pub(crate) fn new(
+        config: &'a crate::config::Config,
+        analytics: &'a crate::model::AnalyticsState,
+        public_hosts: &'a HashSet<String>,
+    ) -> Self {
+        let mut parents = HashMap::<String, String>::new();
+        let mut source_hosts = HashMap::<String, BTreeSet<String>>::new();
+
+        for torrent in analytics.torrents.values() {
+            if crate::config::is_public(
+                torrent.is_private,
+                &torrent.tracker,
+                &torrent.tracker_domains,
+            ) {
+                continue;
+            }
+
+            let hosts: BTreeSet<_> = torrent
+                .tracker_domains
+                .iter()
+                .chain(std::iter::once(&torrent.tracker))
+                .map(|raw| crate::config::tracker_host(raw))
+                .filter(|host| !matches!(host.as_str(), "public" | "unknown"))
+                .collect();
+            let domains: BTreeSet<_> = hosts
+                .iter()
+                .map(|host| crate::config::tracker_domain(host))
+                .collect();
+
+            for host in hosts {
+                source_hosts
+                    .entry(crate::config::tracker_domain(&host))
+                    .or_default()
+                    .insert(host);
+            }
+            for domain in &domains {
+                parents.entry(domain.clone()).or_insert_with(|| domain.clone());
+            }
+            if let Some(first) = domains.first() {
+                for domain in domains.iter().skip(1) {
+                    union_tracker_domains(&mut parents, first, domain);
+                }
+            }
+        }
+
+        let domains: Vec<_> = parents.keys().cloned().collect();
+        let mut components =
+            BTreeMap::<String, (BTreeSet<String>, BTreeSet<String>)>::new();
+        for domain in domains {
+            let root = find_tracker_root(&mut parents, &domain);
+            let component = components.entry(root).or_default();
+            component.0.insert(domain.clone());
+            if let Some(hosts) = source_hosts.get(&domain) {
+                component.1.extend(hosts.iter().cloned());
+            }
+        }
+
+        let mut labels = HashMap::new();
+        for (_, (domains, hosts)) in components {
+            let label = hosts
+                .iter()
+                .find_map(|host| configured_tracker_label(config, host))
+                .or_else(|| domains.first().cloned())
+                .unwrap_or_default();
+            for domain in domains {
+                labels.insert(domain, label.clone());
+            }
+        }
+
+        Self {
+            config,
+            analytics,
+            public_hosts,
+            labels,
         }
     }
 
-    fn label(&self, raw: &str) -> String {
-        if self.public_hosts.contains(&crate::config::tracker_host(raw)) { return "Public".into(); }
+    pub(crate) fn torrent_label(&self, torrent: &crate::model::TorrentAnalytics) -> String {
+        if crate::config::is_public(
+            torrent.is_private,
+            &torrent.tracker,
+            &torrent.tracker_domains,
+        ) {
+            "Public".into()
+        } else {
+            self.label(&torrent.tracker)
+        }
+    }
+
+    pub(crate) fn label(&self, raw: &str) -> String {
         let host = crate::config::tracker_host(raw);
-        if host == "public" { return "Public".into(); }
-        let mut labels: Vec<_> = self.analytics.torrents.values().filter(|t| {
-            t.tracker == host || t.tracker_domains.contains(&host)
-                || crate::config::tracker_group(self.config, &t.tracker).is_some_and(|group| group.name.eq_ignore_ascii_case(raw))
-        }).map(|t| self.torrent_label(t)).collect();
-        labels.sort(); labels.dedup();
-        if labels.len() == 1 { return labels.remove(0); }
-        if labels.is_empty() && crate::config::known_public_tracker(raw) { return "Public".into(); }
-        if !raw.contains('.') && !raw.contains("://") { return raw.to_owned(); }
+        if host == "public" || self.public_hosts.contains(&host) {
+            return "Public".into();
+        }
+        let domain = crate::config::tracker_domain(&host);
+        if self.public_hosts.contains(&domain) {
+            return "Public".into();
+        }
+        if let Some(label) = self.labels.get(&domain) {
+            return label.clone();
+        }
+        if crate::config::known_public_tracker(&host) {
+            return "Public".into();
+        }
+        if !raw.contains('.') && !raw.contains("://") {
+            return raw.to_owned();
+        }
         crate::config::tracker_label(self.config, raw)
     }
 
@@ -249,50 +381,105 @@ impl TrackerDisplay<'_> {
         if let Some(torrent) = hash.and_then(|h| self.analytics.torrents.get(h)) {
             return self.torrent_label(torrent);
         }
-        let mut labels: Vec<_> = self.analytics.torrents.values().filter(|t| t.name == name)
-            .map(|t| self.torrent_label(t)).collect();
-        labels.sort(); labels.dedup();
-        if labels.len() == 1 { return labels.remove(0); }
+        let mut labels: Vec<_> = self
+            .analytics
+            .torrents
+            .values()
+            .filter(|torrent| torrent.name == name)
+            .map(|torrent| self.torrent_label(torrent))
+            .collect();
+        labels.sort();
+        labels.dedup();
+        if labels.len() == 1 {
+            return labels.remove(0);
+        }
         self.label(raw)
     }
 
     pub(crate) fn deletion(&self, batch: &mut DeletionBatch) {
         for cluster in &mut batch.clusters {
-            let mut labels: Vec<_> = if !cluster.torrent_hashes.is_empty() && cluster.torrent_hashes.iter().all(|h| self.analytics.torrents.contains_key(h)) {
-                cluster.torrent_hashes.iter().filter_map(|h| self.analytics.torrents.get(h)).map(|t| self.torrent_label(t)).collect()
+            let mut labels: Vec<_> = if !cluster.torrent_hashes.is_empty()
+                && cluster
+                    .torrent_hashes
+                    .iter()
+                    .all(|hash| self.analytics.torrents.contains_key(hash))
+            {
+                cluster
+                    .torrent_hashes
+                    .iter()
+                    .filter_map(|hash| self.analytics.torrents.get(hash))
+                    .map(|torrent| self.torrent_label(torrent))
+                    .collect()
             } else {
-                let names: HashSet<_> = cluster.torrent_names.iter().map(String::as_str).collect();
-                let matches: Vec<_> = self.analytics.torrents.values().filter(|torrent| names.contains(torrent.name.as_str())).collect();
-                if matches.len() == cluster.torrent_names.len() && !matches.is_empty()
-                    && names.iter().all(|name| matches.iter().any(|torrent| torrent.name.as_str() == *name)) {
-                    matches.iter().map(|torrent| self.torrent_label(torrent)).collect()
+                let names: HashSet<_> =
+                    cluster.torrent_names.iter().map(String::as_str).collect();
+                let matches: Vec<_> = self
+                    .analytics
+                    .torrents
+                    .values()
+                    .filter(|torrent| names.contains(torrent.name.as_str()))
+                    .collect();
+                if matches.len() == cluster.torrent_names.len()
+                    && !matches.is_empty()
+                    && names.iter().all(|name| {
+                        matches
+                            .iter()
+                            .any(|torrent| torrent.name.as_str() == *name)
+                    })
+                {
+                    matches
+                        .iter()
+                        .map(|torrent| self.torrent_label(torrent))
+                        .collect()
                 } else {
-                    cluster.tracker_hosts.iter().map(|host| self.label(host)).collect()
+                    cluster
+                        .tracker_hosts
+                        .iter()
+                        .map(|host| self.label(host))
+                        .collect()
                 }
             };
-            labels.sort(); labels.dedup(); cluster.tracker_hosts = labels;
+            labels.sort();
+            labels.dedup();
+            cluster.tracker_hosts = labels;
         }
     }
 
     pub(crate) fn periods(&self, payload: &mut serde_json::Value) {
-        if let Some(periods) = payload.get_mut("periods").and_then(|v| v.as_object_mut()) {
+        if let Some(periods) = payload.get_mut("periods").and_then(|value| value.as_object_mut()) {
             for period in periods.values_mut() {
-                if let Some(torrents) = period.get_mut("torrents").and_then(|v| v.as_array_mut()) {
+                if let Some(torrents) = period.get_mut("torrents").and_then(|value| value.as_array_mut()) {
                     for torrent in torrents {
-                        let label = self.member_label(torrent["hash"].as_str(), torrent["name"].as_str().unwrap_or_default(), torrent["tracker"].as_str().unwrap_or_default());
+                        let label = self.member_label(
+                            torrent["hash"].as_str(),
+                            torrent["name"].as_str().unwrap_or_default(),
+                            torrent["tracker"].as_str().unwrap_or_default(),
+                        );
                         torrent["tracker"] = serde_json::json!(label);
                     }
                 }
-                if let Some(points) = period.get_mut("tracker_history").and_then(|v| v.as_array_mut()) {
+                if let Some(points) = period
+                    .get_mut("tracker_history")
+                    .and_then(|value| value.as_array_mut())
+                {
                     for point in points {
-                        let Some(trackers) = point["trackers"].as_object() else { continue; };
-                        let mut grouped = std::collections::BTreeMap::<String, crate::model::TrackerHistoryTotals>::new();
+                        let Some(trackers) = point["trackers"].as_object() else {
+                            continue;
+                        };
+                        let mut grouped =
+                            BTreeMap::<String, crate::model::TrackerHistoryTotals>::new();
                         for (host, totals) in trackers {
                             let label = self.label(host);
                             let entry = grouped.entry(label).or_default();
-                            entry.total_net_bytes += i128::from(totals["total_net_bytes"].as_i64().unwrap_or_default());
-                            entry.regular_net_bytes += i128::from(totals["regular_net_bytes"].as_i64().unwrap_or_default());
-                            entry.cross_seed_net_bytes += i128::from(totals["cross_seed_net_bytes"].as_i64().unwrap_or_default());
+                            entry.total_net_bytes += i128::from(
+                                totals["total_net_bytes"].as_i64().unwrap_or_default(),
+                            );
+                            entry.regular_net_bytes += i128::from(
+                                totals["regular_net_bytes"].as_i64().unwrap_or_default(),
+                            );
+                            entry.cross_seed_net_bytes += i128::from(
+                                totals["cross_seed_net_bytes"].as_i64().unwrap_or_default(),
+                            );
                         }
                         point["trackers"] = serde_json::json!(grouped);
                     }
@@ -302,31 +489,174 @@ impl TrackerDisplay<'_> {
     }
 
     pub(crate) fn ranking(&self, payload: &mut serde_json::Value) {
-        if let Some(rows) = payload.get_mut("ranking").and_then(|v| v.as_array_mut()) {
+        if let Some(rows) = payload.get_mut("ranking").and_then(|value| value.as_array_mut()) {
             for row in rows {
                 let mut labels = Vec::new();
-                if let Some(members) = row.get_mut("members").and_then(|v| v.as_array_mut()) {
+                if let Some(members) = row.get_mut("members").and_then(|value| value.as_array_mut()) {
                     for member in members {
-                        let label = self.member_label(member.get("hash").and_then(|v| v.as_str()), member["name"].as_str().unwrap_or_default(), member["tracker"].as_str().unwrap_or_default());
+                        let label = self.member_label(
+                            member.get("hash").and_then(|value| value.as_str()),
+                            member["name"].as_str().unwrap_or_default(),
+                            member["tracker"].as_str().unwrap_or_default(),
+                        );
                         member["tracker"] = serde_json::json!(label);
                         labels.push(label);
                     }
                 }
                 if labels.is_empty() {
                     if let Some(hosts) = row["tracker_hosts"].as_array() {
-                        labels.extend(hosts.iter().filter_map(|v| v.as_str()).map(|host| self.label(host)));
+                        labels.extend(
+                            hosts
+                                .iter()
+                                .filter_map(|value| value.as_str())
+                                .map(|host| self.label(host)),
+                        );
                     }
                 }
-                labels.sort(); labels.dedup(); row["tracker_hosts"] = serde_json::json!(labels);
+                labels.sort();
+                labels.dedup();
+                row["tracker_hosts"] = serde_json::json!(labels);
             }
         }
-        if let Some(batches) = payload.get_mut("deletions").and_then(|v| v.as_array_mut()) {
+        if let Some(batches) = payload.get_mut("deletions").and_then(|value| value.as_array_mut()) {
             for batch in batches {
                 if let Ok(mut parsed) = serde_json::from_value::<DeletionBatch>(batch.clone()) {
-                    self.deletion(&mut parsed); *batch = serde_json::json!(parsed);
+                    self.deletion(&mut parsed);
+                    *batch = serde_json::json!(parsed);
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tracker_display_tests {
+    use super::*;
+    use crate::{config::Config, model::TorrentAnalytics};
+
+    fn config() -> Config {
+        toml::from_str(
+            r#"
+            qbittorrent.address = "http://localhost:8080"
+            disk_path = "/data"
+            managed_categories = ["radarr"]
+            "#,
+        )
+        .unwrap()
+    }
+
+    fn torrent(
+        name: &str,
+        tracker: &str,
+        tracker_domains: &[&str],
+        is_private: bool,
+    ) -> TorrentAnalytics {
+        serde_json::from_value(serde_json::json!({
+            "name": name,
+            "tracker": tracker,
+            "category": "radarr",
+            "added_on": 1,
+            "first_seen_at": 1,
+            "last_seen_at": 1,
+            "all_time_uploaded_bytes": 0,
+            "all_time_downloaded_bytes": 0,
+            "last_uploaded_counter": 0,
+            "last_downloaded_counter": 0,
+            "is_private": is_private,
+            "tracker_domains": tracker_domains
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn announce_associations_apply_to_every_torrent_in_the_group() {
+        let mut analytics = crate::model::AnalyticsState::default();
+        analytics.torrents.insert(
+            "first".into(),
+            torrent("first", "c411.org", &["c411.org", "tk.c411.tw"], true),
+        );
+        analytics.torrents.insert(
+            "second".into(),
+            torrent("second", "tk.c411.tw", &["tk.c411.tw"], true),
+        );
+
+        let config = config();
+        let public_hosts = HashSet::new();
+        let display = TrackerDisplay::new(&config, &analytics, &public_hosts);
+
+        assert_eq!(display.label("c411.org"), "c411.org");
+        assert_eq!(display.label("tk.c411.tw"), "c411.org");
+        assert_eq!(display.label("c411.tw"), "c411.org");
+        assert_eq!(display.torrent_label(&analytics.torrents["second"]), "c411.org");
+    }
+
+    #[test]
+    fn announce_associations_are_transitive() {
+        let mut analytics = crate::model::AnalyticsState::default();
+        analytics.torrents.insert(
+            "first".into(),
+            torrent("first", "c411.org", &["c411.org", "tk.c411.tw"], true),
+        );
+        analytics.torrents.insert(
+            "second".into(),
+            torrent("second", "tk.c411.tw", &["tk.c411.tw", "other.example"], true),
+        );
+
+        let config = config();
+        let public_hosts = HashSet::new();
+        let display = TrackerDisplay::new(&config, &analytics, &public_hosts);
+
+        assert_eq!(display.label("other.example"), "c411.org");
+    }
+
+    #[test]
+    fn configured_group_name_overrides_automatic_group_name() {
+        let mut analytics = crate::model::AnalyticsState::default();
+        analytics.torrents.insert(
+            "first".into(),
+            torrent("first", "c411.org", &["c411.org", "tk.c411.tw"], true),
+        );
+        analytics.torrents.insert(
+            "second".into(),
+            torrent("second", "tk.c411.tw", &["tk.c411.tw"], true),
+        );
+
+        let config: Config = toml::from_str(
+            r#"
+            qbittorrent.address = "http://localhost:8080"
+            disk_path = "/data"
+            managed_categories = ["radarr"]
+            [[trackers]]
+            name = "C411"
+            hosts = ["c411.org"]
+            "#,
+        )
+        .unwrap();
+        let public_hosts = HashSet::new();
+        let display = TrackerDisplay::new(&config, &analytics, &public_hosts);
+
+        assert_eq!(display.label("c411.org"), "C411");
+        assert_eq!(display.label("tk.c411.tw"), "C411");
+    }
+
+    #[test]
+    fn public_torrents_do_not_merge_private_tracker_groups() {
+        let mut analytics = crate::model::AnalyticsState::default();
+        analytics.torrents.insert(
+            "private".into(),
+            torrent("private", "private.example", &["private.example"], true),
+        );
+        analytics.torrents.insert(
+            "public".into(),
+            torrent("public", "private.example", &["private.example", "public.example"], false),
+        );
+
+        let config = config();
+        let public_hosts = HashSet::from(["public.example".to_owned()]);
+        let display = TrackerDisplay::new(&config, &analytics, &public_hosts);
+
+        assert_eq!(display.label("private.example"), "private.example");
+        assert_eq!(display.label("public.example"), "Public");
     }
 }
 
