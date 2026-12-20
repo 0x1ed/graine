@@ -226,14 +226,14 @@ export function RankingPage({
                                 className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${expanded ? "" : "-rotate-90"}`}
                               />
                               <span
-                                className="min-w-0 flex-1 truncate font-medium"
+                                className="min-w-0 max-w-[500px] flex-1 truncate font-medium"
                                 title={cluster.torrent_names.join("\n")}
                               >
                                 {cluster.name}
                               </span>
                             </button>
                           ) : (
-                            <div className="w-full truncate font-medium" title={cluster.name}>
+                            <div className="max-w-[500px] truncate font-medium" title={cluster.name}>
                               {cluster.name}
                             </div>
                           )}
