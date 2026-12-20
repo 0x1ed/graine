@@ -90,7 +90,7 @@ export function RankingPage({
     <section className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="inline-block text-2xl font-bold tracking-tight">{t("Ranking")}</h2>
+          <h2 className="inline-block text-lg font-semibold tracking-tight">{t("Ranking")}</h2>
         </div>
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />

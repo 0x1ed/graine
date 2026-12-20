@@ -111,7 +111,7 @@ function RangeChart({ criterion, rows, best }: { criterion: Criterion; rows: Res
             tickLine={false}
             axisLine={false}
             tickMargin={12}
-            tick={{ fontSize: 11 }}
+            tick={{ fontSize: 12 }}
           />
           <YAxis
             ticks={axis.ticks}
