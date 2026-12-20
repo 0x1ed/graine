@@ -939,7 +939,7 @@ html.dark[data-palette="plum"] body::before {
     radial-gradient(circle at 68% 63%, rgb(190 170 255 / 0.6) 0 1.5px, transparent 2.8px),
     radial-gradient(circle at 79% 38%, rgb(190 170 255 / 0.7) 0 1.5px, transparent 2.8px),
     radial-gradient(circle at 91% 81%, rgb(190 170 255 / 0.6) 0 1.5px, transparent 2.8px);
-  animation: plum-particle-drift 48s ease-in-out infinite alternate;
+  animation: plum-particle-drift 22s ease-in-out infinite alternate;
 }
 
 html.dark[data-palette="plum"] body::after {
@@ -950,7 +950,7 @@ html.dark[data-palette="plum"] body::after {
     radial-gradient(circle at 49% 56%, rgb(218 205 255 / 0.65) 0 1.5px, transparent 2.8px),
     radial-gradient(circle at 62% 91%, rgb(218 205 255 / 0.6) 0 1.5px, transparent 2.8px),
     radial-gradient(circle at 84% 12%, rgb(218 205 255 / 0.7) 0 1.5px, transparent 2.8px);
-  animation: plum-particle-drift-reverse 62s ease-in-out infinite alternate;
+  animation: plum-particle-drift-reverse 29s ease-in-out infinite alternate;
 }
 
 html.dark[data-palette="plum"] #root {
@@ -964,19 +964,19 @@ html.dark[data-palette="plum"] .dashboard-shell {
 
 @keyframes plum-particle-drift {
   from {
-    transform: translate3d(-5px, 4px, 0);
+    transform: translate3d(-32px, 24px, 0);
   }
   to {
-    transform: translate3d(10px, -12px, 0);
+    transform: translate3d(32px, -24px, 0);
   }
 }
 
 @keyframes plum-particle-drift-reverse {
   from {
-    transform: translate3d(6px, -8px, 0);
+    transform: translate3d(26px, -30px, 0);
   }
   to {
-    transform: translate3d(-8px, 10px, 0);
+    transform: translate3d(-26px, 30px, 0);
   }
 }
 
