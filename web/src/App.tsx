@@ -191,6 +191,19 @@ export default function App() {
     document.documentElement.dataset.palette = palette;
   }, [palette]);
   useEffect(() => {
+    const favicon = document.getElementById("favicon") as HTMLLinkElement | null;
+    if (!favicon) return;
+    const variant =
+      palette === "plum"
+        ? dark
+          ? "plum-dark"
+          : "plum-light"
+        : dark
+          ? "ink-dark"
+          : "ink-light";
+    favicon.href = variant === "ink-dark" ? "/favicon.svg" : `/favicon-${variant}.svg`;
+  }, [dark, palette]);
+  useEffect(() => {
     window.scrollTo(0, 0);
   }, [page]);
   const loadSettings = useCallback(async () => {
