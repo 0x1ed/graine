@@ -196,16 +196,13 @@ export function RankingPage({
                       ? t("Protected by grace period")
                       : `${t("Protected by grace period")} · ${countLabel(language, graceCount, graceDays ? "day" : "hour", graceDays ? "days" : "hours")} ${t(language === "fr" && graceCount === 1 ? "remaining singular" : "remaining")}`;
                   const expandable = cluster.torrent_count > 1;
-                  const freeleechPercentages = [
-                    ...new Set(
-                      (cluster.members ?? [])
-                        .map((member) => member.freeleech_percent)
-                        .filter((percent): percent is number => typeof percent === "number" && percent > 0),
-                    ),
-                  ].sort((a, b) => a - b);
-                  const freeleechPercent = freeleechPercentages.length === 1
-                    ? freeleechPercentages[0]
-                    : null;
+                  const mainMember = (cluster.members ?? []).find(
+                    (member) => member.name === cluster.name && !member.is_cross_seed,
+                  );
+                  const freeleechPercent = mainMember?.freeleech_percent ?? null;
+                  const freeleechTooltip = freeleechPercent
+                    ? `${t("Freeleech")} ${freeleechPercent}%`
+                    : "";
                   const scorePercentile =
                     cluster.score === null
                       ? Number(cluster.cost_bytes) === 0 ? 1 : undefined
@@ -241,18 +238,12 @@ export function RankingPage({
                               >
                                 {cluster.name}
                               </span>
-                              {freeleechPercentages.length > 0 && (
-                                <FreeleechBadge percent={freeleechPercent} compact />
-                              )}
                             </button>
                           ) : (
                             <div className="flex min-w-0 items-center gap-2">
                               <span className="min-w-0 flex-1 truncate font-medium" title={cluster.name}>
                                 {cluster.name}
                               </span>
-                              {freeleechPercentages.length > 0 && (
-                                <FreeleechBadge percent={freeleechPercent} compact />
-                              )}
                             </div>
                           )}
                           <div
@@ -279,6 +270,18 @@ export function RankingPage({
                                       {graceDays ? (language === "fr" ? "j" : "d") : "h"}
                                     </>
                                   )}
+                                </span>
+                              </Hint>
+                            )}
+                            {freeleechPercent !== null && freeleechPercent > 0 && (
+                              <Hint label={freeleechTooltip}>
+                                <span
+                                  tabIndex={0}
+                                  className="inline-flex shrink-0 items-center gap-1 text-muted-foreground"
+                                  aria-label={freeleechTooltip}
+                                >
+                                  <Gift className="h-3.5 w-3.5" />
+                                  {freeleechPercent}%
                                 </span>
                               </Hint>
                             )}
@@ -360,13 +363,8 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
             className="flex min-w-0 items-start justify-between gap-4 py-1.5"
           >
             <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-2">
-                <div className="min-w-0 truncate text-sm font-medium leading-5" title={member.name}>
-                  {member.name}
-                </div>
-                {member.freeleech_percent != null && member.freeleech_percent > 0 && (
-                  <FreeleechBadge percent={member.freeleech_percent} />
-                )}
+              <div className="truncate text-sm font-medium leading-5" title={member.name}>
+                {member.name}
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                 <TrackerLabel name={member.tracker} members={cluster.members ?? []} />
@@ -396,27 +394,6 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
         </div>
       )}
     </div>
-  );
-}
-
-function FreeleechBadge({ percent, compact = false }: { percent: number | null; compact?: boolean }) {
-  const language = useLanguage();
-  const t = (key: string) => translate(language, key);
-  const label = percent === null
-    ? t("Freeleech in this group")
-    : compact
-      ? `${t("Freeleech in this group")} ${percent}%`
-      : `${t("Freeleech")} ${percent}%`;
-
-  return (
-    <span
-      className="inline-flex shrink-0 items-center gap-1 rounded border border-primary/25 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium leading-none text-primary"
-      title={label}
-      aria-label={label}
-    >
-      <Gift className="h-3 w-3" aria-hidden="true" />
-      {compact ? (percent === null ? "FL" : `FL ${percent}%`) : label}
-    </span>
   );
 }
 
