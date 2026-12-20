@@ -45,6 +45,7 @@ pub(crate) fn cluster_dashboard_row(
     let mut members: Vec<DashboardMember> = cluster.torrents.iter().map(|torrent| DashboardMember {
         hash: torrent.hash.clone(),
         name: torrent.name.clone(),
+        added_on: torrent.added_on,
         tracker: tracker_key(torrent),
         category: crate::config::base_category(&torrent.category).to_string(),
         is_cross_seed: torrent.is_cross(),
