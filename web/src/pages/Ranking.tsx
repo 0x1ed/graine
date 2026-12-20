@@ -214,7 +214,7 @@ export function RankingPage({
                           {expandable ? (
                             <button
                               type="button"
-                              className="flex w-full max-w-[360px] min-w-0 items-center gap-2 text-left focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              className="flex w-full min-w-0 items-center gap-2 text-left focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               aria-expanded={expanded}
                               aria-controls={`cluster-details-${cluster.rank}`}
                               onClick={(event) => {
@@ -233,7 +233,7 @@ export function RankingPage({
                               </span>
                             </button>
                           ) : (
-                            <div className="max-w-[360px] truncate font-medium" title={cluster.name}>
+                            <div className="w-full truncate font-medium" title={cluster.name}>
                               {cluster.name}
                             </div>
                           )}
@@ -341,7 +341,7 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
             key={member.hash ?? `${member.tracker}-${index}`}
             className="flex min-w-0 items-start justify-between gap-4 py-1.5"
           >
-            <div className="min-w-0 max-w-[360px] flex-1">
+            <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-medium leading-5" title={member.name}>
                 {member.name}
               </div>
