@@ -142,16 +142,16 @@ export function RankingPage({
                     field="name"
                     sort={sort}
                     onSort={sortBy}
-                    className="w-full min-w-[260px] px-2"
+                    className="w-full max-w-px px-2"
                   />
-                  <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="w-px whitespace-nowrap px-2" />
+                  <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="whitespace-nowrap px-2" />
                   <SortableHead
                     label={t("Added")}
                     field="added"
                     sort={sort}
                     onSort={sortBy}
                     initialDirection="desc"
-                    className="w-px whitespace-nowrap px-2"
+                    className="whitespace-nowrap px-2"
                   />
                   <SortableHead
                     label={t("Score")}
@@ -160,7 +160,7 @@ export function RankingPage({
                     onSort={sortBy}
                     initialDirection="desc"
                     numeric
-                    className="w-px whitespace-nowrap px-2"
+                    className="whitespace-nowrap px-2"
                   />
                   <SortableHead
                     label={t("Cost")}
@@ -169,7 +169,7 @@ export function RankingPage({
                     onSort={sortBy}
                     initialDirection="desc"
                     numeric
-                    className="w-px whitespace-nowrap px-2"
+                    className="whitespace-nowrap px-2"
                   />
                   <SortableHead
                     label={t("Uploaded")}
@@ -178,7 +178,7 @@ export function RankingPage({
                     onSort={sortBy}
                     initialDirection="desc"
                     numeric
-                    className="w-px whitespace-nowrap px-2"
+                    className="whitespace-nowrap px-2"
                   />
                 </TableRow>
               </TableHeader>
@@ -210,7 +210,7 @@ export function RankingPage({
                         <TableCell className="w-[1%] whitespace-nowrap font-mono text-xs text-muted-foreground">
                           {String(displayRanks.get(cluster.rank) ?? index + 1).padStart(2, "0")}
                         </TableCell>
-                        <TableCell className="w-full min-w-[260px] px-2">
+                        <TableCell className="w-full max-w-px px-2">
                           {expandable ? (
                             <button
                               type="button"
@@ -266,14 +266,14 @@ export function RankingPage({
                             )}
                           </div>
                         </TableCell>
-                        <TableCell className="w-px whitespace-nowrap px-2 text-sm text-muted-foreground">
+                        <TableCell className="whitespace-nowrap px-2 text-sm text-muted-foreground">
                           {displayCategory(cluster.category)}
                         </TableCell>
-                        <TableCell className="w-px whitespace-nowrap px-2 text-sm text-muted-foreground tabular-nums">
+                        <TableCell className="whitespace-nowrap px-2 text-sm text-muted-foreground tabular-nums">
                           {formatShortDate(clusterAddedOn(cluster), language)}
                         </TableCell>
                         <TableCell
-                          className="w-px whitespace-nowrap px-2 text-right font-mono font-medium tabular-nums"
+                          className="whitespace-nowrap px-2 text-right font-mono font-medium tabular-nums"
                           style={
                             scorePercentile === undefined
                               ? undefined
@@ -288,10 +288,10 @@ export function RankingPage({
                               : "—"
                             : decimal(Number(cluster.score), 2)}
                         </TableCell>
-                        <TableCell className="w-px whitespace-nowrap px-2 text-right font-mono tabular-nums text-muted-foreground">
+                        <TableCell className="whitespace-nowrap px-2 text-right font-mono tabular-nums text-muted-foreground">
                           {formatBytes(cluster.cost_bytes)}
                         </TableCell>
-                        <TableCell className="w-px whitespace-nowrap px-2 text-right font-mono tabular-nums text-muted-foreground">
+                        <TableCell className="whitespace-nowrap px-2 text-right font-mono tabular-nums text-muted-foreground">
                           {formatBytes(cluster.uploaded_bytes)}
                         </TableCell>
                       </TableRow>
