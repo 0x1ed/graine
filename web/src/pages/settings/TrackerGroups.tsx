@@ -92,7 +92,7 @@ export function TrackerGroups({
   };
   return (
     <section className="space-y-2">
-      <Card className="space-y-3 p-5 tracker-editor">
+      <Card className="p-5 tracker-editor">
         <div className="tracker-tools">
           <div className="relative flex-1">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
