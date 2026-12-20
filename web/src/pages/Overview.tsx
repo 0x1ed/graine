@@ -144,7 +144,7 @@ function TrackerPerformance({
                       tick={<ByteTick format={axis.format} />}
                     />
                     <ReferenceLine y={0} stroke="var(--border)" />
-                    <Tooltip content={<TrackerTooltip metric={trackerMetric} />} />
+                    <Tooltip content={<TrackerTooltip metric={trackerMetric} />} wrapperStyle={{ zIndex: 20 }} />
                     {visibleSeries.map((name) => (
                       <Line
                         key={name}
