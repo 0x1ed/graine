@@ -43,6 +43,21 @@ export function RankingPage({
     [rows],
   );
   const [sort, setSort] = useState<SortState<RankingSortKey>>({ key: "score", direction: "desc" });
+  const scorePercentiles = useMemo(() => {
+    const scores = [
+      ...new Set(
+        rows.flatMap((cluster) =>
+          cluster.score !== null && Number.isFinite(cluster.score) ? [cluster.score] : [],
+        ),
+      ),
+    ].sort(compareNumeric);
+    return new Map(
+      scores.map((score, index): [number, number] => [
+        score,
+        scores.length === 1 ? 0.5 : index / (scores.length - 1),
+      ]),
+    );
+  }, [rows]);
   const sortBy = (key: RankingSortKey, direction: SortDirection) => {
     setSort((previous) => nextSort(previous, key, direction));
     setExpandedCluster(null);
@@ -113,27 +128,28 @@ export function RankingPage({
           <div>
             <Table
               key={`ranking-${sort.key}-${sort.direction}`}
+              className="table-fixed"
               containerClassName="rounded-lg"
               visibleRows={10.5}
             >
               <TableHeader className="sticky top-0 z-10 bg-card">
                 <TableRow>
-                  <SortableHead label="#" field="rank" sort={sort} onSort={sortBy} className="w-12" />
+                  <SortableHead label="#" field="rank" sort={sort} onSort={sortBy} className="w-9 px-1.5" />
                   <SortableHead
                     label={t("Cluster / torrents")}
                     field="name"
                     sort={sort}
                     onSort={sortBy}
-                    className="min-w-[360px] w-[42%]"
+                    className="min-w-[200px] px-1.5"
                   />
-                  <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="w-[12%]" />
+                  <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="w-[96px] px-1.5" />
                   <SortableHead
                     label={t("Added")}
                     field="added"
                     sort={sort}
                     onSort={sortBy}
                     initialDirection="desc"
-                    className="whitespace-nowrap"
+                    className="w-[88px] whitespace-nowrap px-1.5"
                   />
                   <SortableHead
                     label={t("Score")}
@@ -142,6 +158,7 @@ export function RankingPage({
                     onSort={sortBy}
                     initialDirection="desc"
                     numeric
+                    className="w-[64px] px-1.5"
                   />
                   <SortableHead
                     label={t("Cost")}
@@ -150,6 +167,7 @@ export function RankingPage({
                     onSort={sortBy}
                     initialDirection="desc"
                     numeric
+                    className="w-[80px] px-1.5"
                   />
                   <SortableHead
                     label={t("Uploaded")}
@@ -158,6 +176,7 @@ export function RankingPage({
                     onSort={sortBy}
                     initialDirection="desc"
                     numeric
+                    className="w-[84px] px-1.5"
                   />
                 </TableRow>
               </TableHeader>
@@ -175,6 +194,8 @@ export function RankingPage({
                       ? t("Protected by grace period")
                       : `${t("Protected by grace period")} · ${countLabel(language, graceCount, graceDays ? "day" : "hour", graceDays ? "days" : "hours")} ${t(language === "fr" && graceCount === 1 ? "remaining singular" : "remaining")}`;
                   const expandable = cluster.torrent_count > 1;
+                  const scorePercentile =
+                    cluster.score === null ? undefined : scorePercentiles.get(cluster.score);
                   return (
                     <Fragment key={key}>
                       <TableRow
@@ -182,10 +203,10 @@ export function RankingPage({
                         data-ranking-cluster
                         onClick={expandable ? () => setExpandedCluster(expanded ? null : key) : undefined}
                       >
-                        <TableCell className="font-mono text-xs text-muted-foreground">
+                        <TableCell className="px-1.5 font-mono text-xs text-muted-foreground">
                           {String(displayRanks.get(cluster.rank) ?? index + 1).padStart(2, "0")}
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="px-1.5">
                           {expandable ? (
                             <button
                               type="button"
@@ -241,23 +262,32 @@ export function RankingPage({
                             )}
                           </div>
                         </TableCell>
-                        <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                        <TableCell className="whitespace-nowrap px-1.5 text-sm text-muted-foreground">
                           {displayCategory(cluster.category)}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap text-sm text-muted-foreground tabular-nums">
+                        <TableCell className="whitespace-nowrap px-1.5 text-sm text-muted-foreground tabular-nums">
                           {formatShortDate(clusterAddedOn(cluster), language)}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap text-right font-mono font-medium tabular-nums text-foreground">
+                        <TableCell
+                          className="whitespace-nowrap px-1.5 text-right font-mono font-semibold tabular-nums"
+                          style={
+                            scorePercentile === undefined
+                              ? undefined
+                              : {
+                                  color: `color-mix(in hsl, var(--destructive) ${(1 - scorePercentile) * 100}%, var(--primary) ${scorePercentile * 100}%)`,
+                                }
+                          }
+                        >
                           {cluster.score === null
                             ? Number(cluster.cost_bytes) === 0
                               ? "∞"
                               : "—"
                             : decimal(Number(cluster.score), 2)}
                         </TableCell>
-                        <TableCell className="text-right font-mono tabular-nums text-muted-foreground">
+                        <TableCell className="px-1.5 text-right font-mono tabular-nums text-muted-foreground">
                           {formatBytes(cluster.cost_bytes)}
                         </TableCell>
-                        <TableCell className="text-right font-mono tabular-nums text-muted-foreground">
+                        <TableCell className="px-1.5 text-right font-mono tabular-nums text-muted-foreground">
                           {formatBytes(cluster.uploaded_bytes)}
                         </TableCell>
                       </TableRow>
