@@ -44,18 +44,21 @@ export function RankingPage({
   );
   const [sort, setSort] = useState<SortState<RankingSortKey>>({ key: "score", direction: "desc" });
   const scorePercentiles = useMemo(() => {
-    const scores = [
-      ...new Set(
-        rows.flatMap((cluster) =>
-          cluster.score !== null && Number.isFinite(cluster.score) ? [cluster.score] : [],
-        ),
-      ),
-    ].sort(compareNumeric);
+    const counts = new Map<number, number>();
+    for (const cluster of rows) {
+      if (cluster.score !== null && Number.isFinite(cluster.score)) {
+        counts.set(cluster.score, (counts.get(cluster.score) ?? 0) + 1);
+      }
+    }
+    const scores = [...counts].sort(([a], [b]) => compareNumeric(a, b));
+    const total = scores.reduce((sum, [, count]) => sum + count, 0);
+    let before = 0;
     return new Map(
-      scores.map((score, index): [number, number] => [
-        score,
-        scores.length === 1 ? 0.5 : index / (scores.length - 1),
-      ]),
+      scores.map(([score, count]): [number, number] => {
+        const percentile = total <= 1 ? 0.5 : (before + (count - 1) / 2) / (total - 1);
+        before += count;
+        return [score, percentile];
+      }),
     );
   }, [rows]);
   const sortBy = (key: RankingSortKey, direction: SortDirection) => {
@@ -140,16 +143,16 @@ export function RankingPage({
                     field="name"
                     sort={sort}
                     onSort={sortBy}
-                    className="min-w-[200px] px-1.5"
+                    className="min-w-[180px] px-1.5"
                   />
-                  <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="w-[96px] px-1.5" />
+                  <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="w-[88px] px-1.5" />
                   <SortableHead
                     label={t("Added")}
                     field="added"
                     sort={sort}
                     onSort={sortBy}
                     initialDirection="desc"
-                    className="w-[88px] whitespace-nowrap px-1.5"
+                    className="w-[86px] whitespace-nowrap px-1.5"
                   />
                   <SortableHead
                     label={t("Score")}
@@ -338,7 +341,7 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
             className="flex min-w-0 items-start justify-between gap-4 py-1.5"
           >
             <div className="min-w-0 flex-1">
-              <div className="break-words text-sm font-medium leading-5" title={member.name}>
+              <div className="truncate text-sm font-medium leading-5" title={member.name}>
                 {member.name}
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
