@@ -910,17 +910,15 @@ html .tracker-editor {
   }
 }
 
-html.dark[data-palette="plum"] body {
-  background: radial-gradient(ellipse at 80% 2%, var(--halo), transparent 38%) no-repeat var(--background);
-}
 
-html.dark[data-palette="plum"] body {
+html.dark[data-palette="plum"] .dashboard-shell {
   position: relative;
   isolation: isolate;
+  background-image: radial-gradient(ellipse at 80% 2%, var(--halo), transparent 38%);
 }
 
-html.dark[data-palette="plum"] body::before,
-html.dark[data-palette="plum"] body::after {
+html.dark[data-palette="plum"] .dashboard-shell::before,
+html.dark[data-palette="plum"] .dashboard-shell::after {
   content: "";
   position: fixed;
   inset: 0;
@@ -929,32 +927,32 @@ html.dark[data-palette="plum"] body::after {
   background-repeat: no-repeat;
 }
 
-html.dark[data-palette="plum"] body::before {
-  opacity: 0.4;
+html.dark[data-palette="plum"] .dashboard-shell::before {
+  opacity: 0.55;
   background-image:
-    radial-gradient(circle at 8% 14%, rgb(178 155 255 / 0.5) 0 1px, transparent 1.6px),
-    radial-gradient(circle at 19% 73%, rgb(178 155 255 / 0.45) 0 1px, transparent 1.6px),
-    radial-gradient(circle at 31% 32%, rgb(178 155 255 / 0.4) 0 1px, transparent 1.6px),
-    radial-gradient(circle at 43% 88%, rgb(178 155 255 / 0.45) 0 1px, transparent 1.6px),
-    radial-gradient(circle at 57% 19%, rgb(178 155 255 / 0.45) 0 1px, transparent 1.6px),
-    radial-gradient(circle at 68% 63%, rgb(178 155 255 / 0.4) 0 1px, transparent 1.6px),
-    radial-gradient(circle at 79% 38%, rgb(178 155 255 / 0.5) 0 1px, transparent 1.6px),
-    radial-gradient(circle at 91% 81%, rgb(178 155 255 / 0.4) 0 1px, transparent 1.6px);
+    radial-gradient(circle at 8% 14%, rgb(190 170 255 / 0.65) 0 1.5px, transparent 2.8px),
+    radial-gradient(circle at 19% 73%, rgb(190 170 255 / 0.6) 0 1.5px, transparent 2.8px),
+    radial-gradient(circle at 31% 32%, rgb(190 170 255 / 0.55) 0 1.5px, transparent 2.8px),
+    radial-gradient(circle at 43% 88%, rgb(190 170 255 / 0.6) 0 1.5px, transparent 2.8px),
+    radial-gradient(circle at 57% 19%, rgb(190 170 255 / 0.6) 0 1.5px, transparent 2.8px),
+    radial-gradient(circle at 68% 63%, rgb(190 170 255 / 0.55) 0 1.5px, transparent 2.8px),
+    radial-gradient(circle at 79% 38%, rgb(190 170 255 / 0.65) 0 1.5px, transparent 2.8px),
+    radial-gradient(circle at 91% 81%, rgb(190 170 255 / 0.55) 0 1.5px, transparent 2.8px);
   animation: plum-particle-drift 48s ease-in-out infinite alternate;
 }
 
-html.dark[data-palette="plum"] body::after {
-  opacity: 0.22;
+html.dark[data-palette="plum"] .dashboard-shell::after {
+  opacity: 0.35;
   background-image:
-    radial-gradient(circle at 13% 48%, rgb(210 196 255 / 0.45) 0 1px, transparent 1.6px),
-    radial-gradient(circle at 27% 9%, rgb(210 196 255 / 0.4) 0 1px, transparent 1.6px),
-    radial-gradient(circle at 49% 56%, rgb(210 196 255 / 0.45) 0 1px, transparent 1.6px),
-    radial-gradient(circle at 62% 91%, rgb(210 196 255 / 0.4) 0 1px, transparent 1.6px),
-    radial-gradient(circle at 84% 12%, rgb(210 196 255 / 0.45) 0 1px, transparent 1.6px);
+    radial-gradient(circle at 13% 48%, rgb(218 205 255 / 0.65) 0 1.5px, transparent 2.8px),
+    radial-gradient(circle at 27% 9%, rgb(218 205 255 / 0.55) 0 1.5px, transparent 2.8px),
+    radial-gradient(circle at 49% 56%, rgb(218 205 255 / 0.6) 0 1.5px, transparent 2.8px),
+    radial-gradient(circle at 62% 91%, rgb(218 205 255 / 0.55) 0 1.5px, transparent 2.8px),
+    radial-gradient(circle at 84% 12%, rgb(218 205 255 / 0.65) 0 1.5px, transparent 2.8px);
   animation: plum-particle-drift-reverse 62s ease-in-out infinite alternate;
 }
 
-html.dark[data-palette="plum"] #root {
+html.dark[data-palette="plum"] .dashboard-shell > div {
   position: relative;
   z-index: 1;
 }
@@ -978,9 +976,8 @@ html.dark[data-palette="plum"] #root {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html.dark[data-palette="plum"] body::before,
-  html.dark[data-palette="plum"] body::after {
+  html.dark[data-palette="plum"] .dashboard-shell::before,
+  html.dark[data-palette="plum"] .dashboard-shell::after {
     animation: none;
   }
 }
-
