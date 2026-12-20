@@ -142,16 +142,16 @@ export function RankingPage({
                     field="name"
                     sort={sort}
                     onSort={sortBy}
-                    className="w-[clamp(260px,22%,360px)] pl-2 pr-1"
+                    className="min-w-[260px] pl-2 pr-1"
                   />
-                  <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="pl-1 pr-2" />
+                  <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="w-[1%] whitespace-nowrap pl-1 pr-2" />
                   <SortableHead
                     label={t("Added")}
                     field="added"
                     sort={sort}
                     onSort={sortBy}
                     initialDirection="desc"
-                    className="whitespace-nowrap pl-2 pr-1"
+                    className="w-[1%] whitespace-nowrap pl-2 pr-1"
                   />
                   <SortableHead
                     label={t("Score")}
@@ -160,7 +160,7 @@ export function RankingPage({
                     onSort={sortBy}
                     initialDirection="desc"
                     numeric
-                    className="pl-1 pr-2"
+                    className="w-[1%] whitespace-nowrap pl-1 pr-2"
                   />
                   <SortableHead
                     label={t("Cost")}
@@ -169,7 +169,7 @@ export function RankingPage({
                     onSort={sortBy}
                     initialDirection="desc"
                     numeric
-                    className="px-2"
+                    className="w-[1%] whitespace-nowrap px-2"
                   />
                   <SortableHead
                     label={t("Uploaded")}
@@ -178,7 +178,7 @@ export function RankingPage({
                     onSort={sortBy}
                     initialDirection="desc"
                     numeric
-                    className="px-2"
+                    className="w-[1%] whitespace-nowrap px-2"
                   />
                 </TableRow>
               </TableHeader>
@@ -207,10 +207,10 @@ export function RankingPage({
                         data-ranking-cluster
                         onClick={expandable ? () => setExpandedCluster(expanded ? null : key) : undefined}
                       >
-                        <TableCell className="whitespace-nowrap font-mono text-xs text-muted-foreground">
+                        <TableCell className="w-[1%] whitespace-nowrap font-mono text-xs text-muted-foreground">
                           {String(displayRanks.get(cluster.rank) ?? index + 1).padStart(2, "0")}
                         </TableCell>
-                        <TableCell className="w-[clamp(260px,22%,360px)] pl-2 pr-1">
+                        <TableCell className="min-w-[260px] pl-2 pr-1">
                           {expandable ? (
                             <button
                               type="button"
@@ -226,14 +226,14 @@ export function RankingPage({
                                 className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${expanded ? "" : "-rotate-90"}`}
                               />
                               <span
-                                className="min-w-0 max-w-[500px] flex-1 truncate font-medium"
+                                className="min-w-0 flex-1 truncate font-medium"
                                 title={cluster.torrent_names.join("\n")}
                               >
                                 {cluster.name}
                               </span>
                             </button>
                           ) : (
-                            <div className="max-w-[500px] truncate font-medium" title={cluster.name}>
+                            <div className="w-full min-w-0 truncate font-medium" title={cluster.name}>
                               {cluster.name}
                             </div>
                           )}
@@ -266,14 +266,14 @@ export function RankingPage({
                             )}
                           </div>
                         </TableCell>
-                        <TableCell className="whitespace-nowrap pl-1 pr-2 text-sm text-muted-foreground">
+                        <TableCell className="w-[1%] whitespace-nowrap pl-1 pr-2 text-sm text-muted-foreground">
                           {displayCategory(cluster.category)}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap pl-2 pr-1 text-sm text-muted-foreground tabular-nums">
+                        <TableCell className="w-[1%] whitespace-nowrap pl-2 pr-1 text-sm text-muted-foreground tabular-nums">
                           {formatShortDate(clusterAddedOn(cluster), language)}
                         </TableCell>
                         <TableCell
-                          className="whitespace-nowrap pl-1 pr-2 text-right font-mono font-medium tabular-nums"
+                          className="w-[1%] whitespace-nowrap pl-1 pr-2 text-right font-mono font-medium tabular-nums"
                           style={
                             scorePercentile === undefined
                               ? undefined
@@ -288,10 +288,10 @@ export function RankingPage({
                               : "—"
                             : decimal(Number(cluster.score), 2)}
                         </TableCell>
-                        <TableCell className="px-2 text-right font-mono tabular-nums text-muted-foreground">
+                        <TableCell className="w-[1%] whitespace-nowrap px-2 text-right font-mono tabular-nums text-muted-foreground">
                           {formatBytes(cluster.cost_bytes)}
                         </TableCell>
-                        <TableCell className="px-2 text-right font-mono tabular-nums text-muted-foreground">
+                        <TableCell className="w-[1%] whitespace-nowrap px-2 text-right font-mono tabular-nums text-muted-foreground">
                           {formatBytes(cluster.uploaded_bytes)}
                         </TableCell>
                       </TableRow>
