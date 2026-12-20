@@ -152,7 +152,7 @@ export function LeaderboardPage({
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="pl-2 pr-1">
+                    <TableCell className="min-w-[260px] pl-2 pr-1">
                       <div className="w-full min-w-0 truncate font-medium" title={torrent.name}>
                         {torrent.name}
                       </div>
