@@ -1,5 +1,5 @@
 import { Hint } from "@/components/ui/tooltip";
-import { decimal, formatShortDate } from "@/lib/format";
+import { decimal, formatBytes, formatShortDate } from "@/lib/format";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
@@ -317,9 +317,14 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
                 {member.is_cross_seed && <span>{t("Cross-seed")}</span>}
               </div>
             </div>
-            <time className="shrink-0 whitespace-nowrap pt-0.5 text-xs tabular-nums text-muted-foreground">
-              {t("Added")} {formatShortDate(member.added_on, language)}
-            </time>
+            <div className="shrink-0 text-right">
+              <div className="whitespace-nowrap font-mono text-sm tabular-nums text-foreground">
+                {formatBytes(member.uploaded_bytes)}
+              </div>
+              <time className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+                {t("Added on")} {formatShortDate(member.added_on, language)}
+              </time>
+            </div>
           </div>
         ))
       ) : (
