@@ -364,7 +364,7 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
         members.map((member, index) => (
           <div
             key={member.hash ?? `${member.tracker}-${index}`}
-            className="flex min-w-0 items-start justify-between gap-4 py-1.5"
+            className="flex min-w-0 items-center justify-between gap-4 py-1.5"
           >
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-medium leading-5" title={member.name}>
@@ -379,9 +379,6 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
               <div className="whitespace-nowrap font-mono text-sm tabular-nums text-foreground">
                 {formatBytes(member.uploaded_bytes)}
               </div>
-              <time className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
-                {t("Added on")} {formatShortDate(member.added_on, language)}
-              </time>
             </div>
           </div>
         ))
