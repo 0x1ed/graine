@@ -172,12 +172,11 @@ function ExecutionItem({ run, search }: { run: ManagementRun; search: string }) 
   const batch = run.deletion_batch;
   // One row per inode-linked cluster: a cross-seed never creates a duplicate row.
   const groups = batch?.clusters ?? [];
-  const searchTerm = search.toLocaleLowerCase();
+  const searchTerm = search.toLowerCase();
   const visibleGroups = searchTerm
     ? groups.filter((cluster) =>
-        [cluster.name, ...cluster.torrent_names].some((name) =>
-          name.toLocaleLowerCase().includes(searchTerm),
-        ),
+        [cluster.name, cluster.category, ...cluster.tracker_hosts, ...cluster.torrent_names]
+          .some((value) => value.toLowerCase().includes(searchTerm)),
       )
     : groups;
   const recordedTorrentCount = groups.reduce(
@@ -283,9 +282,6 @@ function ExecutionItem({ run, search }: { run: ManagementRun; search: string }) 
         {visibleGroups.length > 0 && (
           <div className="divide-y divide-border/60">
             {visibleGroups.map((cluster, index) => {
-              const matchingTorrents = searchTerm
-                ? cluster.torrent_names.filter((name) => name.toLocaleLowerCase().includes(searchTerm))
-                : [];
               const details = [displayCategory(cluster.category), cluster.tracker_hosts.join(", ")]
                 .filter(Boolean)
                 .join(" · ");
@@ -298,11 +294,6 @@ function ExecutionItem({ run, search }: { run: ManagementRun; search: string }) 
                     <div className="truncate text-sm font-medium" title={cluster.torrent_names.join("\n")}>
                       {cluster.name}
                     </div>
-                    {matchingTorrents.length > 0 && (
-                      <div className="mt-1 truncate text-xs text-muted-foreground" title={matchingTorrents.join("\n")}>
-                        {matchingTorrents.join(", ")}
-                      </div>
-                    )}
                     <div
                       className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground"
                       title={details}
