@@ -3,7 +3,6 @@ import { decimal, formatBytes, formatShortDate } from "@/lib/format";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
-import { formatBytes } from "@/lib/format";
 import { countLabel, translate, useLanguage } from "@/lib/i18n";
 import type { DashboardCluster } from "@/types";
 import { ChevronDown, Clock3, Search } from "lucide-react";
