@@ -297,6 +297,7 @@ async fn dashboard(State(state): State<AppState>) -> Response<Body> {
             payload["torrent_hosts"] = serde_json::to_value(crate::dashboard::torrent_hosts(&analytics))?;
         }
         display.ranking(&mut payload);
+        crate::dashboard::add_freeleech_metadata(&mut payload, &input.acquisitions);
         Ok(Some(serde_json::to_string(&payload)?))
     }).await {
         Ok(Ok(Some(payload))) => Response::builder()
