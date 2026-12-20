@@ -142,7 +142,7 @@ export function RankingPage({
                     field="name"
                     sort={sort}
                     onSort={sortBy}
-                    className="w-[clamp(260px,22%,340px)] pl-2 pr-1"
+                    className="w-[clamp(260px,22%,360px)] pl-2 pr-1"
                   />
                   <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="pl-1 pr-2" />
                   <SortableHead
@@ -210,11 +210,11 @@ export function RankingPage({
                         <TableCell className="whitespace-nowrap font-mono text-xs text-muted-foreground">
                           {String(displayRanks.get(cluster.rank) ?? index + 1).padStart(2, "0")}
                         </TableCell>
-                        <TableCell className="w-[clamp(260px,22%,340px)] pl-2 pr-1">
+                        <TableCell className="w-[clamp(260px,22%,360px)] pl-2 pr-1">
                           {expandable ? (
                             <button
                               type="button"
-                              className="flex w-full max-w-[340px] min-w-0 items-center gap-2 text-left focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              className="flex w-full max-w-[360px] min-w-0 items-center gap-2 text-left focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               aria-expanded={expanded}
                               aria-controls={`cluster-details-${cluster.rank}`}
                               onClick={(event) => {
@@ -233,12 +233,12 @@ export function RankingPage({
                               </span>
                             </button>
                           ) : (
-                            <div className="max-w-[340px] truncate font-medium" title={cluster.name}>
+                            <div className="max-w-[360px] truncate font-medium" title={cluster.name}>
                               {cluster.name}
                             </div>
                           )}
                           <div
-                            className={`mt-1 flex max-w-[340px] items-center gap-2 text-xs text-muted-foreground ${expandable ? "pl-6" : ""}`}
+                            className={`mt-1 flex max-w-[360px] items-center gap-2 text-xs text-muted-foreground ${expandable ? "pl-6" : ""}`}
                           >
                             <span className="flex min-w-0 flex-wrap gap-x-2 gap-y-1">
                               {cluster.tracker_hosts
