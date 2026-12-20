@@ -179,7 +179,7 @@ export function RankingPage({
                   return (
                     <Fragment key={key}>
                       <TableRow
-                        className={`h-[60px] ${expandable ? "cursor-pointer" : "hover:bg-transparent"}`}
+                        className={`h-[44px] ${expandable ? "cursor-pointer" : "hover:bg-transparent"}`}
                         data-ranking-cluster
                         onClick={expandable ? () => setExpandedCluster(expanded ? null : key) : undefined}
                       >
@@ -323,12 +323,15 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
           </div>
         ))
       ) : (
-        <div className="flex flex-wrap gap-x-2 py-1.5 text-sm text-muted-foreground">
-          {cluster.tracker_hosts
-            .filter((name) => !hidePublic || !isPublic(name))
-            .map((name) => (
-              <TrackerLabel key={name} name={name} members={cluster.members ?? []} />
-            ))}
+        <div className="space-y-1 py-1.5 text-sm text-muted-foreground">
+          <div className="flex flex-wrap gap-x-2">
+            {cluster.tracker_hosts
+              .filter((name) => !hidePublic || !isPublic(name))
+              .map((name) => (
+                <TrackerLabel key={name} name={name} members={cluster.members ?? []} />
+              ))}
+          </div>
+          <div>{countLabel(language, cluster.torrent_count, "torrent", "torrents")}</div>
         </div>
       )}
     </div>
