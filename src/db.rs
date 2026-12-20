@@ -261,7 +261,7 @@ impl Database {
         Ok(())
     }
 
-    pub(crate) fn list_management_runs(&self, before_id: Option<i64>, limit: usize, filter: RunFilter) -> Result<Vec<ManagementRun>> {
+    pub(crate) fn list_management_runs(&self, before_id: Option<i64>, limit: usize, filter: RunFilter, search: &str) -> Result<Vec<ManagementRun>> {
         let connection = self.connect()?;
         let mut statement = connection.prepare(
             "SELECT id, started_at, finished_at, duration_ms, trigger, mode, status,
@@ -272,9 +272,25 @@ impl Database {
                     OR (?3 = 'activity' AND (deletion_batch_json IS NOT NULL OR status IN ('error', 'interrupted', 'over_limit')))
                     OR (?3 = 'deletions' AND deletion_batch_json IS NOT NULL)
                     OR (?3 = 'errors' AND status IN ('error', 'interrupted', 'over_limit')))
+               AND (?4 = '' OR EXISTS (
+                   SELECT 1
+                   FROM json_each(COALESCE(json_extract(deletion_batch_json, '$.clusters'), '[]')) AS cluster
+                   WHERE instr(lower(COALESCE(json_extract(cluster.value, '$.name'), '')), lower(?4)) > 0
+                      OR instr(lower(COALESCE(json_extract(cluster.value, '$.category'), '')), lower(?4)) > 0
+                      OR EXISTS (
+                          SELECT 1
+                          FROM json_each(COALESCE(json_extract(cluster.value, '$.tracker_hosts'), '[]')) AS tracker
+                          WHERE instr(lower(CAST(tracker.value AS TEXT)), lower(?4)) > 0
+                      )
+                      OR EXISTS (
+                          SELECT 1
+                          FROM json_each(COALESCE(json_extract(cluster.value, '$.torrent_names'), '[]')) AS torrent
+                          WHERE instr(lower(CAST(torrent.value AS TEXT)), lower(?4)) > 0
+                      )
+               ))
              ORDER BY id DESC LIMIT ?2",
         )?;
-        let rows = statement.query_map(params![before_id.unwrap_or(i64::MAX), limit as i64, filter.as_str()], |row| {
+        let rows = statement.query_map(params![before_id.unwrap_or(i64::MAX), limit as i64, filter.as_str(), search], |row| {
             Ok((
                 row.get::<_, i64>(0)?, row.get::<_, u64>(1)?, row.get::<_, Option<u64>>(2)?,
                 row.get::<_, Option<u64>>(3)?, row.get::<_, String>(4)?,
@@ -532,11 +548,11 @@ mod tests {
         connection.execute("DELETE FROM metadata WHERE key = ?1", [RUN_HISTORY_BACKFILL_KEY]).unwrap();
         drop(connection);
         db.initialize().unwrap();
-        let runs = db.list_management_runs(None, 30, RunFilter::All).unwrap();
+        let runs = db.list_management_runs(None, 30, RunFilter::All, "").unwrap();
         assert_eq!(runs.len(), 1);
         assert_eq!(runs[0].status, "historical");
         db.initialize().unwrap();
-        assert_eq!(db.list_management_runs(None, 30, RunFilter::All).unwrap().len(), 1);
+        assert_eq!(db.list_management_runs(None, 30, RunFilter::All, "").unwrap().len(), 1);
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -549,15 +565,15 @@ mod tests {
         let failure: Result<DashboardData> = Err(anyhow::anyhow!("simulated login failure"));
         db.finish_management_run(id, 1234, &failure).unwrap();
         let running = db.begin_management_run("scheduled", "live", 102).unwrap();
-        let rows = db.list_management_runs(None, 20, RunFilter::All).unwrap();
+        let rows = db.list_management_runs(None, 20, RunFilter::All, "").unwrap();
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].id, running);
         assert_eq!(rows[0].status, "running");
         assert_eq!(rows[1].error.as_deref(), Some("simulated login failure"));
         assert_eq!(rows[1].duration_ms, Some(1234));
-        assert_eq!(db.list_management_runs(Some(running), 1, RunFilter::All).unwrap().len(), 1);
+        assert_eq!(db.list_management_runs(Some(running), 1, RunFilter::All, "").unwrap().len(), 1);
         db.initialize().unwrap();
-        assert_eq!(db.list_management_runs(None, 1, RunFilter::All).unwrap()[0].status, "interrupted");
+        assert_eq!(db.list_management_runs(None, 1, RunFilter::All, "").unwrap()[0].status, "interrupted");
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -570,7 +586,7 @@ mod tests {
         let conn = db.connect().unwrap();
         for id in 1..=35 {
             let (status, batch) = if id == 2 {
-                ("ok", Some(r#"{"batch_id":"b", "timestamp":2,"estimated_reclaimed_bytes":0,"observed_reclaimed_bytes":null,"clusters":[]}"#))
+                ("ok", Some(r#"{"batch_id":"b","timestamp":2,"estimated_reclaimed_bytes":0,"observed_reclaimed_bytes":null,"clusters":[{"name":"Example Group","torrent_names":["The Example Torrent"],"tracker_hosts":["tracker.example"],"category":"tv","reason":"test","score":1.0,"estimated_reclaimed_bytes":0,"uploaded_bytes":0,"seeding_days":0}]}"#))
             } else if id == 3 {
                 ("error", None)
             } else {
@@ -582,8 +598,25 @@ mod tests {
             ).unwrap();
         }
         // The relevant runs are older than the first unfiltered page.
-        assert_eq!(db.list_management_runs(None, 1, RunFilter::Deletions).unwrap()[0].id, 2);
-        assert_eq!(db.list_management_runs(None, 1, RunFilter::Errors).unwrap()[0].id, 3);
+        assert_eq!(db.list_management_runs(None, 1, RunFilter::Deletions, "").unwrap()[0].id, 2);
+        assert_eq!(db.list_management_runs(None, 1, RunFilter::Errors, "").unwrap()[0].id, 3);
+        assert_eq!(
+            db.list_management_runs(None, 1, RunFilter::All, "example torrent").unwrap()[0].id,
+            2
+        );
+        assert_eq!(
+            db.list_management_runs(None, 1, RunFilter::All, "example group").unwrap()[0].id,
+            2
+        );
+        assert_eq!(
+            db.list_management_runs(None, 1, RunFilter::All, "tv").unwrap()[0].id,
+            2
+        );
+        assert_eq!(
+            db.list_management_runs(None, 1, RunFilter::All, "tracker.example").unwrap()[0].id,
+            2
+        );
+        assert!(db.list_management_runs(None, 1, RunFilter::All, "not present").unwrap().is_empty());
         fs::remove_dir_all(root).unwrap();
     }
 }

@@ -2,10 +2,11 @@ import { decimal } from "@/lib/format";
 import { Filter } from "@/components/Filter";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { formatBytes, formatDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
 import type { ManagementRun } from "@/types";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { EmptyState } from "@/components/EmptyState";
@@ -33,18 +34,30 @@ export function ExecutionHistoryPage({
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
   const [runs, setRuns] = useState<ManagementRun[]>([]);
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
   const filter: HistoryFilter = showAll ? "all" : "activity";
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
+    const timeout = window.setTimeout(() => setQuery(search.trim()), 250);
+    return () => window.clearTimeout(timeout);
+  }, [search]);
+
+  useEffect(() => {
     let active = true;
     setLoading(true);
+    setLoadingMore(false);
+    setRuns([]);
+    setHasMore(false);
     setError(null);
     const load = async () => {
       try {
-        const response = await fetch(`/api/runs?limit=${RUNS_PAGE_SIZE}&filter=${filter}`, {
+        const params = new URLSearchParams({ limit: String(RUNS_PAGE_SIZE), filter });
+        if (query) params.set("search", query);
+        const response = await fetch(`/api/runs?${params}`, {
           cache: "no-store",
         });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -62,7 +75,7 @@ export function ExecutionHistoryPage({
     return () => {
       active = false;
     };
-  }, [refreshKey, filter]);
+  }, [refreshKey, filter, query]);
 
   const loadMore = async () => {
     if (loadingMore || !hasMore || !runs.length) return;
@@ -70,7 +83,13 @@ export function ExecutionHistoryPage({
     setError(null);
     try {
       const before = runs[runs.length - 1].id;
-      const response = await fetch(`/api/runs?limit=${RUNS_PAGE_SIZE}&before=${before}&filter=${filter}`, {
+      const params = new URLSearchParams({
+        limit: String(RUNS_PAGE_SIZE),
+        before: String(before),
+        filter,
+      });
+      if (query) params.set("search", query);
+      const response = await fetch(`/api/runs?${params}`, {
         cache: "no-store",
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -90,7 +109,7 @@ export function ExecutionHistoryPage({
   return (
     <section className="space-y-3 pt-5">
       <div className="filter-bar">
-        <div>
+        <div className="w-full justify-between">
           <Filter
             label={t("Runs")}
             value={filter}
@@ -100,6 +119,16 @@ export function ExecutionHistoryPage({
               ["all", t("All")],
             ]}
           />
+          <div className="relative ml-auto">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={t("Search deleted torrents…")}
+              aria-label={t("Search history")}
+              className="h-9 w-[min(320px,80vw)] rounded-md border border-input bg-background pl-9 pr-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          </div>
         </div>
       </div>
       {error && (
@@ -112,14 +141,14 @@ export function ExecutionHistoryPage({
       ) : runs.length === 0 ? (
         <Card>
           <EmptyState
-            message={t(filter === "all" ? "No executions recorded yet." : "No matching executions.")}
+            message={t(query ? "No matching torrents in history." : filter === "all" ? "No executions recorded yet." : "No matching executions.")}
           />
         </Card>
       ) : (
         <div>
           <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
             {runs.map((run) => (
-              <ExecutionItem key={run.id} run={run} />
+              <ExecutionItem key={run.id} run={run} search={query} />
             ))}
           </div>
           {hasMore && (
@@ -135,7 +164,7 @@ export function ExecutionHistoryPage({
   );
 }
 
-function ExecutionItem({ run }: { run: ManagementRun }) {
+function ExecutionItem({ run, search }: { run: ManagementRun; search: string }) {
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
   const isArchive = run.trigger === "archive" || run.status === "historical";
@@ -143,6 +172,13 @@ function ExecutionItem({ run }: { run: ManagementRun }) {
   const batch = run.deletion_batch;
   // One row per inode-linked cluster: a cross-seed never creates a duplicate row.
   const groups = batch?.clusters ?? [];
+  const searchTerm = search.toLowerCase();
+  const visibleGroups = searchTerm
+    ? groups.filter((cluster) =>
+        [cluster.name, cluster.category, ...cluster.tracker_hosts, ...cluster.torrent_names]
+          .some((value) => value.toLowerCase().includes(searchTerm)),
+      )
+    : groups;
   const recordedTorrentCount = groups.reduce(
     (total, cluster) => total + (cluster.torrent_names.length || 1),
     0,
@@ -237,15 +273,15 @@ function ExecutionItem({ run }: { run: ManagementRun }) {
   );
 
   return expandable ? (
-    <details className="group min-w-0 bg-card">
+    <details open={Boolean(searchTerm)} className="group min-w-0 bg-card">
       <summary className="cursor-pointer list-none hover:bg-muted/30 [&::-webkit-details-marker]:hidden">
         {header}
       </summary>
       <div className="border-t border-border bg-muted/70 px-8 py-1">
         {run.error && <p className="py-2 text-sm text-destructive">{run.error}</p>}
-        {groups.length > 0 && (
+        {visibleGroups.length > 0 && (
           <div className="divide-y divide-border/60">
-            {groups.map((cluster, index) => {
+            {visibleGroups.map((cluster, index) => {
               const details = [displayCategory(cluster.category), cluster.tracker_hosts.join(", ")]
                 .filter(Boolean)
                 .join(" · ");
