@@ -168,7 +168,7 @@ export function LeaderboardPage({
                       {formatShortDate(torrent.timestamp, language)}
                     </TableCell>
                     <TableCell
-                      className={`w-px whitespace-nowrap px-2 text-right font-mono tabular-nums ${net >= 0 ? "text-primary" : "text-destructive"}`}
+                      className={`whitespace-nowrap px-2 text-right font-mono tabular-nums ${net >= 0 ? "text-primary" : "text-destructive"}`}
                     >
                       {formatNetBytes(net)}
                     </TableCell>
