@@ -126,14 +126,6 @@ pub(crate) fn run_management_cycle(
         crate::autobrr::observe(database, &managed, &analytics_state, cfg.interval_seconds)?;
     }
     let acquisitions = database.load_acquisitions()?;
-    let acquisition_discounts: HashMap<(&str, u64), u8> = acquisitions
-        .iter()
-        .filter_map(|record| {
-            record
-                .added_on
-                .map(|added_on| ((record.hash.as_str(), added_on), record.discount))
-        })
-        .collect();
     let (analytics, current_activity) = track_analytics(&managed, analytics_state, &acquisitions);
     // Match the old JSONL persistence point: analytics and transfer deltas are committed before
     // filesystem accounting or deletion can fail. Dry runs remain entirely non-persistent.
@@ -233,15 +225,11 @@ pub(crate) fn run_management_cycle(
     let timestamp = now_unix();
     let mut ranking: Vec<_> = final_kept
         .iter()
-        .map(|(tag, cluster)| {
-            cluster_dashboard_row(tag, cluster, is_dry, &acquisition_discounts)
-        })
+        .map(|(tag, cluster)| cluster_dashboard_row(tag, cluster, is_dry))
         .chain(
             dropped
                 .iter()
-                .map(|cluster| {
-                    cluster_dashboard_row("(DEL-DISK)", cluster, is_dry, &acquisition_discounts)
-                }),
+                .map(|cluster| cluster_dashboard_row("(DEL-DISK)", cluster, is_dry)),
         )
         .collect();
     ranking.sort_by_key(|cluster| cluster.rank);
