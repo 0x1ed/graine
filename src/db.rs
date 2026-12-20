@@ -276,6 +276,12 @@ impl Database {
                    SELECT 1
                    FROM json_each(COALESCE(json_extract(deletion_batch_json, '$.clusters'), '[]')) AS cluster
                    WHERE instr(lower(COALESCE(json_extract(cluster.value, '$.name'), '')), lower(?4)) > 0
+                      OR instr(lower(COALESCE(json_extract(cluster.value, '$.category'), '')), lower(?4)) > 0
+                      OR EXISTS (
+                          SELECT 1
+                          FROM json_each(COALESCE(json_extract(cluster.value, '$.tracker_hosts'), '[]')) AS tracker
+                          WHERE instr(lower(CAST(tracker.value AS TEXT)), lower(?4)) > 0
+                      )
                       OR EXISTS (
                           SELECT 1
                           FROM json_each(COALESCE(json_extract(cluster.value, '$.torrent_names'), '[]')) AS torrent
@@ -580,7 +586,7 @@ mod tests {
         let conn = db.connect().unwrap();
         for id in 1..=35 {
             let (status, batch) = if id == 2 {
-                ("ok", Some(r#"{"batch_id":"b","timestamp":2,"estimated_reclaimed_bytes":0,"observed_reclaimed_bytes":null,"clusters":[{"name":"Example Group","torrent_names":["The Example Torrent"],"tracker_hosts":[],"category":"tv","reason":"test","score":1.0,"estimated_reclaimed_bytes":0,"uploaded_bytes":0,"seeding_days":0}]}"#))
+                ("ok", Some(r#"{"batch_id":"b","timestamp":2,"estimated_reclaimed_bytes":0,"observed_reclaimed_bytes":null,"clusters":[{"name":"Example Group","torrent_names":["The Example Torrent"],"tracker_hosts":["tracker.example"],"category":"tv","reason":"test","score":1.0,"estimated_reclaimed_bytes":0,"uploaded_bytes":0,"seeding_days":0}]}"#))
             } else if id == 3 {
                 ("error", None)
             } else {
@@ -600,6 +606,14 @@ mod tests {
         );
         assert_eq!(
             db.list_management_runs(None, 1, RunFilter::All, "example group").unwrap()[0].id,
+            2
+        );
+        assert_eq!(
+            db.list_management_runs(None, 1, RunFilter::All, "tv").unwrap()[0].id,
+            2
+        );
+        assert_eq!(
+            db.list_management_runs(None, 1, RunFilter::All, "tracker.example").unwrap()[0].id,
             2
         );
         assert!(db.list_management_runs(None, 1, RunFilter::All, "not present").unwrap().is_empty());
