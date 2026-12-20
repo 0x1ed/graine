@@ -274,22 +274,35 @@ impl<'a> TrackerDisplay<'a> {
     ) -> Self {
         let mut parents = HashMap::<String, String>::new();
         let mut source_hosts = HashMap::<String, BTreeSet<String>>::new();
+        let private_torrents: Vec<_> = analytics
+            .torrents
+            .values()
+            .filter(|torrent| {
+                !crate::config::is_public(torrent.is_private, &torrent.tracker, &[])
+            })
+            .collect();
+        let primary_domains: BTreeSet<_> = private_torrents
+            .iter()
+            .map(|torrent| crate::config::tracker_domain(&torrent.tracker))
+            .filter(|domain| {
+                !matches!(domain.as_str(), "public" | "unknown")
+                    && domain.parse::<std::net::IpAddr>().is_err()
+            })
+            .collect();
 
-        for torrent in analytics.torrents.values() {
-            if crate::config::is_public(
-                torrent.is_private,
-                &torrent.tracker,
-                &torrent.tracker_domains,
-            ) {
-                continue;
-            }
-
+        for torrent in private_torrents {
+            // Secondary announce URLs are not tracker identities on their own.
+            // Only associate domains that also occur as primary trackers.
             let hosts: BTreeSet<_> = torrent
                 .tracker_domains
                 .iter()
                 .chain(std::iter::once(&torrent.tracker))
                 .map(|raw| crate::config::tracker_host(raw))
-                .filter(|host| !matches!(host.as_str(), "public" | "unknown"))
+                .filter(|host| {
+                    !matches!(host.as_str(), "public" | "unknown")
+                        && host.parse::<std::net::IpAddr>().is_err()
+                        && primary_domains.contains(&crate::config::tracker_domain(host))
+                })
                 .collect();
             let domains: BTreeSet<_> = hosts
                 .iter()
@@ -305,9 +318,12 @@ impl<'a> TrackerDisplay<'a> {
             for domain in &domains {
                 parents.entry(domain.clone()).or_insert_with(|| domain.clone());
             }
-            if let Some(first) = domains.first() {
-                for domain in domains.iter().skip(1) {
-                    union_tracker_domains(&mut parents, first, domain);
+            if domains.len() == 2 {
+                let mut domains = domains.iter();
+                if let Some(first) = domains.next() {
+                    for domain in domains {
+                        union_tracker_domains(&mut parents, first, domain);
+                    }
                 }
             }
         }
@@ -365,11 +381,11 @@ impl<'a> TrackerDisplay<'a> {
         if self.public_hosts.contains(&domain) {
             return "Public".into();
         }
-        if let Some(label) = self.labels.get(&domain) {
-            return label.clone();
-        }
         if crate::config::known_public_tracker(&host) {
             return "Public".into();
+        }
+        if let Some(label) = self.labels.get(&domain) {
+            return label.clone();
         }
         if !raw.contains('.') && !raw.contains("://") {
             return raw.to_owned();
@@ -601,6 +617,10 @@ mod tracker_display_tests {
             "second".into(),
             torrent("second", "tk.c411.tw", &["tk.c411.tw", "other.example"], true),
         );
+        analytics.torrents.insert(
+            "third".into(),
+            torrent("third", "other.example", &["other.example"], true),
+        );
 
         let config = config();
         let public_hosts = HashSet::new();
@@ -637,6 +657,38 @@ mod tracker_display_tests {
 
         assert_eq!(display.label("c411.org"), "C411");
         assert_eq!(display.label("tk.c411.tw"), "C411");
+    }
+
+    #[test]
+    fn large_announce_lists_do_not_merge_public_endpoints_with_private_trackers() {
+        let mut analytics = crate::model::AnalyticsState::default();
+        analytics.torrents.insert(
+            "legacy-ygg".into(),
+            torrent(
+                "legacy-ygg",
+                "tracker.yggreborn.org",
+                &[
+                    "tracker.yggreborn.org",
+                    "tracker.opentrackr.org",
+                    "open.stealth.si",
+                    "tracker.torrent.eu.org",
+                    "tracker.theoks.net",
+                    "tracker.srv00.com",
+                    "103.251.166.126",
+                    "93.158.213.92",
+                ],
+                true,
+            ),
+        );
+
+        let config = config();
+        let public_hosts = HashSet::new();
+        let display = TrackerDisplay::new(&config, &analytics, &public_hosts);
+
+        assert_eq!(display.label("tracker.yggreborn.org"), "yggreborn.org");
+        assert_eq!(display.label("tracker.opentrackr.org"), "Public");
+        assert_eq!(display.label("103.251.166.126"), "103.251.166.126");
+        assert_ne!(display.label("tracker.theoks.net"), "yggreborn.org");
     }
 
     #[test]

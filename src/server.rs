@@ -637,14 +637,21 @@ async fn trackers(State(state): State<AppState>) -> impl IntoResponse {
         let mut groups: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
 
         for torrent in analytics.torrents.values() {
-            let label = display.torrent_label(torrent);
-            if label != "Public" {
-                primary_hosts.insert(torrent.tracker.clone());
+            let primary = crate::config::tracker_host(&torrent.tracker);
+            if display.torrent_label(torrent) != "Public" {
+                primary_hosts.insert(primary);
             }
-            let hosts = groups.entry(label).or_default();
-            hosts.extend(torrent.tracker_domains.iter().cloned());
-            if torrent.tracker != "public" && torrent.tracker != "unknown" {
-                hosts.insert(torrent.tracker.clone());
+
+            let hosts: BTreeSet<_> = torrent
+                .tracker_domains
+                .iter()
+                .chain(std::iter::once(&torrent.tracker))
+                .map(|raw| crate::config::tracker_host(raw))
+                .filter(|host| !matches!(host.as_str(), "public" | "unknown"))
+                .collect();
+            for host in hosts {
+                let label = display.label(&host);
+                groups.entry(label).or_default().insert(host);
             }
         }
 
@@ -654,8 +661,8 @@ async fn trackers(State(state): State<AppState>) -> impl IntoResponse {
             .extend(
                 public_hosts
                     .iter()
+                    .map(|host| crate::config::tracker_host(host))
                     .filter(|host| !matches!(host.as_str(), "public" | "unknown"))
-                    .cloned(),
             );
 
         let rows: Vec<_> = primary_hosts

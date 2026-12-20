@@ -193,15 +193,22 @@ pub(crate) fn public_only_hosts(state: &AnalyticsState, events: &[ActivityEvent]
     let mut public = HashSet::new();
     let mut other = HashSet::new();
     for torrent in state.torrents.values() {
-        let hosts = if crate::config::is_public(torrent.is_private, &torrent.tracker, &torrent.tracker_domains) { &mut public } else { &mut other };
-        hosts.insert(torrent.tracker.clone());
-        hosts.extend(torrent.tracker_domains.iter().cloned());
+        // Only the torrent's primary tracker identifies its tracker group.
+        // Secondary announce URLs may be unrelated endpoints added to a private torrent.
+        let host = crate::config::tracker_host(&torrent.tracker);
+        let hosts = if crate::config::is_public(torrent.is_private, &torrent.tracker, &[]) {
+            &mut public
+        } else {
+            &mut other
+        };
+        hosts.insert(host);
     }
     for event in events {
         let is_public = state.torrents.get(&event.hash)
-            .map_or_else(|| crate::config::known_public_tracker(&event.tracker), |torrent| crate::config::is_public(torrent.is_private, &torrent.tracker, &torrent.tracker_domains));
-        let hosts = if is_public || event.tracker == "public" { &mut public } else { &mut other };
-        hosts.insert(event.tracker.clone());
+            .map_or_else(|| crate::config::known_public_tracker(&event.tracker), |torrent| crate::config::is_public(torrent.is_private, &torrent.tracker, &[]));
+        let host = crate::config::tracker_host(&event.tracker);
+        let hosts = if is_public || host == "public" { &mut public } else { &mut other };
+        hosts.insert(host);
     }
     public.retain(|host| !other.contains(host));
     public
@@ -439,6 +446,44 @@ pub(crate) fn build_periods(
 mod public_tracker_tests {
     use super::*;
     use crate::config::{Config, tracker_label};
+
+    #[test]
+    fn secondary_announce_urls_do_not_make_public_tracker_hosts_mixed() {
+        let mut state = AnalyticsState::default();
+        state.torrents.insert("private".into(), serde_json::from_value(serde_json::json!({
+            "name": "private torrent",
+            "tracker": "tracker.yggreborn.org",
+            "category": "radarr",
+            "added_on": 1,
+            "first_seen_at": 1,
+            "last_seen_at": 1,
+            "all_time_uploaded_bytes": 0,
+            "all_time_downloaded_bytes": 0,
+            "last_uploaded_counter": 0,
+            "last_downloaded_counter": 0,
+            "is_private": true,
+            "tracker_domains": ["tracker.yggreborn.org", "tracker.shared-public.example", "103.251.166.126"]
+        })).unwrap());
+        state.torrents.insert("public".into(), serde_json::from_value(serde_json::json!({
+            "name": "public torrent",
+            "tracker": "tracker.shared-public.example",
+            "category": "radarr",
+            "added_on": 1,
+            "first_seen_at": 1,
+            "last_seen_at": 1,
+            "all_time_uploaded_bytes": 0,
+            "all_time_downloaded_bytes": 0,
+            "last_uploaded_counter": 0,
+            "last_downloaded_counter": 0,
+            "is_private": false,
+            "tracker_domains": ["tracker.shared-public.example"]
+        })).unwrap());
+
+        let public = public_only_hosts(&state, &[]);
+        assert!(public.contains("tracker.shared-public.example"));
+        assert!(!public.contains("tracker.yggreborn.org"));
+        assert!(!public.contains("103.251.166.126"));
+    }
 
     #[test]
     fn known_public_history_is_grouped_without_changing_totals() {
