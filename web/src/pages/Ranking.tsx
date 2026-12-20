@@ -1,9 +1,8 @@
 import { Hint } from "@/components/ui/tooltip";
-import { decimal } from "@/lib/format";
+import { decimal, formatBytes, formatShortDate } from "@/lib/format";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
-import { formatBytes } from "@/lib/format";
 import { countLabel, translate, useLanguage } from "@/lib/i18n";
 import type { DashboardCluster } from "@/types";
 import { ChevronDown, Clock3, Search } from "lucide-react";
@@ -44,6 +43,24 @@ export function RankingPage({
     [rows],
   );
   const [sort, setSort] = useState<SortState<RankingSortKey>>({ key: "score", direction: "desc" });
+  const scorePercentiles = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const cluster of rows) {
+      if (cluster.score !== null && Number.isFinite(cluster.score)) {
+        counts.set(cluster.score, (counts.get(cluster.score) ?? 0) + 1);
+      }
+    }
+    const scores = [...counts].sort(([a], [b]) => compareNumeric(a, b));
+    const total = scores.reduce((sum, [, count]) => sum + count, 0);
+    let before = 0;
+    return new Map(
+      scores.map(([score, count]): [number, number] => {
+        const percentile = total <= 1 ? 0.5 : (before + (count - 1) / 2) / (total - 1);
+        before += count;
+        return [score, percentile];
+      }),
+    );
+  }, [rows]);
   const sortBy = (key: RankingSortKey, direction: SortDirection) => {
     setSort((previous) => nextSort(previous, key, direction));
     setExpandedCluster(null);
@@ -71,6 +88,9 @@ export function RankingPage({
           break;
         case "category":
           result = displayCategory(a.category).localeCompare(displayCategory(b.category), language);
+          break;
+        case "added":
+          result = compareNumeric(clusterAddedOn(a) ?? 0, clusterAddedOn(b) ?? 0);
           break;
         case "score":
           result = compareNumeric(scoreForSort(a), scoreForSort(b));
@@ -116,15 +136,23 @@ export function RankingPage({
             >
               <TableHeader className="sticky top-0 z-10 bg-card">
                 <TableRow>
-                  <SortableHead label="#" field="rank" sort={sort} onSort={sortBy} className="w-12" />
+                  <SortableHead label="#" field="rank" sort={sort} onSort={sortBy} className="w-[1%] whitespace-nowrap" />
                   <SortableHead
                     label={t("Cluster / torrents")}
                     field="name"
                     sort={sort}
                     onSort={sortBy}
-                    className="min-w-[240px]"
+                    className="w-full max-w-px px-3"
                   />
-                  <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} />
+                  <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="whitespace-nowrap px-3" />
+                  <SortableHead
+                    label={t("Added")}
+                    field="added"
+                    sort={sort}
+                    onSort={sortBy}
+                    initialDirection="desc"
+                    className="whitespace-nowrap px-3"
+                  />
                   <SortableHead
                     label={t("Score")}
                     field="score"
@@ -132,6 +160,7 @@ export function RankingPage({
                     onSort={sortBy}
                     initialDirection="desc"
                     numeric
+                    className="whitespace-nowrap px-3"
                   />
                   <SortableHead
                     label={t("Cost")}
@@ -140,6 +169,7 @@ export function RankingPage({
                     onSort={sortBy}
                     initialDirection="desc"
                     numeric
+                    className="whitespace-nowrap px-3"
                   />
                   <SortableHead
                     label={t("Uploaded")}
@@ -148,6 +178,7 @@ export function RankingPage({
                     onSort={sortBy}
                     initialDirection="desc"
                     numeric
+                    className="whitespace-nowrap px-3"
                   />
                 </TableRow>
               </TableHeader>
@@ -165,6 +196,10 @@ export function RankingPage({
                       ? t("Protected by grace period")
                       : `${t("Protected by grace period")} · ${countLabel(language, graceCount, graceDays ? "day" : "hour", graceDays ? "days" : "hours")} ${t(language === "fr" && graceCount === 1 ? "remaining singular" : "remaining")}`;
                   const expandable = cluster.torrent_count > 1;
+                  const scorePercentile =
+                    cluster.score === null
+                      ? Number(cluster.cost_bytes) === 0 ? 1 : undefined
+                      : scorePercentiles.get(cluster.score);
                   return (
                     <Fragment key={key}>
                       <TableRow
@@ -172,14 +207,14 @@ export function RankingPage({
                         data-ranking-cluster
                         onClick={expandable ? () => setExpandedCluster(expanded ? null : key) : undefined}
                       >
-                        <TableCell className="font-mono text-xs text-muted-foreground">
+                        <TableCell className="w-[1%] whitespace-nowrap font-mono text-xs text-muted-foreground">
                           {String(displayRanks.get(cluster.rank) ?? index + 1).padStart(2, "0")}
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="w-full max-w-px px-3">
                           {expandable ? (
                             <button
                               type="button"
-                              className="flex max-w-[390px] min-w-0 items-center gap-2 text-left focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              className="flex w-full min-w-0 items-center gap-2 text-left focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               aria-expanded={expanded}
                               aria-controls={`cluster-details-${cluster.rank}`}
                               onClick={(event) => {
@@ -191,19 +226,19 @@ export function RankingPage({
                                 className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${expanded ? "" : "-rotate-90"}`}
                               />
                               <span
-                                className="min-w-0 truncate font-medium"
+                                className="min-w-0 flex-1 truncate font-medium"
                                 title={cluster.torrent_names.join("\n")}
                               >
                                 {cluster.name}
                               </span>
                             </button>
                           ) : (
-                            <div className="max-w-[390px] truncate font-medium" title={cluster.name}>
+                            <div className="w-full min-w-0 truncate font-medium" title={cluster.name}>
                               {cluster.name}
                             </div>
                           )}
                           <div
-                            className={`mt-1 flex max-w-[390px] items-center gap-2 text-xs text-muted-foreground ${expandable ? "pl-6" : ""}`}
+                            className={`mt-1 flex max-w-[360px] items-center gap-2 text-xs text-muted-foreground ${expandable ? "pl-6" : ""}`}
                           >
                             <span className="flex min-w-0 flex-wrap gap-x-2 gap-y-1">
                               {cluster.tracker_hosts
@@ -231,27 +266,39 @@ export function RankingPage({
                             )}
                           </div>
                         </TableCell>
-                        <TableCell className="text-sm text-muted-foreground">
+                        <TableCell className="whitespace-nowrap px-3 text-sm text-muted-foreground">
                           {displayCategory(cluster.category)}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap text-right font-mono font-medium tabular-nums text-foreground">
+                        <TableCell className="whitespace-nowrap px-3 text-sm text-muted-foreground tabular-nums">
+                          {formatShortDate(clusterAddedOn(cluster), language)}
+                        </TableCell>
+                        <TableCell
+                          className="whitespace-nowrap px-3 text-right font-mono font-medium tabular-nums"
+                          style={
+                            scorePercentile === undefined
+                              ? undefined
+                              : {
+                                  color: `color-mix(in hsl, var(--destructive) ${(1 - scorePercentile) * 100}%, var(--primary) ${scorePercentile * 100}%)`,
+                                }
+                          }
+                        >
                           {cluster.score === null
                             ? Number(cluster.cost_bytes) === 0
                               ? "∞"
                               : "—"
                             : decimal(Number(cluster.score), 2)}
                         </TableCell>
-                        <TableCell className="text-right font-mono tabular-nums text-muted-foreground">
+                        <TableCell className="whitespace-nowrap px-3 text-right font-mono tabular-nums text-muted-foreground">
                           {formatBytes(cluster.cost_bytes)}
                         </TableCell>
-                        <TableCell className="text-right font-mono tabular-nums text-muted-foreground">
+                        <TableCell className="whitespace-nowrap px-3 text-right font-mono tabular-nums text-muted-foreground">
                           {formatBytes(cluster.uploaded_bytes)}
                         </TableCell>
                       </TableRow>
                       {expandable && expanded && (
                         <TableRow className="bg-muted/70 hover:bg-muted/70" data-ranking-details>
                           <TableCell
-                            colSpan={6}
+                            colSpan={7}
                             className="pl-8 pr-8 py-1"
                             id={`cluster-details-${cluster.rank}`}
                           >
@@ -271,67 +318,50 @@ export function RankingPage({
   );
 }
 
+function clusterAddedOn(cluster: DashboardCluster): number | null {
+  const dates = (cluster.members ?? [])
+    .map((member) => member.added_on)
+    .filter((timestamp): timestamp is number => typeof timestamp === "number" && timestamp > 0);
+  return dates.length ? Math.min(...dates) : null;
+}
+
 function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
-  // Keep one visible entry per logical tracker. Multiple torrents can legitimately
-  // belong to the same tracker; their uploaded values are combined, not dropped.
-  const byTracker = new Map<
-    string,
-    {
-      tracker: string;
-      name: string;
-      count: number;
-      crossSeeds: number;
-      uploadedBytes: number;
-    }
-  >();
   const { hidePublic } = useContext(TrackerContext);
-  for (const member of cluster.members ?? []) {
-    if (hidePublic && isPublic(member.tracker)) continue;
-    const group = byTracker.get(member.tracker) ?? {
-      tracker: member.tracker,
-      name: member.name,
-      count: 0,
-      crossSeeds: 0,
-      uploadedBytes: 0,
-    };
-    // Prefer the original torrent's filename when its tracker has cross-seeds.
-    if (!member.is_cross_seed && group.crossSeeds === group.count) {
-      group.name = member.name;
-    }
-    group.count += 1;
-    if (member.is_cross_seed) group.crossSeeds += 1;
-    group.uploadedBytes += member.uploaded_bytes;
-    byTracker.set(member.tracker, group);
-  }
-  const groups = [...byTracker.values()].sort((a, b) => b.uploadedBytes - a.uploadedBytes);
+  const members = (cluster.members ?? []).filter(
+    (member) => !hidePublic || !isPublic(member.tracker),
+  );
 
   return (
-    <div className="space-y-2">
-      {groups.length ? (
-        <div className="divide-y divide-border/60">
-          {groups.map((group) => (
-            <div key={group.tracker} className="flex min-w-0 items-center justify-between gap-4 py-2.5">
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-medium" title={group.name}>
-                  {group.name}
-                </div>
-                <div className="mt-0.5 text-xs text-muted-foreground">
-                  <TrackerLabel name={group.tracker} members={cluster.members ?? []} />
-                  {group.count > 1 ? ` · ${countLabel(language, group.count, "torrent", "torrents")}` : ""}
-                  {group.crossSeeds > 0 ? ` · ${t("Cross-seed")}` : ""}
-                </div>
+    <div className="divide-y divide-border/60">
+      {members.length ? (
+        members.map((member, index) => (
+          <div
+            key={member.hash ?? `${member.tracker}-${index}`}
+            className="flex min-w-0 items-start justify-between gap-4 py-1.5"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-medium leading-5" title={member.name}>
+                {member.name}
               </div>
-              <span className="shrink-0 whitespace-nowrap font-mono text-sm tabular-nums text-foreground">
-                {formatBytes(group.uploadedBytes)}
-              </span>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                <TrackerLabel name={member.tracker} members={cluster.members ?? []} />
+                {member.is_cross_seed && <span>{t("Cross-seed")}</span>}
+              </div>
             </div>
-          ))}
-        </div>
+            <div className="shrink-0 text-right">
+              <div className="whitespace-nowrap font-mono text-sm tabular-nums text-foreground">
+                {formatBytes(member.uploaded_bytes)}
+              </div>
+              <time className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+                {t("Added on")} {formatShortDate(member.added_on, language)}
+              </time>
+            </div>
+          </div>
+        ))
       ) : (
-        // Older stored dashboards have names but no per-torrent tracker mapping.
-        <div className="space-y-1 text-sm text-muted-foreground">
+        <div className="space-y-1 py-1.5 text-sm text-muted-foreground">
           <div className="flex flex-wrap gap-x-2">
             {cluster.tracker_hosts
               .filter((name) => !hidePublic || !isPublic(name))

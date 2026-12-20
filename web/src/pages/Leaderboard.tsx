@@ -1,6 +1,6 @@
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
-import { formatDate, formatNetBytes, netUpload } from "@/lib/format";
+import { formatDate, formatNetBytes, formatShortDate, netUpload } from "@/lib/format";
 import { countLabel, translate, useLanguage } from "@/lib/i18n";
 import type { DashboardData, PeriodKey } from "@/types";
 import { ArrowDown, ArrowUp } from "lucide-react";
@@ -108,15 +108,16 @@ export function LeaderboardPage({
                   field="name"
                   sort={sort}
                   onSort={sortBy}
-                  className="min-w-[260px]"
+                  className="w-full max-w-px px-3"
                 />
-                <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} />
+                <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="whitespace-nowrap px-3" />
                 <SortableHead
                   label={t("Last activity")}
                   field="activity"
                   sort={sort}
                   onSort={sortBy}
                   initialDirection="desc"
+                  className="whitespace-nowrap px-3"
                 />
                 <SortableHead
                   label={t("Net upload")}
@@ -125,6 +126,7 @@ export function LeaderboardPage({
                   onSort={sortBy}
                   initialDirection="desc"
                   numeric
+                  className="whitespace-nowrap px-3"
                 />
               </TableRow>
             </TableHeader>
@@ -134,7 +136,7 @@ export function LeaderboardPage({
                 const change = changes[torrent.hash];
                 return (
                   <TableRow key={torrent.hash} className="h-[60px]">
-                    <TableCell className="whitespace-nowrap font-mono text-xs">
+                    <TableCell className="w-[1%] whitespace-nowrap font-mono text-xs">
                       <span className="text-muted-foreground">{rank}</span>
                       {change !== undefined && change !== 0 && (
                         <span
@@ -150,23 +152,23 @@ export function LeaderboardPage({
                         </span>
                       )}
                     </TableCell>
-                    <TableCell>
-                      <div className="max-w-[400px] truncate font-medium" title={torrent.name}>
+                    <TableCell className="w-full max-w-px px-3">
+                      <div className="w-full min-w-0 truncate font-medium" title={torrent.name}>
                         {torrent.name}
                       </div>
-                      <div className="mt-1 text-xs text-muted-foreground">
+                      <div className="mt-1 max-w-[360px] text-xs text-muted-foreground">
                         <TrackerLabel name={torrent.tracker} members={[torrent]} />
                         {torrent.is_cross_seed ? ` · ${t("Cross-seed")}` : ""}
                       </div>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">
+                    <TableCell className="whitespace-nowrap px-3 text-sm text-muted-foreground">
                       {displayCategory(torrent.category)}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">
-                      {formatDate(torrent.timestamp, language)}
+                    <TableCell className="whitespace-nowrap px-3 text-sm text-muted-foreground tabular-nums">
+                      {formatShortDate(torrent.timestamp, language)}
                     </TableCell>
                     <TableCell
-                      className={`text-right font-mono tabular-nums ${net >= 0 ? "text-primary" : "text-destructive"}`}
+                      className={`whitespace-nowrap px-3 text-right font-mono tabular-nums ${net >= 0 ? "text-primary" : "text-destructive"}`}
                     >
                       {formatNetBytes(net)}
                     </TableCell>

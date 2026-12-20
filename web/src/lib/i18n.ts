@@ -284,6 +284,8 @@ const french: Record<string, string> = {
   "No matching clusters.": "Aucun groupe correspondant.",
   "Cluster / torrents": "Groupe / torrents",
   "Category": "Catégorie",
+  "Added": "Ajout",
+  "Added on": "Ajouté le",
   "Score": "Score",
   "Cost": "Coût",
   "Uploaded": "Envoyé",

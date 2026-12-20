@@ -195,6 +195,7 @@ pub(crate) struct AnalyticsPeriod {
 pub(crate) struct DashboardMember {
     pub(crate) hash: String,
     pub(crate) name: String,
+    pub(crate) added_on: u64,
     pub(crate) tracker: String,
     pub(crate) category: String,
     pub(crate) is_cross_seed: bool,

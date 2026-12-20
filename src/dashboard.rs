@@ -45,6 +45,7 @@ pub(crate) fn cluster_dashboard_row(
     let mut members: Vec<DashboardMember> = cluster.torrents.iter().map(|torrent| DashboardMember {
         hash: torrent.hash.clone(),
         name: torrent.name.clone(),
+        added_on: torrent.added_on,
         tracker: tracker_key(torrent),
         category: crate::config::base_category(&torrent.category).to_string(),
         is_cross_seed: torrent.is_cross(),
@@ -510,8 +511,28 @@ impl<'a> TrackerDisplay<'a> {
                 let mut labels = Vec::new();
                 if let Some(members) = row.get_mut("members").and_then(|value| value.as_array_mut()) {
                     for member in members {
+                        let hash = member
+                            .get("hash")
+                            .and_then(|value| value.as_str())
+                            .map(str::to_owned);
+                        // Older dashboard snapshots do not contain this field. Recover it
+                        // from analytics so the UI does not need to wait for another run.
+                        if member
+                            .get("added_on")
+                            .and_then(|value| value.as_u64())
+                            .unwrap_or_default()
+                            == 0
+                        {
+                            if let Some(added_on) = hash
+                                .as_deref()
+                                .and_then(|hash| self.analytics.torrents.get(hash))
+                                .map(|torrent| torrent.added_on)
+                            {
+                                member["added_on"] = serde_json::json!(added_on);
+                            }
+                        }
                         let label = self.member_label(
-                            member.get("hash").and_then(|value| value.as_str()),
+                            hash.as_deref(),
                             member["name"].as_str().unwrap_or_default(),
                             member["tracker"].as_str().unwrap_or_default(),
                         );
@@ -582,6 +603,36 @@ mod tracker_display_tests {
             "tracker_domains": tracker_domains
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn ranking_restores_added_dates_from_analytics_for_older_snapshots() {
+        let mut analytics = crate::model::AnalyticsState::default();
+        let mut saved = torrent("example", "tracker.example", &["tracker.example"], true);
+        saved.added_on = 1_700_000_000;
+        analytics.torrents.insert("hash".into(), saved);
+
+        let config = config();
+        let public_hosts = HashSet::new();
+        let display = TrackerDisplay::new(&config, &analytics, &public_hosts);
+        let mut payload = serde_json::json!({
+            "ranking": [{
+                "members": [{
+                    "hash": "hash",
+                    "name": "example",
+                    "tracker": "tracker.example"
+                }]
+            }]
+        });
+
+        display.ranking(&mut payload);
+
+        assert_eq!(
+            payload
+                .pointer("/ranking/0/members/0/added_on")
+                .and_then(|value| value.as_u64()),
+            Some(1_700_000_000)
+        );
     }
 
     #[test]
