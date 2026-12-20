@@ -131,7 +131,7 @@ function TrackerPerformance({
                       minTickGap={35}
                       tickMargin={12}
                       height={34}
-                      tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+                      tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
                     />
                     <YAxis
                       ticks={axis.ticks}

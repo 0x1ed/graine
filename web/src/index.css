@@ -50,14 +50,14 @@ html {
   }
   & .title {
     display: block;
-    font-size: 19px;
+    font-size: 20px;
     letter-spacing: -0.5px;
     font-weight: 600;
   }
   & h2,
   & h3 {
-    font-size: 16px;
-    line-height: 24px;
+    font-size: 18px;
+    line-height: 26px;
     font-weight: 600;
     letter-spacing: -0.3px;
   }
@@ -73,7 +73,7 @@ html {
   }
   & td {
     padding-block: 6px;
-    font-size: 13px;
+    font-size: 14px;
     font-variant-numeric: tabular-nums;
   }
   & tr[data-ranking-cluster] {
@@ -110,6 +110,9 @@ html {
       padding: 6px 0;
       border-bottom: 1px solid var(--border);
     }
+    & .performance > div:nth-child(2) > div:last-child {
+      border-bottom: 0;
+    }
     & .grid.sm\:grid-cols-2:has(> div:nth-child(4)) {
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
@@ -130,7 +133,7 @@ html {
   margin: auto 6px 6px;
   padding-top: 24px;
   text-align: left;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted-foreground);
 }
 html {
@@ -138,7 +141,7 @@ html {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 12px;
+    font-size: 13px;
     color: var(--foreground);
   }
   & .usage b {
@@ -290,7 +293,7 @@ html {
   border-radius: 6px;
   padding: 7px 12px;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: 14px;
 }
 .modes button[data-state="on"],
 .analysis button[aria-pressed="true"] {
@@ -346,7 +349,7 @@ html {
   gap: 18px;
   padding: 19px 22px;
   text-align: right;
-  font-size: 13px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
   border-bottom: 1px solid var(--border);
 }
@@ -360,7 +363,7 @@ html {
 .spread footer,
 .range-axis {
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: 13px;
 }
 .hbox > div:first-child {
   padding-block: 12px;
@@ -442,7 +445,7 @@ html {
 .candles strong,
 .candles small {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 24px;
 }
@@ -521,7 +524,7 @@ html {
 .webhook-field small {
   display: block;
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: 13px;
 }
 .appearance .look {
   margin-bottom: 0;
@@ -536,7 +539,7 @@ html {
 }
 .save-bar span {
   margin-right: auto;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--muted-foreground);
 }
 @media (max-width: 680px) {
@@ -594,7 +597,7 @@ html {
   text-align: center;
   padding-bottom: 7px;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 12px;
 }
 .range-scale span:nth-child(2) {
   text-align: left;
@@ -631,7 +634,7 @@ html {
   gap: 7px;
   align-items: center;
   margin-left: auto;
-  font-size: 12px;
+  font-size: 13px;
 }
 .subnav button.reset-settings:hover {
   color: rgb(var(--destructive-rgb));
@@ -725,7 +728,7 @@ html .tracker-editor {
 @media (max-width: 520px) {
   .services nav button {
     padding: 9px;
-    font-size: 13px;
+    font-size: 14px;
   }
   .services nav button > svg {
     display: none;
@@ -768,7 +771,7 @@ html .tracker-editor {
 }
 .filter-choice > span,
 .criteria-strip > span {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted-foreground);
   font-weight: 500;
   white-space: nowrap;
@@ -783,7 +786,7 @@ html .tracker-editor {
 }
 .filter-choice .filter-menu {
   max-width: 210px;
-  font-size: 13px;
+  font-size: 14px;
   height: 36px;
   min-width: 110px;
 }
@@ -795,7 +798,7 @@ html .tracker-editor {
 .analysis .criteria-strip nav button {
   padding: 4px 11px;
   min-height: 28px;
-  font-size: 13px;
+  font-size: 14px;
   border-radius: 6px;
 }
 .filter-choice .modes button:hover,
@@ -900,7 +903,7 @@ html .tracker-editor {
   }
   .spread footer {
     gap: 12px;
-    font-size: 11px;
+    font-size: 12px;
   }
   .subnav {
     gap: 16px;
