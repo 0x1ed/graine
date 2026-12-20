@@ -678,8 +678,10 @@ mod tracker_display_tests {
         assert_eq!(display.label("tracker.opentrackr.org"), "Public");
         assert_eq!(display.label("open.stealth.si"), "Public");
         assert_eq!(display.label("93.158.213.92"), "Public");
-        assert_ne!(display.label("103.251.166.126"), "yggreborn.org");
-        assert_ne!(display.label("tracker.theoks.net"), "yggreborn.org");
+        assert_eq!(display.label("103.251.166.126"), "Public");
+        assert_eq!(display.label("107.189.4.235"), "Public");
+        assert_eq!(display.label("tracker.theoks.net"), "Public");
+        assert_eq!(display.label("tracker.srv00.com"), "Public");
     }
 
     #[test]
