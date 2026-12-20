@@ -415,7 +415,7 @@ function FreeleechBadge({ percent, compact = false }: { percent: number | null; 
       aria-label={label}
     >
       <Gift className="h-3 w-3" aria-hidden="true" />
-      {compact ? (percent === null ? "FL" : `${percent}%`) : label}
+      {compact ? (percent === null ? "FL" : `FL ${percent}%`) : label}
     </span>
   );
 }
