@@ -288,7 +288,6 @@ const french: Record<string, string> = {
   "Added on": "Ajouté le",
   "Score": "Score",
   "Disk cost": "Coût disque",
-  "Freeleech in this group": "Freeleech dans ce groupe",
   "Uploaded": "Envoyé",
   "torrent": "torrent",
   "torrents": "torrents",
