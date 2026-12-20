@@ -332,6 +332,7 @@ impl<'a> TrackerDisplay<'a> {
         }
 
         for ((left, right), occurrences) in pair_occurrences {
+            // Require independent torrents before treating shared domains as one tracker.
             if occurrences >= 2 {
                 union_tracker_domains(&mut parents, &left, &right);
             }
@@ -757,7 +758,6 @@ mod tracker_display_tests {
         assert_eq!(display.label("tracker.two.net"), "one.com");
         assert_eq!(display.label("tracker.three.org"), "one.com");
     }
-
 
     #[test]
     fn a_single_two_domain_announce_pair_does_not_merge_trackers() {
