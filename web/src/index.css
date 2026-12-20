@@ -77,7 +77,7 @@ html {
     font-variant-numeric: tabular-nums;
   }
   & tr[data-ranking-cluster] {
-    height: 44px;
+    height: 48px;
   }
   & tr[data-ranking-cluster]:hover {
     background: rgb(var(--primary-rgb) / 0.06);
