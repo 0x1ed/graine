@@ -3,7 +3,7 @@ import { ArrowDown, ArrowDownUp, ArrowUp } from "lucide-react";
 
 export type SortDirection = "asc" | "desc";
 export type SortState<Key extends string> = { key: Key; direction: SortDirection };
-export type RankingSortKey = "rank" | "name" | "category" | "score" | "cost" | "uploaded";
+export type RankingSortKey = "rank" | "name" | "category" | "added" | "score" | "cost" | "uploaded";
 export type LeaderboardSortKey = "rank" | "name" | "category" | "activity" | "net";
 
 // Avoid subtracting infinities when comparing clusters with zero removable cost.
