@@ -59,10 +59,18 @@ pub(crate) fn cluster_dashboard_row(
         .collect();
     torrent_names.sort();
 
-    let name = cluster
+    let main_torrent = cluster
         .torrents
         .iter()
+        .filter(|torrent| !torrent.is_cross())
         .min_by_key(|torrent| torrent.added_on)
+        .or_else(|| {
+            cluster
+                .torrents
+                .iter()
+                .min_by_key(|torrent| torrent.added_on)
+        });
+    let name = main_torrent
         .map(|torrent| torrent.name.clone())
         .unwrap_or_else(|| "Unknown cluster".to_string());
 
