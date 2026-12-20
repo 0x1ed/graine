@@ -1,5 +1,5 @@
 import { Hint } from "@/components/ui/tooltip";
-import { decimal } from "@/lib/format";
+import { decimal, formatShortDate } from "@/lib/format";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
@@ -72,6 +72,9 @@ export function RankingPage({
         case "category":
           result = displayCategory(a.category).localeCompare(displayCategory(b.category), language);
           break;
+        case "added":
+          result = compareNumeric(clusterAddedOn(a) ?? 0, clusterAddedOn(b) ?? 0);
+          break;
         case "score":
           result = compareNumeric(scoreForSort(a), scoreForSort(b));
           break;
@@ -122,9 +125,17 @@ export function RankingPage({
                     field="name"
                     sort={sort}
                     onSort={sortBy}
-                    className="min-w-[240px]"
+                    className="min-w-[360px] w-[42%]"
                   />
-                  <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} />
+                  <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="w-[12%]" />
+                  <SortableHead
+                    label={t("Added")}
+                    field="added"
+                    sort={sort}
+                    onSort={sortBy}
+                    initialDirection="desc"
+                    className="whitespace-nowrap"
+                  />
                   <SortableHead
                     label={t("Score")}
                     field="score"
@@ -179,7 +190,7 @@ export function RankingPage({
                           {expandable ? (
                             <button
                               type="button"
-                              className="flex max-w-[390px] min-w-0 items-center gap-2 text-left focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              className="flex w-full min-w-0 items-center gap-2 text-left focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               aria-expanded={expanded}
                               aria-controls={`cluster-details-${cluster.rank}`}
                               onClick={(event) => {
@@ -191,19 +202,19 @@ export function RankingPage({
                                 className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${expanded ? "" : "-rotate-90"}`}
                               />
                               <span
-                                className="min-w-0 truncate font-medium"
+                                className="min-w-0 flex-1 truncate font-medium"
                                 title={cluster.torrent_names.join("\n")}
                               >
                                 {cluster.name}
                               </span>
                             </button>
                           ) : (
-                            <div className="max-w-[390px] truncate font-medium" title={cluster.name}>
+                            <div className="w-full truncate font-medium" title={cluster.name}>
                               {cluster.name}
                             </div>
                           )}
                           <div
-                            className={`mt-1 flex max-w-[390px] items-center gap-2 text-xs text-muted-foreground ${expandable ? "pl-6" : ""}`}
+                            className={`mt-1 flex w-full min-w-0 items-center gap-2 text-xs text-muted-foreground ${expandable ? "pl-6" : ""}`}
                           >
                             <span className="flex min-w-0 flex-wrap gap-x-2 gap-y-1">
                               {cluster.tracker_hosts
@@ -231,8 +242,11 @@ export function RankingPage({
                             )}
                           </div>
                         </TableCell>
-                        <TableCell className="text-sm text-muted-foreground">
+                        <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                           {displayCategory(cluster.category)}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-sm text-muted-foreground tabular-nums">
+                          {formatShortDate(clusterAddedOn(cluster), language)}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-right font-mono font-medium tabular-nums text-foreground">
                           {cluster.score === null
@@ -251,7 +265,7 @@ export function RankingPage({
                       {expandable && expanded && (
                         <TableRow className="bg-muted/70 hover:bg-muted/70" data-ranking-details>
                           <TableCell
-                            colSpan={6}
+                            colSpan={7}
                             className="pl-8 pr-8 py-1"
                             id={`cluster-details-${cluster.rank}`}
                           >
@@ -271,75 +285,50 @@ export function RankingPage({
   );
 }
 
+function clusterAddedOn(cluster: DashboardCluster): number | null {
+  const dates = (cluster.members ?? [])
+    .map((member) => member.added_on)
+    .filter((timestamp): timestamp is number => typeof timestamp === "number" && timestamp > 0);
+  return dates.length ? Math.min(...dates) : null;
+}
+
 function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
-  // Keep one visible entry per logical tracker. Multiple torrents can legitimately
-  // belong to the same tracker; their uploaded values are combined, not dropped.
-  const byTracker = new Map<
-    string,
-    {
-      tracker: string;
-      name: string;
-      count: number;
-      crossSeeds: number;
-      uploadedBytes: number;
-    }
-  >();
   const { hidePublic } = useContext(TrackerContext);
-  for (const member of cluster.members ?? []) {
-    if (hidePublic && isPublic(member.tracker)) continue;
-    const group = byTracker.get(member.tracker) ?? {
-      tracker: member.tracker,
-      name: member.name,
-      count: 0,
-      crossSeeds: 0,
-      uploadedBytes: 0,
-    };
-    // Prefer the original torrent's filename when its tracker has cross-seeds.
-    if (!member.is_cross_seed && group.crossSeeds === group.count) {
-      group.name = member.name;
-    }
-    group.count += 1;
-    if (member.is_cross_seed) group.crossSeeds += 1;
-    group.uploadedBytes += member.uploaded_bytes;
-    byTracker.set(member.tracker, group);
-  }
-  const groups = [...byTracker.values()].sort((a, b) => b.uploadedBytes - a.uploadedBytes);
+  const members = (cluster.members ?? []).filter(
+    (member) => !hidePublic || !isPublic(member.tracker),
+  );
 
   return (
-    <div className="space-y-2">
-      {groups.length ? (
-        <div className="divide-y divide-border/60">
-          {groups.map((group) => (
-            <div key={group.tracker} className="flex min-w-0 items-center justify-between gap-4 py-2.5">
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-medium" title={group.name}>
-                  {group.name}
-                </div>
-                <div className="mt-0.5 text-xs text-muted-foreground">
-                  <TrackerLabel name={group.tracker} members={cluster.members ?? []} />
-                  {group.count > 1 ? ` · ${countLabel(language, group.count, "torrent", "torrents")}` : ""}
-                  {group.crossSeeds > 0 ? ` · ${t("Cross-seed")}` : ""}
-                </div>
+    <div className="divide-y divide-border/60">
+      {members.length ? (
+        members.map((member, index) => (
+          <div
+            key={member.hash ?? `${member.tracker}-${index}`}
+            className="flex min-w-0 items-start justify-between gap-4 py-1.5"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="break-words text-sm font-medium leading-5" title={member.name}>
+                {member.name}
               </div>
-              <span className="shrink-0 whitespace-nowrap font-mono text-sm tabular-nums text-foreground">
-                {formatBytes(group.uploadedBytes)}
-              </span>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                <TrackerLabel name={member.tracker} members={cluster.members ?? []} />
+                {member.is_cross_seed && <span>{t("Cross-seed")}</span>}
+              </div>
             </div>
-          ))}
-        </div>
-      ) : (
-        // Older stored dashboards have names but no per-torrent tracker mapping.
-        <div className="space-y-1 text-sm text-muted-foreground">
-          <div className="flex flex-wrap gap-x-2">
-            {cluster.tracker_hosts
-              .filter((name) => !hidePublic || !isPublic(name))
-              .map((name) => (
-                <TrackerLabel key={name} name={name} members={cluster.members ?? []} />
-              ))}
+            <time className="shrink-0 whitespace-nowrap pt-0.5 text-xs tabular-nums text-muted-foreground">
+              {t("Added")} {formatShortDate(member.added_on, language)}
+            </time>
           </div>
-          <div>{countLabel(language, cluster.torrent_count, "torrent", "torrents")}</div>
+        ))
+      ) : (
+        <div className="flex flex-wrap gap-x-2 py-1.5 text-sm text-muted-foreground">
+          {cluster.tracker_hosts
+            .filter((name) => !hidePublic || !isPublic(name))
+            .map((name) => (
+              <TrackerLabel key={name} name={name} members={cluster.members ?? []} />
+            ))}
         </div>
       )}
     </div>
