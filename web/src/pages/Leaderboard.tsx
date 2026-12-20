@@ -108,16 +108,16 @@ export function LeaderboardPage({
                   field="name"
                   sort={sort}
                   onSort={sortBy}
-                  className="min-w-[260px] pl-2 pr-1"
+                  className="w-full min-w-[260px] px-2"
                 />
-                <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="w-[1%] whitespace-nowrap pl-1 pr-2" />
+                <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="w-px whitespace-nowrap px-2" />
                 <SortableHead
                   label={t("Last activity")}
                   field="activity"
                   sort={sort}
                   onSort={sortBy}
                   initialDirection="desc"
-                  className="w-[1%] whitespace-nowrap pl-2 pr-1"
+                  className="w-px whitespace-nowrap px-2"
                 />
                 <SortableHead
                   label={t("Net upload")}
@@ -126,7 +126,7 @@ export function LeaderboardPage({
                   onSort={sortBy}
                   initialDirection="desc"
                   numeric
-                  className="w-[1%] whitespace-nowrap pl-1 pr-2"
+                  className="w-px whitespace-nowrap px-2"
                 />
               </TableRow>
             </TableHeader>
@@ -152,7 +152,7 @@ export function LeaderboardPage({
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="min-w-[260px] pl-2 pr-1">
+                    <TableCell className="w-full min-w-[260px] px-2">
                       <div className="w-full min-w-0 truncate font-medium" title={torrent.name}>
                         {torrent.name}
                       </div>
@@ -161,14 +161,14 @@ export function LeaderboardPage({
                         {torrent.is_cross_seed ? ` · ${t("Cross-seed")}` : ""}
                       </div>
                     </TableCell>
-                    <TableCell className="w-[1%] whitespace-nowrap pl-1 pr-2 text-sm text-muted-foreground">
+                    <TableCell className="w-px whitespace-nowrap px-2 text-sm text-muted-foreground">
                       {displayCategory(torrent.category)}
                     </TableCell>
-                    <TableCell className="w-[1%] whitespace-nowrap pl-2 pr-1 text-sm text-muted-foreground tabular-nums">
+                    <TableCell className="w-px whitespace-nowrap px-2 text-sm text-muted-foreground tabular-nums">
                       {formatShortDate(torrent.timestamp, language)}
                     </TableCell>
                     <TableCell
-                      className={`w-[1%] whitespace-nowrap pl-1 pr-2 text-right font-mono tabular-nums ${net >= 0 ? "text-primary" : "text-destructive"}`}
+                      className={`w-px whitespace-nowrap px-2 text-right font-mono tabular-nums ${net >= 0 ? "text-primary" : "text-destructive"}`}
                     >
                       {formatNetBytes(net)}
                     </TableCell>
