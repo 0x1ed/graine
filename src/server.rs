@@ -240,15 +240,17 @@ struct RunsQuery {
     before: Option<i64>,
     limit: Option<usize>,
     filter: Option<RunFilter>,
+    search: Option<String>,
 }
 
 async fn run_history(
     State(state): State<AppState>, Query(query): Query<RunsQuery>,
 ) -> impl IntoResponse {
     let limit = query.limit.unwrap_or(30).clamp(1, 100);
+    let search = query.search.unwrap_or_default().trim().chars().take(200).collect::<String>();
     let config = state.config.lock().await.clone();
     match task::spawn_blocking(move || {
-        let mut runs = state.database.list_management_runs(query.before, limit, query.filter.unwrap_or(RunFilter::Activity))?;
+        let mut runs = state.database.list_management_runs(query.before, limit, query.filter.unwrap_or(RunFilter::Activity), &search)?;
         let cfg = state.database.display_config(&config)?;
         let analytics = state.database.load_analytics()?;
         let public_hosts = crate::analytics::public_only_hosts(&analytics, &state.database.load_activity()?);
