@@ -514,9 +514,15 @@ impl<'a> TrackerDisplay<'a> {
                         let hash = member.get("hash").and_then(|value| value.as_str());
                         // Older dashboard snapshots do not contain this field. Recover it
                         // from analytics so the UI does not need to wait for another run.
-                        if member.get("added_on").and_then(|value| value.as_u64()).unwrap_or_default() == 0 {
-                            if let Some(added_on) =
-                                hash.and_then(|hash| self.analytics.torrents.get(hash)).map(|torrent| torrent.added_on)
+                        if member
+                            .get("added_on")
+                            .and_then(|value| value.as_u64())
+                            .unwrap_or_default()
+                            == 0
+                        {
+                            if let Some(added_on) = hash
+                                .and_then(|hash| self.analytics.torrents.get(hash))
+                                .map(|torrent| torrent.added_on)
                             {
                                 member["added_on"] = serde_json::json!(added_on);
                             }
@@ -603,7 +609,8 @@ mod tracker_display_tests {
         analytics.torrents.insert("hash".into(), saved);
 
         let config = config();
-        let display = TrackerDisplay::new(&config, &analytics, &HashSet::new());
+        let public_hosts = HashSet::new();
+        let display = TrackerDisplay::new(&config, &analytics, &public_hosts);
         let mut payload = serde_json::json!({
             "ranking": [{
                 "members": [{
@@ -617,7 +624,9 @@ mod tracker_display_tests {
         display.ranking(&mut payload);
 
         assert_eq!(
-            payload.pointer("/ranking/0/members/0/added_on").and_then(|value| value.as_u64()),
+            payload
+                .pointer("/ranking/0/members/0/added_on")
+                .and_then(|value| value.as_u64()),
             Some(1_700_000_000)
         );
     }
