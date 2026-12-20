@@ -320,12 +320,21 @@ pub(crate) fn tracker_key(torrent: &crate::model::Torrent) -> String {
         .unwrap_or_else(|| tracker_host(&torrent.tracker))
 }
 
+pub(crate) fn default_tracker_label(tracker: &str) -> Option<&'static str> {
+    let domain = tracker_domain(tracker);
+    match domain.as_str() {
+        "speedapp.io" | "speedapp.to" | "speedappio.org" => Some("SpeedApp"),
+        _ => None,
+    }
+}
+
 pub(crate) fn tracker_label(cfg: &Config, tracker: &str) -> String {
     let host = tracker_host(tracker);
     if host == "public" { return "Public".into(); }
     let domain = tracker_domain(&host);
     cfg.tracker_aliases.get(&host).or_else(|| cfg.tracker_aliases.get(&domain)).cloned()
         .or_else(|| tracker_group(cfg, &host).or_else(|| tracker_group(cfg, &domain)).map(|g| g.name.clone()))
+        .or_else(|| default_tracker_label(&host).map(str::to_owned))
         .unwrap_or(domain)
 }
 
@@ -404,6 +413,26 @@ mod tests {
         assert!(matches!(restarted.theme, Theme::Dark));
         assert!(restarted.hide_public_trackers);
         assert_eq!(restarted.grace_days, 7);
+    }
+
+    #[test]
+    fn speedapp_domains_share_a_default_tracker_label() {
+        let config: Config = toml::from_str(r#"
+            qbittorrent.address = "http://localhost:8080"
+            disk_path = "/data"
+            managed_categories = ["radarr"]
+        "#).unwrap();
+
+        for host in [
+            "speedapp.io",
+            "ramjet.speedapp.io",
+            "speedapp.to",
+            "ramjet.speedapp.to",
+            "speedappio.org",
+            "ramjet.speedappio.org",
+        ] {
+            assert_eq!(tracker_label(&config, host), "SpeedApp", "{host}");
+        }
     }
 
     #[test]
