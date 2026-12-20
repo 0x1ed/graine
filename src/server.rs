@@ -254,7 +254,7 @@ async fn run_history(
         let cfg = state.database.display_config(&config)?;
         let analytics = state.database.load_analytics()?;
         let public_hosts = crate::analytics::public_only_hosts(&analytics, &state.database.load_activity()?);
-        let display = crate::dashboard::TrackerDisplay { config: &cfg, analytics: &analytics, public_hosts: &public_hosts };
+        let display = crate::dashboard::TrackerDisplay::new(&cfg, &analytics, &public_hosts);
         for run in &mut runs { if let Some(batch) = &mut run.deletion_batch { display.deletion(batch); } }
         Ok::<_, anyhow::Error>(runs)
     }).await {
@@ -283,12 +283,12 @@ async fn dashboard(State(state): State<AppState>) -> Response<Body> {
         let analytics = input.analytics;
         let events = input.events;
         let public_hosts = crate::analytics::public_only_hosts(&analytics, &events);
-        let display = crate::dashboard::TrackerDisplay { config: &cfg, analytics: &analytics, public_hosts: &public_hosts };
+        let display = crate::dashboard::TrackerDisplay::new(&cfg, &analytics, &public_hosts);
         let preview = matches!(payload.pointer("/run/mode").and_then(|v| v.as_str()), Some("dry" | "fixture"));
         if !preview && !analytics.torrents.is_empty() {
             let timestamp = payload["generated_at"].as_u64().unwrap_or_else(now_unix);
             let now = analytics.torrents.values().map(|t| t.last_seen_at).max().unwrap_or(timestamp).max(timestamp);
-            payload["periods"] = serde_json::to_value(crate::analytics::build_periods(&analytics, &events, &[], &input.acquisitions, now, &|host| crate::config::tracker_label(&cfg, host)))?;
+            payload["periods"] = serde_json::to_value(crate::analytics::build_periods(&analytics, &events, &[], &input.acquisitions, now, &|host| display.label(host)))?;
         } else {
             display.periods(&mut payload);
         }
@@ -628,32 +628,65 @@ async fn trackers(State(state): State<AppState>) -> impl IntoResponse {
     let config = state.config.lock().await.clone();
     match task::spawn_blocking(move || -> Result<_> {
         use std::collections::{BTreeMap, BTreeSet};
-        use crate::config::{tracker_domain, tracker_label};
         let cfg = state.database.display_config(&config)?;
         let analytics = state.database.load_analytics()?;
-        let public_hosts = crate::analytics::public_only_hosts(&analytics, &state.database.load_activity()?);
+        let public_hosts =
+            crate::analytics::public_only_hosts(&analytics, &state.database.load_activity()?);
+        let display = crate::dashboard::TrackerDisplay::new(&cfg, &analytics, &public_hosts);
         let mut primary_hosts: BTreeSet<_> = BTreeSet::new();
         let mut groups: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+
         for torrent in analytics.torrents.values() {
-            let label = if crate::config::is_public(torrent.is_private, &torrent.tracker, &torrent.tracker_domains) { "Public".to_owned() } else {
+            let label = display.torrent_label(torrent);
+            if label != "Public" {
                 primary_hosts.insert(torrent.tracker.clone());
-                tracker_label(&cfg, &torrent.tracker)
-            };
+            }
             let hosts = groups.entry(label).or_default();
             hosts.extend(torrent.tracker_domains.iter().cloned());
-            if torrent.tracker != "public" && torrent.tracker != "unknown" { hosts.insert(torrent.tracker.clone()); }
+            if torrent.tracker != "public" && torrent.tracker != "unknown" {
+                hosts.insert(torrent.tracker.clone());
+            }
         }
-        groups.entry("Public".into()).or_default().extend(public_hosts.iter().filter(|h| h.as_str() != "public" && h.as_str() != "unknown").cloned());
-        let rows: Vec<_> = primary_hosts.into_iter().filter(|host| {
-            host != "public" && host != "unknown" && !public_hosts.contains(host)
-        }).map(|host| {
-            let alias = tracker_label(&cfg, &host);
-            groups.entry(alias.clone()).or_default().insert(host.clone());
-            let configured = config.tracker_aliases.contains_key(&host) || config.tracker_aliases.contains_key(&tracker_domain(&host)) || crate::config::tracker_group(&config, &host).is_some() || crate::config::tracker_group(&config, &tracker_domain(&host)).is_some();
-            json!({"host":host,"alias":alias,"configured":configured})
-        }).collect();
+
+        groups
+            .entry("Public".into())
+            .or_default()
+            .extend(
+                public_hosts
+                    .iter()
+                    .filter(|host| !matches!(host.as_str(), "public" | "unknown"))
+                    .cloned(),
+            );
+
+        let rows: Vec<_> = primary_hosts
+            .into_iter()
+            .filter(|host| {
+                host != "public" && host != "unknown" && !public_hosts.contains(host)
+            })
+            .map(|host| {
+                let alias = display.label(&host);
+                groups
+                    .entry(alias.clone())
+                    .or_default()
+                    .insert(host.clone());
+                let configured = cfg.tracker_aliases.contains_key(&host)
+                    || cfg
+                        .tracker_aliases
+                        .contains_key(&crate::config::tracker_domain(&host))
+                    || crate::config::tracker_group(&cfg, &host).is_some()
+                    || crate::config::tracker_group(
+                        &cfg,
+                        &crate::config::tracker_domain(&host),
+                    )
+                    .is_some();
+                json!({"host":host,"alias":alias,"configured":configured})
+            })
+            .collect();
+
         Ok(json!({"rows":rows,"groups":groups}))
-    }).await {
+    })
+    .await
+    {
         Ok(Ok(payload)) => Json(payload).into_response(),
         _ => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
