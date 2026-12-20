@@ -198,7 +198,9 @@ export function RankingPage({
                       : `${t("Protected by grace period")} · ${countLabel(language, graceCount, graceDays ? "day" : "hour", graceDays ? "days" : "hours")} ${t(language === "fr" && graceCount === 1 ? "remaining singular" : "remaining")}`;
                   const expandable = cluster.torrent_count > 1;
                   const scorePercentile =
-                    cluster.score === null ? undefined : scorePercentiles.get(cluster.score);
+                    cluster.score === null
+                      ? Number(cluster.cost_bytes) === 0 ? 1 : undefined
+                      : scorePercentiles.get(cluster.score);
                   return (
                     <Fragment key={key}>
                       <TableRow
