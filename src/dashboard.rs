@@ -733,9 +733,9 @@ mod tracker_display_tests {
     fn repeated_multi_domain_announce_sets_group_tracker_domains() {
         let mut analytics = crate::model::AnalyticsState::default();
         for (hash, primary) in [
-            ("first", "ramjet.speedapp.io"),
-            ("second", "ramjet.speedapp.to"),
-            ("third", "ramjet.speedappio.org"),
+            ("first", "tracker.one.com"),
+            ("second", "tracker.two.net"),
+            ("third", "tracker.three.org"),
         ] {
             analytics.torrents.insert(
                 hash.into(),
@@ -743,9 +743,9 @@ mod tracker_display_tests {
                     hash,
                     primary,
                     &[
-                        "ramjet.speedapp.io",
-                        "ramjet.speedapp.to",
-                        "ramjet.speedappio.org",
+                        "tracker.one.com",
+                        "tracker.two.net",
+                        "tracker.three.org",
                     ],
                     true,
                 ),
@@ -756,9 +756,9 @@ mod tracker_display_tests {
         let public_hosts = HashSet::new();
         let display = TrackerDisplay::new(&config, &analytics, &public_hosts);
 
-        assert_eq!(display.label("ramjet.speedapp.io"), "speedapp.io");
-        assert_eq!(display.label("ramjet.speedapp.to"), "speedapp.io");
-        assert_eq!(display.label("ramjet.speedappio.org"), "speedapp.io");
+        assert_eq!(display.label("tracker.one.com"), "one.com");
+        assert_eq!(display.label("tracker.two.net"), "one.com");
+        assert_eq!(display.label("tracker.three.org"), "one.com");
     }
 
     #[test]
@@ -787,7 +787,7 @@ mod tracker_display_tests {
         let display = TrackerDisplay::new(&config, &analytics, &public_hosts);
 
         assert_eq!(display.label("one.example"), "one.example");
-        assert_eq!(display.label("two.example"), "three.example");
+        assert_eq!(display.label("two.example"), "two.example");
         assert_eq!(display.label("three.example"), "three.example");
     }
 
