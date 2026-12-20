@@ -197,6 +197,9 @@ html {
 .analysis button:hover {
   color: var(--primary);
 }
+.save-bar button:last-child:hover:not(:disabled) {
+  color: var(--primary-foreground);
+}
 .look {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
