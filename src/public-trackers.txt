@@ -133,3 +133,14 @@ t.213891.xyz
 85.159.231.214
 194.169.160.46
 94.23.207.177
+
+# Older public announce endpoints retained for classifying legacy tracker lists
+103.251.166.126
+107.189.4.235
+107.189.7.165
+185.243.218.213
+43.250.54.137
+54.36.179.216
+81.230.84.201
+tracker.srv00.com
+tracker.theoks.net
