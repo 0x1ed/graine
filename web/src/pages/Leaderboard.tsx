@@ -110,14 +110,14 @@ export function LeaderboardPage({
                   onSort={sortBy}
                   className="min-w-[260px] pl-2 pr-1"
                 />
-                <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="pl-1 pr-2" />
+                <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="w-[1%] whitespace-nowrap pl-1 pr-2" />
                 <SortableHead
                   label={t("Last activity")}
                   field="activity"
                   sort={sort}
                   onSort={sortBy}
                   initialDirection="desc"
-                  className="whitespace-nowrap pl-2 pr-1"
+                  className="w-[1%] whitespace-nowrap pl-2 pr-1"
                 />
                 <SortableHead
                   label={t("Net upload")}
@@ -126,7 +126,7 @@ export function LeaderboardPage({
                   onSort={sortBy}
                   initialDirection="desc"
                   numeric
-                  className="pl-1 pr-2"
+                  className="w-[1%] whitespace-nowrap pl-1 pr-2"
                 />
               </TableRow>
             </TableHeader>
@@ -136,7 +136,7 @@ export function LeaderboardPage({
                 const change = changes[torrent.hash];
                 return (
                   <TableRow key={torrent.hash} className="h-[60px]">
-                    <TableCell className="whitespace-nowrap font-mono text-xs">
+                    <TableCell className="w-[1%] whitespace-nowrap font-mono text-xs">
                       <span className="text-muted-foreground">{rank}</span>
                       {change !== undefined && change !== 0 && (
                         <span
@@ -153,7 +153,7 @@ export function LeaderboardPage({
                       )}
                     </TableCell>
                     <TableCell className="pl-2 pr-1">
-                      <div className="max-w-[500px] truncate font-medium" title={torrent.name}>
+                      <div className="w-full min-w-0 truncate font-medium" title={torrent.name}>
                         {torrent.name}
                       </div>
                       <div className="mt-1 max-w-[360px] text-xs text-muted-foreground">
@@ -161,14 +161,14 @@ export function LeaderboardPage({
                         {torrent.is_cross_seed ? ` · ${t("Cross-seed")}` : ""}
                       </div>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap pl-1 pr-2 text-sm text-muted-foreground">
+                    <TableCell className="w-[1%] whitespace-nowrap pl-1 pr-2 text-sm text-muted-foreground">
                       {displayCategory(torrent.category)}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap pl-2 pr-1 text-sm text-muted-foreground tabular-nums">
+                    <TableCell className="w-[1%] whitespace-nowrap pl-2 pr-1 text-sm text-muted-foreground tabular-nums">
                       {formatShortDate(torrent.timestamp, language)}
                     </TableCell>
                     <TableCell
-                      className={`whitespace-nowrap pl-1 pr-2 text-right font-mono tabular-nums ${net >= 0 ? "text-primary" : "text-destructive"}`}
+                      className={`w-[1%] whitespace-nowrap pl-1 pr-2 text-right font-mono tabular-nums ${net >= 0 ? "text-primary" : "text-destructive"}`}
                     >
                       {formatNetBytes(net)}
                     </TableCell>
