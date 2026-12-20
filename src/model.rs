@@ -202,7 +202,6 @@ pub(crate) struct DashboardMember {
     pub(crate) uploaded_bytes: u64,
     pub(crate) seeding_days: f64,
     pub(crate) inactive_days: f64,
-    pub(crate) freeleech_percent: Option<u8>,
     /// Contribution to the group's score before division by the common cost.
     pub(crate) adjusted_upload_per_day: f64,
 }
