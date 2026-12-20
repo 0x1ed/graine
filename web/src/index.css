@@ -909,3 +909,7 @@ html .tracker-editor {
     gap: 16px;
   }
 }
+
+html.dark[data-palette="plum"] body {
+  background: radial-gradient(ellipse at 80% 2%, var(--halo), transparent 38%) no-repeat var(--background);
+}
