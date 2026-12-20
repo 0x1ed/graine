@@ -35,6 +35,7 @@ export type HistorySnapshot = {
 export type DashboardMember = {
   hash?: string;
   name: string;
+  added_on?: number;
   tracker: string;
   category: string;
   is_cross_seed: boolean;
