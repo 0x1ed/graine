@@ -290,8 +290,7 @@ impl<'a> TrackerDisplay<'a> {
                     && domain.parse::<std::net::IpAddr>().is_err()
             })
             .collect();
-        let mut direct_pairs = BTreeSet::new();
-        let mut multi_domain_pairs = HashMap::<(String, String), usize>::new();
+        let mut pair_occurrences = HashMap::<(String, String), usize>::new();
 
         for torrent in &private_torrents {
             // Secondary announce URLs are not tracker identities on their own.
@@ -323,26 +322,16 @@ impl<'a> TrackerDisplay<'a> {
             }
 
             let domains: Vec<_> = domains.into_iter().collect();
-            if domains.len() == 2 {
-                direct_pairs.insert((domains[0].clone(), domains[1].clone()));
-            } else if domains.len() > 2 {
-                // A single multi-tracker torrent can contain unrelated trackers.
-                // For larger announce sets, require the same pair to co-occur
-                // in more than one independent torrent before grouping it.
-                for (index, left) in domains.iter().enumerate() {
-                    for right in domains.iter().skip(index + 1) {
-                        *multi_domain_pairs
-                            .entry((left.clone(), right.clone()))
-                            .or_default() += 1;
-                    }
+            for (index, left) in domains.iter().enumerate() {
+                for right in domains.iter().skip(index + 1) {
+                    *pair_occurrences
+                        .entry((left.clone(), right.clone()))
+                        .or_default() += 1;
                 }
             }
         }
 
-        for (left, right) in direct_pairs {
-            union_tracker_domains(&mut parents, &left, &right);
-        }
-        for ((left, right), occurrences) in multi_domain_pairs {
+        for ((left, right), occurrences) in pair_occurrences {
             if occurrences >= 2 {
                 union_tracker_domains(&mut parents, &left, &right);
             }
@@ -663,7 +652,11 @@ mod tracker_display_tests {
         );
         analytics.torrents.insert(
             "second".into(),
-            torrent("second", "tk.c411.tw", &["tk.c411.tw"], true),
+            torrent("second", "tk.c411.tw", &["c411.org", "tk.c411.tw"], true),
+        );
+        analytics.torrents.insert(
+            "third".into(),
+            torrent("third", "tk.c411.tw", &["tk.c411.tw"], true),
         );
 
         let config = config();
@@ -673,7 +666,7 @@ mod tracker_display_tests {
         assert_eq!(display.label("c411.org"), "c411.org");
         assert_eq!(display.label("tk.c411.tw"), "c411.org");
         assert_eq!(display.label("c411.tw"), "c411.org");
-        assert_eq!(display.torrent_label(&analytics.torrents["second"]), "c411.org");
+        assert_eq!(display.torrent_label(&analytics.torrents["third"]), "c411.org");
     }
 
     #[test]
@@ -685,11 +678,15 @@ mod tracker_display_tests {
         );
         analytics.torrents.insert(
             "second".into(),
-            torrent("second", "tk.c411.tw", &["tk.c411.tw", "other.example"], true),
+            torrent("second", "tk.c411.tw", &["c411.org", "tk.c411.tw"], true),
         );
         analytics.torrents.insert(
             "third".into(),
-            torrent("third", "other.example", &["other.example"], true),
+            torrent("third", "tk.c411.tw", &["tk.c411.tw", "other.example"], true),
+        );
+        analytics.torrents.insert(
+            "fourth".into(),
+            torrent("fourth", "other.example", &["tk.c411.tw", "other.example"], true),
         );
 
         let config = config();
@@ -708,7 +705,7 @@ mod tracker_display_tests {
         );
         analytics.torrents.insert(
             "second".into(),
-            torrent("second", "tk.c411.tw", &["tk.c411.tw"], true),
+            torrent("second", "tk.c411.tw", &["c411.org", "tk.c411.tw"], true),
         );
 
         let config: Config = toml::from_str(
@@ -759,6 +756,27 @@ mod tracker_display_tests {
         assert_eq!(display.label("tracker.one.com"), "one.com");
         assert_eq!(display.label("tracker.two.net"), "one.com");
         assert_eq!(display.label("tracker.three.org"), "one.com");
+    }
+
+
+    #[test]
+    fn a_single_two_domain_announce_pair_does_not_merge_trackers() {
+        let mut analytics = crate::model::AnalyticsState::default();
+        analytics.torrents.insert(
+            "first".into(),
+            torrent("first", "one.example", &["one.example", "two.example"], true),
+        );
+        analytics.torrents.insert(
+            "second".into(),
+            torrent("second", "two.example", &["two.example"], true),
+        );
+
+        let config = config();
+        let public_hosts = HashSet::new();
+        let display = TrackerDisplay::new(&config, &analytics, &public_hosts);
+
+        assert_eq!(display.label("one.example"), "one.example");
+        assert_eq!(display.label("two.example"), "two.example");
     }
 
     #[test]
