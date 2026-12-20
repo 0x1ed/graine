@@ -296,6 +296,7 @@ const french: Record<string, string> = {
   "day": "jour",
   "days": "jours",
   "Tracker performance": "Performances des trackers",
+  "All trackers hidden.": "Tous les trackers sont masqués.",
   "Period": "Période",
   "Metric": "Mesure",
   "All time": "Depuis le début",

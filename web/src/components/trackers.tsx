@@ -26,7 +26,7 @@ export function TrackerDot({ name }: { name: string }) {
 
 type TrackerMember = { hash?: string; tracker: string };
 
-export function TrackerLabel({ name, members }: { name: string; members?: TrackerMember[] }) {
+export function TrackerLabel({ name, members, focusable = true }: { name: string; members?: TrackerMember[]; focusable?: boolean }) {
   const { groups, torrentHosts } = useContext(TrackerContext);
   // A row without hash metadata must never imply every host in the group was used.
   const domains = members
@@ -42,7 +42,7 @@ export function TrackerLabel({ name, members }: { name: string; members?: Tracke
   const label = (
     <span
       className="inline-flex items-center whitespace-nowrap text-muted-foreground"
-      tabIndex={hasDetails ? 0 : undefined}
+      tabIndex={hasDetails && focusable ? 0 : undefined}
     >
       <TrackerDot name={name} />
       {name}
