@@ -1,6 +1,6 @@
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
-import { formatDate, formatNetBytes, netUpload } from "@/lib/format";
+import { formatDate, formatNetBytes, formatShortDate, netUpload } from "@/lib/format";
 import { countLabel, translate, useLanguage } from "@/lib/i18n";
 import type { DashboardData, PeriodKey } from "@/types";
 import { ArrowDown, ArrowUp } from "lucide-react";
@@ -108,15 +108,16 @@ export function LeaderboardPage({
                   field="name"
                   sort={sort}
                   onSort={sortBy}
-                  className="min-w-[260px]"
+                  className="min-w-[260px] pl-2 pr-1"
                 />
-                <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} />
+                <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="w-[1%] whitespace-nowrap pl-1 pr-2" />
                 <SortableHead
                   label={t("Last activity")}
                   field="activity"
                   sort={sort}
                   onSort={sortBy}
                   initialDirection="desc"
+                  className="w-[1%] whitespace-nowrap pl-2 pr-1"
                 />
                 <SortableHead
                   label={t("Net upload")}
@@ -125,6 +126,7 @@ export function LeaderboardPage({
                   onSort={sortBy}
                   initialDirection="desc"
                   numeric
+                  className="w-[1%] whitespace-nowrap pl-1 pr-2"
                 />
               </TableRow>
             </TableHeader>
@@ -150,23 +152,23 @@ export function LeaderboardPage({
                         </span>
                       )}
                     </TableCell>
-                    <TableCell>
-                      <div className="max-w-[400px] truncate font-medium" title={torrent.name}>
+                    <TableCell className="pl-2 pr-1">
+                      <div className="max-w-[500px] truncate font-medium" title={torrent.name}>
                         {torrent.name}
                       </div>
-                      <div className="mt-1 text-xs text-muted-foreground">
+                      <div className="mt-1 max-w-[360px] text-xs text-muted-foreground">
                         <TrackerLabel name={torrent.tracker} members={[torrent]} />
                         {torrent.is_cross_seed ? ` · ${t("Cross-seed")}` : ""}
                       </div>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">
+                    <TableCell className="w-[1%] whitespace-nowrap pl-1 pr-2 text-muted-foreground">
                       {displayCategory(torrent.category)}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-muted-foreground">
-                      {formatDate(torrent.timestamp, language)}
+                    <TableCell className="w-[1%] whitespace-nowrap pl-2 pr-1 text-muted-foreground tabular-nums">
+                      {formatShortDate(torrent.timestamp, language)}
                     </TableCell>
                     <TableCell
-                      className={`text-right font-mono tabular-nums ${net >= 0 ? "text-primary" : "text-destructive"}`}
+                      className={`w-[1%] whitespace-nowrap pl-1 pr-2 text-right font-mono tabular-nums ${net >= 0 ? "text-primary" : "text-destructive"}`}
                     >
                       {formatNetBytes(net)}
                     </TableCell>
