@@ -128,7 +128,11 @@ pub(crate) fn run_management_cycle(
     let acquisitions = database.load_acquisitions()?;
     let acquisition_discounts: HashMap<(&str, u64), u8> = acquisitions
         .iter()
-        .filter_map(|record| Some(((record.hash.as_str(), record.added_on?), record.discount)))
+        .filter_map(|record| {
+            record
+                .added_on
+                .map(|added_on| ((record.hash.as_str(), added_on), record.discount))
+        })
         .collect();
     let (analytics, current_activity) = track_analytics(&managed, analytics_state, &acquisitions);
     // Match the old JSONL persistence point: analytics and transfer deltas are committed before
