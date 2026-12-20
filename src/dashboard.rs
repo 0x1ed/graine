@@ -8,6 +8,7 @@ pub(crate) fn cluster_dashboard_row(
     tag: &str,
     cluster: &Cluster,
     is_dry: bool,
+    acquisition_discounts: &HashMap<(&str, u64), u8>,
 ) -> DashboardCluster {
     let mut torrent_names: Vec<String> = cluster
         .torrents
@@ -53,6 +54,9 @@ pub(crate) fn cluster_dashboard_row(
         seeding_days: torrent.seeding_time as f64 / crate::util::DAY_IN_SEC as f64,
         inactive_days: crate::util::now_unix().saturating_sub(torrent.last_activity) as f64
             / crate::util::DAY_IN_SEC as f64,
+        freeleech_percent: acquisition_discounts
+            .get(&(torrent.hash.as_str(), torrent.added_on))
+            .copied(),
         adjusted_upload_per_day: crate::storage::adjusted_upload_per_day(
             torrent,
             crate::util::now_unix(),
