@@ -131,30 +131,28 @@ function TrackerPerformance({
     <section className="space-y-3">
       <h2>{t("Tracker performance")}</h2>
       <div className="filter-bar">
-        <div className="justify-between">
-          <div className="flex flex-wrap items-center gap-3">
-            <PeriodFilter value={trackerPeriod} onChange={setTrackerPeriod} />
-            <Filter
-              label={t("Metric")}
-              value={trackerMetric}
-              onChange={setTrackerMetric}
-              options={TRACKER_METRICS.map((m) => [m.value, t(m.label)])}
-            />
-          </div>
-          <Button
-            type="button"
-            variant="link"
-            size="sm"
-            className={`h-7 shrink-0 px-2 whitespace-nowrap ${hasHiddenSeries ? "" : "invisible"}`}
-            disabled={!hasHiddenSeries}
-            onClick={() => setHiddenTrackers(new Set())}
-          >
-            {t("Show all")}
-          </Button>
-        </div>
+        <PeriodFilter value={trackerPeriod} onChange={setTrackerPeriod} />
+        <Filter
+          label={t("Metric")}
+          value={trackerMetric}
+          onChange={setTrackerMetric}
+          options={TRACKER_METRICS.map((m) => [m.value, t(m.label)])}
+        />
       </div>
       <Card>
         <CardContent className="performance pt-5">
+          <div className="col-span-full flex justify-end">
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              className={`h-7 shrink-0 px-2 whitespace-nowrap ${hasHiddenSeries ? "" : "invisible"}`}
+              disabled={!hasHiddenSeries}
+              onClick={() => setHiddenTrackers(new Set())}
+            >
+              {t("Show all")}
+            </Button>
+          </div>
           {trackerData.length === 0 || availableSeries.length === 0 ? (
             <EmptyState message={t("No tracker activity recorded for this period yet.")} />
           ) : (
