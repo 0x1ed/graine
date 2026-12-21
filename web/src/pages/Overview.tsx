@@ -1,5 +1,4 @@
 import { ByteTick } from "@/components/ByteTick";
-import { Button } from "@/components/ui/button";
 import { Filter } from "@/components/Filter";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatNetBytes, formatShortDate } from "@/lib/format";
@@ -175,29 +174,32 @@ function TrackerPerformance({
                   const last = trackerData[trackerData.length - 1];
                   const hidden = hiddenTrackers.has(name);
                   return (
-                    <Button
-                      key={name}
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      aria-pressed={!hidden}
-                      className={`h-7 px-2 text-xs ${hidden ? "opacity-40 hover:opacity-100" : ""}`}
-                      onClick={() =>
-                        setHiddenTrackers((current) => {
-                          const next = new Set(current);
-                          if (next.has(name)) next.delete(name);
-                          else next.add(name);
-                          return next;
-                        })
-                      }
-                    >
-                      <TrackerLabel name={name} focusable={false} />
+                    <div key={name} className="flex items-center gap-2 text-xs">
+                      <button
+                        type="button"
+                        aria-pressed={!hidden}
+                        className={`group inline-flex items-center rounded-sm outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${hidden ? "opacity-40 hover:opacity-100 focus-visible:opacity-100" : ""}`}
+                        onClick={() =>
+                          setHiddenTrackers((current) => {
+                            const next = new Set(current);
+                            if (next.has(name)) next.delete(name);
+                            else next.add(name);
+                            return next;
+                          })
+                        }
+                      >
+                        <TrackerLabel
+                          name={name}
+                          focusable={false}
+                          className="transition-colors group-hover:text-foreground group-focus-visible:text-foreground"
+                        />
+                      </button>
                       <span
                         className={`font-mono tabular-nums ${Number(last[name]) >= 0 ? "text-primary" : "text-destructive"}`}
                       >
                         {formatNetBytes(Number(last[name]))}
                       </span>
-                    </Button>
+                    </div>
                   );
                 })}
                 {hasHiddenSeries && (
