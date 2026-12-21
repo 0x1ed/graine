@@ -6,7 +6,7 @@ import { formatNetBytes, formatShortDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
 import { byteAxis, trackerColor } from "@/lib/tracker";
 import type { DashboardData, PeriodKey, TrackerMetric } from "@/types";
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   CartesianGrid,
   Line,
@@ -70,6 +70,7 @@ function TrackerPerformance({
   const t = (key: string) => translate(language, key);
   const { hidePublic } = useContext(TrackerContext);
   const [trackerLegendAtBottom, setTrackerLegendAtBottom] = useState(false);
+  const trackerLegendRef = useRef<HTMLDivElement>(null);
   const [hiddenTrackers, setHiddenTrackers] = useState<Set<string>>(() => {
     try {
       const stored = localStorage.getItem("graine-hidden-trackers");
@@ -124,7 +125,11 @@ function TrackerPerformance({
   const visibleSeries = availableSeries.filter((name) => !hiddenTrackers.has(name));
   const hasHiddenSeries = availableSeries.some((name) => hiddenTrackers.has(name));
   useEffect(() => {
-    setTrackerLegendAtBottom(false);
+    const element = trackerLegendRef.current;
+    setTrackerLegendAtBottom(
+      element !== null &&
+        element.scrollTop >= element.scrollHeight - element.clientHeight - 1,
+    );
   }, [trackerPeriod, trackerMetric, availableSeries.length]);
   const axis = byteAxis(trackerData.flatMap((point) => visibleSeries.map((name) => Number(point[name]))));
 
@@ -197,13 +202,17 @@ function TrackerPerformance({
                 </div>
               )}
               <div className="tracker-sidebar">
-                <div className={`tracker-legend mt-3 ${availableSeries.length > 8 && !trackerLegendAtBottom ? "has-overflow" : ""}`}
-                onScroll={(event) => {
-                  const element = event.currentTarget;
-                  setTrackerLegendAtBottom(
-                    element.scrollTop + element.clientHeight >= element.scrollHeight - 1,
-                  );
-                }}>
+                <div className="tracker-legend-wrap">
+                <div
+                  ref={trackerLegendRef}
+                  className="tracker-legend mt-3"
+                  onScroll={(event) => {
+                    const element = event.currentTarget;
+                    setTrackerLegendAtBottom(
+                      element.scrollTop >= element.scrollHeight - element.clientHeight - 1,
+                    );
+                  }}
+                >
                 {availableSeries.map((name) => {
                   const last = trackerData[trackerData.length - 1];
                   const hidden = hiddenTrackers.has(name);
@@ -236,6 +245,12 @@ function TrackerPerformance({
                     </button>
                   );
                 })}
+                </div>
+                {availableSeries.length > 8 && !trackerLegendAtBottom && (
+                  <div className="tracker-legend-cue" aria-hidden="true">
+                    ⌄
+                  </div>
+                )}
                 </div>
                 <div className="tracker-show-all">
             <Button
