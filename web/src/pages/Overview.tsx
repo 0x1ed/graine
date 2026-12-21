@@ -226,7 +226,7 @@ function TrackerPerformance({
                               return next;
                             })
                           }
-                          onPointerEnter={() => setActiveTracker(name)}
+                          onPointerMove={() => setActiveTracker(name)}
                           onPointerLeave={() => setActiveTracker(null)}
                           onFocus={() => setActiveTracker(name)}
                           onBlur={() => setActiveTracker(null)}
