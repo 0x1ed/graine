@@ -1,4 +1,5 @@
 import { ByteTick } from "@/components/ByteTick";
+import { Button } from "@/components/ui/button";
 import { Filter } from "@/components/Filter";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatNetBytes, formatShortDate } from "@/lib/format";
@@ -72,6 +73,7 @@ function TrackerPerformance({
   const [trackerLegendAtBottom, setTrackerLegendAtBottom] = useState(false);
   const trackerLegendRef = useRef<HTMLDivElement>(null);
   const [activeTracker, setActiveTracker] = useState<string | null>(null);
+  const [hiddenTrackers, setHiddenTrackers] = useState<Set<string>>(() => new Set());
   const periodData = periods[trackerPeriod] || EMPTY_PERIOD;
   const trackerNames = useMemo(
     () =>
@@ -107,8 +109,10 @@ function TrackerPerformance({
         (name.toLowerCase() === "public" || trackerData.some((point) => Number(point[name]) !== 0)),
     )
     .sort((a, b) => Number(lastPoint?.[b] ?? 0) - Number(lastPoint?.[a] ?? 0));
-  const hoveredTracker = activeTracker && availableSeries.includes(activeTracker) ? activeTracker : null;
-  const visibleSeries = hoveredTracker ? [hoveredTracker] : availableSeries;
+  const shownSeries = availableSeries.filter((name) => !hiddenTrackers.has(name));
+  const hoveredTracker = activeTracker && shownSeries.includes(activeTracker) ? activeTracker : null;
+  const visibleSeries = hoveredTracker ? [hoveredTracker] : shownSeries;
+  const hasHiddenSeries = hiddenTrackers.size > 0;
   const updateTrackerLegend = useCallback((element: HTMLDivElement) => {
     const maxScroll = element.scrollHeight - element.clientHeight;
     const hasOverflow = maxScroll > 1;
@@ -208,12 +212,20 @@ function TrackerPerformance({
                     {availableSeries.map((name) => {
                       const last = trackerData[trackerData.length - 1];
                       return (
-                        <div
+                        <button
                           key={name}
-                          tabIndex={0}
-                          role="group"
+                          type="button"
+                          aria-pressed={!hiddenTrackers.has(name)}
                           aria-label={`${name}: ${formatNetBytes(Number(last[name]))}`}
                           className="tracker-legend-row group flex cursor-pointer items-center gap-2 text-left text-xs outline-none"
+                          onClick={() =>
+                            setHiddenTrackers((current) => {
+                              const next = new Set(current);
+                              if (next.has(name)) next.delete(name);
+                              else next.add(name);
+                              return next;
+                            })
+                          }
                           onPointerEnter={() => setActiveTracker(name)}
                           onPointerLeave={() => setActiveTracker(null)}
                           onFocus={() => setActiveTracker(name)}
@@ -223,14 +235,14 @@ function TrackerPerformance({
                             name={name}
                             focusable={false}
                             showTooltip={false}
-                            className="transition-colors group-hover:text-foreground group-focus-visible:underline"
+                            className={`transition-colors group-hover:text-foreground group-focus-visible:underline ${hiddenTrackers.has(name) ? "opacity-40" : ""}`}
                           />
                           <span
-                            className={`font-mono tabular-nums ${Number(last[name]) >= 0 ? "text-primary" : "text-destructive"}`}
+                            className={`font-mono tabular-nums ${Number(last[name]) >= 0 ? "text-primary" : "text-destructive"} ${hiddenTrackers.has(name) ? "opacity-40" : ""}`}
                           >
                             {formatNetBytes(Number(last[name]))}
                           </span>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -238,7 +250,19 @@ function TrackerPerformance({
                     ⌄
                   </div>
                 </div>
-
+                {hasHiddenSeries && (
+                  <div className="tracker-show-all">
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      className="h-7 shrink-0 px-2 whitespace-nowrap"
+                      onClick={() => setHiddenTrackers(new Set())}
+                    >
+                      {t("Show all")}
+                    </Button>
+                  </div>
+                )}
               </div>
             </>
           )}
