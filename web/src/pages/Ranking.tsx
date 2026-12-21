@@ -398,26 +398,26 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
                 key={member.hash ?? `${member.tracker}-${index}`}
                 className="border-b border-border/50 last:border-0"
               >
-              <td className="px-3 py-2">
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-medium leading-5" title={member.name}>
-                    {member.name}
+                <td className="px-3 py-2">
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-medium leading-5" title={member.name}>
+                      {member.name}
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                      <TrackerLabel name={member.tracker} members={allMembers} />
+                      {member.is_cross_seed && <span>{t("Cross-seed")}</span>}
+                    </div>
                   </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                    <TrackerLabel name={member.tracker} members={cluster.members ?? []} />
-                    {member.is_cross_seed && <span>{t("Cross-seed")}</span>}
-                  </div>
-                </div>
-              </td>
-              <td className="whitespace-nowrap px-3 py-2 text-right text-xs tabular-nums text-muted-foreground">
-                {formatActivityDate(member.last_activity, language)}
-              </td>
-              <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-xs tabular-nums">
-                {formatBytes(member.uploaded_bytes)}
-              </td>
-              <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-xs tabular-nums text-muted-foreground">
-                {scoreShare === null || scoreShare === undefined ? "—" : `${decimal(scoreShare, 1)}%`}
-              </td>
+                </td>
+                <td className="whitespace-nowrap px-3 py-2 text-right text-xs tabular-nums text-muted-foreground">
+                  {formatActivityDate(member.last_activity, language)}
+                </td>
+                <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-xs tabular-nums">
+                  {formatBytes(member.uploaded_bytes)}
+                </td>
+                <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-xs tabular-nums text-muted-foreground">
+                  {scoreShare == null ? "—" : `${decimal(scoreShare, 1)}%`}
+                </td>
               </tr>
             );
           })}
@@ -430,7 +430,7 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
         {cluster.tracker_hosts
           .filter((name) => !hidePublic || !isPublic(name))
           .map((name) => (
-            <TrackerLabel key={name} name={name} members={cluster.members ?? []} />
+            <TrackerLabel key={name} name={name} members={allMembers} />
           ))}
       </div>
       <div>{countLabel(language, cluster.torrent_count, "torrent", "torrents")}</div>
