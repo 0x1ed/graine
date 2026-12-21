@@ -191,7 +191,7 @@ function TrackerPerformance({
                         strokeWidth={2}
                         dot={false}
                         activeDot={{ r: 4 }}
-                        animationDuration={140}
+                        animationDuration={500}
                         animationEasing="linear"
                       />
                     ))}
