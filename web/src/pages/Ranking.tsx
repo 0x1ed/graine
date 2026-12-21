@@ -374,12 +374,14 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                 <TrackerLabel name={member.tracker} members={cluster.members ?? []} />
                 {member.is_cross_seed && <span>{t("Cross-seed")}</span>}
-                <span>{t("Last activity")}: {formatShortDate(member.last_activity, language)}</span>
               </div>
             </div>
             <div className="shrink-0 text-right">
               <div className="whitespace-nowrap font-mono text-sm tabular-nums text-foreground">
                 {formatBytes(member.uploaded_bytes)}
+              </div>
+              <div className="mt-0.5 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+                {t("Last activity")}: {formatShortDate(member.last_activity, language)}
               </div>
             </div>
           </div>
