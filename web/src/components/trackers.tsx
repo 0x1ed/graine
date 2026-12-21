@@ -32,7 +32,7 @@ export function CrossSeedIndicator() {
 }
 
 export function DeletedIndicator() {
-  const label = translate(useLanguage(), "No longer present");
+  const label = translate(useLanguage(), "Deleted");
   return (
     <Hint label={label}>
       <span

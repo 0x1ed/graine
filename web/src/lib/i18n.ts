@@ -156,6 +156,7 @@ const french: Record<string, string> = {
   "Not enough data": "Données insuffisantes",
   "Click to sort": "Cliquer pour trier",
   "Profitable": "Rentables",
+  "Deleted": "Supprimé",
   "No longer present": "Supprimé",
   "Median upload/day": "Envoi médian/jour",
   "Median net": "Net médian",
