@@ -365,7 +365,7 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
       const inactiveDays = Math.max(0, now - member.last_activity) / 86_400;
       return member.uploaded_bytes / (1 + inactiveDays / 30);
     });
-    const total = weighted.reduce((sum, value) => sum + (value ?? 0), 0);
+    const total = weighted.reduce<number>((sum, value) => sum + (value ?? 0), 0);
     return new Map(
       allMembers.map((member, index) => [
         member,
@@ -406,7 +406,12 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
                     </div>
                     <div className="torrent-meta mt-0.5 flex flex-wrap items-center text-muted-foreground">
                       <TrackerLabel name={member.tracker} members={allMembers} />
-                      {member.is_cross_seed && <span className="ml-1.5">· {t("Cross-seed")}</span>}
+                      {member.is_cross_seed && (
+                        <>
+                          <span className="cross-seed-separator" aria-hidden="true">·</span>
+                          <span>{t("Cross-seed")}</span>
+                        </>
+                      )}
                     </div>
                   </div>
                 </td>
@@ -420,11 +425,19 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
                   {scoreShare == null ? (
                     "—"
                   ) : (
-                    <div className="score-share">
+                    <div
+                      className="score-share"
+                      role="meter"
+                      aria-label={t("Score share")}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.min(100, Math.max(0, scoreShare))}
+                      aria-valuetext={`${decimal(scoreShare, 1)}%`}
+                      title={`${decimal(scoreShare, 1)}%`}
+                    >
                       <span className="score-share-track" aria-hidden="true">
                         <span className="score-share-fill" style={{ width: `${Math.min(100, Math.max(0, scoreShare))}%` }} />
                       </span>
-                      <span className="score-share-value">{decimal(scoreShare, 1)}%</span>
                     </div>
                   )}
                 </td>

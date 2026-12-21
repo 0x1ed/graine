@@ -940,51 +940,62 @@ html.dark[data-palette="plum"] .dashboard-content-layer {
 
 
 .cluster-details-table th {
-  height: 30px;
-  padding: 6px 10px;
+  height: 34px;
+  padding: 8px 12px;
   background: transparent;
   border-bottom: 1px solid var(--border);
   color: var(--muted-foreground);
-  font-size: 11px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 550;
   letter-spacing: 0;
   text-transform: none;
+  text-align: left;
 }
 
 .cluster-details-table td {
-  padding: 10px;
-  font-size: 12px;
-  line-height: 17px;
+  padding: 12px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .cluster-details-table .torrent-name {
-  font-size: 12px;
-  line-height: 17px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 550;
 }
 
 .cluster-details-table .torrent-meta {
   gap: 0;
-  font-size: 11px;
-  line-height: 15px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.cluster-details-table .cross-seed-separator {
+  display: inline-flex;
+  flex: 0 0 12px;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  margin-inline: 3px 4px;
+  font-size: 15px;
+  line-height: 1;
+  transform: translateY(-1px);
 }
 
 .cluster-details-table .metric {
-  font-size: 12px;
-  line-height: 17px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .cluster-details-table .score-share {
   display: flex;
-  align-items: center;
   justify-content: flex-end;
-  gap: 8px;
 }
 
 .cluster-details-table .score-share-track {
   display: block;
-  width: 48px;
-  height: 5px;
+  width: 72px;
+  height: 8px;
   overflow: hidden;
   border-radius: 999px;
   background: var(--border);
@@ -997,17 +1008,8 @@ html.dark[data-palette="plum"] .dashboard-content-layer {
   background: var(--primary);
 }
 
-.cluster-details-table .score-share-value {
-  width: 39px;
-  text-align: right;
-}
-
 html tr[data-ranking-details] > td {
   padding-block: 14px;
-}
-
-.cluster-details-table th {
-  text-align: left;
 }
 
 .cluster-details-table th.text-right {
