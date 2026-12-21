@@ -4,8 +4,9 @@ use axum::{
     Json, Router,
     body::Body,
     extract::{Path, Query, State},
-    http::{Response, StatusCode, header::{CACHE_CONTROL, CONTENT_TYPE}},
-    response::IntoResponse,
+    http::{Response, StatusCode, HeaderValue, header::{CACHE_CONTROL, CONTENT_TYPE, SET_COOKIE}},
+    middleware::{self, Next},
+    response::{IntoResponse, Redirect},
     routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
@@ -39,9 +40,12 @@ struct AppState {
     runner: Arc<Semaphore>,
     status: Arc<Mutex<RunStatus>>,
     startup_connections: watch::Sender<BTreeMap<String, serde_json::Value>>,
+    auth: Option<Arc<crate::auth::AuthRuntime>>,
+    oidc_flows: Arc<Mutex<std::collections::HashMap<String, crate::auth::OidcFlow>>>,
 }
 
 pub(crate) async fn run(config: Config, config_path: PathBuf, database: Database) -> Result<()> {
+    let auth = crate::auth::AuthRuntime::load(&config.auth)?.map(Arc::new);
     let can_run = config.apply || config.fixture_path.is_some();
     let interval_seconds = config.interval_seconds;
     let (schedule, mut schedule_changes) = watch::channel(interval_seconds);
@@ -52,6 +56,8 @@ pub(crate) async fn run(config: Config, config_path: PathBuf, database: Database
         schedule,
         runner: Arc::new(Semaphore::new(1)),
         startup_connections: watch::channel(BTreeMap::new()).0,
+        auth,
+        oidc_flows: Arc::new(Mutex::new(std::collections::HashMap::new())),
         status: Arc::new(Mutex::new(RunStatus {
             can_run,
             running: false,
@@ -67,21 +73,32 @@ pub(crate) async fn run(config: Config, config_path: PathBuf, database: Database
         .await
         .with_context(|| format!("cannot bind Axum server to {listen}"))?;
 
-    let api = Router::new()
-        .route("/api/health", get(health))
+    let protected_api = Router::new()
         .route("/api/dashboard", get(dashboard))
         .route("/api/run/status", get(run_status))
         .route("/api/run", post(manual_run))
         .route("/api/runs", get(run_history))
         .route("/api/autobrr", get(autobrr_data))
-        .route("/api/webhooks/autobrr", post(autobrr_hook))
-        .route("/api/webhooks/{origin}", post(arr_hook))
         .route("/api/trackers", get(trackers).post(set_tracker_alias))
         .route("/api/settings", get(settings).post(set_settings))
         .route("/api/integrations/{name}", post(integration))
         .route("/api/integrations/status/{name}", get(startup_connection))
         .route("/api/qbittorrent/test", post(test_qbittorrent))
+        .route_layer(middleware::from_fn_with_state(state.clone(), require_auth))
         .with_state(state.clone());
+
+    let public_api = Router::new()
+        .route("/api/health", get(health))
+        .route("/api/auth/status", get(auth_status))
+        .route("/api/auth/login", post(auth_login))
+        .route("/api/auth/logout", post(auth_logout))
+        .route("/auth/oidc/start", get(oidc_start))
+        .route("/auth/oidc/callback", get(oidc_callback))
+        .route("/api/webhooks/autobrr", post(autobrr_hook))
+        .route("/api/webhooks/{origin}", post(arr_hook))
+        .with_state(state.clone());
+
+    let api = public_api.merge(protected_api);
 
     let index_file = config.web_dir.join("index.html");
     let static_files = ServeDir::new(&config.web_dir)
@@ -272,6 +289,231 @@ async fn run_history(
 
 async fn health() -> Json<serde_json::Value> {
     Json(json!({ "status": "ok" }))
+}
+
+async fn require_auth(
+    State(state): State<AppState>,
+    request: axum::http::Request<Body>,
+    next: Next,
+) -> Response<Body> {
+    if state.auth.as_ref().is_some_and(|auth| !auth.authenticated(request.headers())) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "authentication_required" })),
+        ).into_response();
+    }
+    next.run(request).await
+}
+
+async fn auth_status(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+) -> impl IntoResponse {
+    let auth = state.auth.as_ref();
+    (
+        [(CACHE_CONTROL, "no-store")],
+        Json(json!({
+            "enabled": auth.is_some(),
+            "authenticated": auth.map_or(true, |auth| auth.authenticated(&headers)),
+            "local_enabled": auth.is_some_and(|auth| auth.local_enabled()),
+            "oidc_enabled": auth.is_some_and(|auth| auth.oidc_enabled()),
+        })),
+    )
+}
+
+#[derive(Deserialize)]
+struct AuthLoginInput {
+    username: String,
+    password: String,
+}
+
+async fn auth_login(
+    State(state): State<AppState>,
+    Json(input): Json<AuthLoginInput>,
+) -> Response<Body> {
+    let Some(auth) = &state.auth else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if !auth.local_login_valid(&input.username, &input.password) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "invalid_credentials" })),
+        ).into_response();
+    }
+
+    match auth.session_cookie(&input.username, &input.username) {
+        Ok(cookie) => {
+            let mut response = StatusCode::NO_CONTENT.into_response();
+            match HeaderValue::from_str(&cookie) {
+                Ok(value) => {
+                    response.headers_mut().insert(SET_COOKIE, value);
+                    response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+                    response
+                }
+                Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            }
+        }
+        Err(error) => {
+            tracing::error!(error = ?error, "cannot create local authentication session");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+async fn auth_logout(State(state): State<AppState>) -> Response<Body> {
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    if let Some(auth) = &state.auth {
+        if let Ok(value) = HeaderValue::from_str(&auth.clear_session_cookie()) {
+            response.headers_mut().insert(SET_COOKIE, value);
+        }
+    }
+    response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+#[derive(Deserialize)]
+struct OidcStartQuery {
+    prompt: Option<String>,
+}
+
+async fn oidc_start(
+    State(state): State<AppState>,
+    Query(query): Query<OidcStartQuery>,
+) -> Response<Body> {
+    let Some(auth) = state.auth.clone() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if !auth.oidc_enabled() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let prompt_none = match query.prompt.as_deref() {
+        Some("none") => true,
+        None | Some("login") => false,
+        _ => return StatusCode::BAD_REQUEST.into_response(),
+    };
+
+    let worker_auth = auth.clone();
+    let result = task::spawn_blocking(move || worker_auth.begin_oidc(prompt_none)).await;
+    let (url, flow) = match result {
+        Ok(Ok(value)) => value,
+        Ok(Err(error)) => {
+            tracing::warn!(error = ?error, "cannot start OIDC login");
+            return oidc_login_error(&auth);
+        }
+        Err(error) => {
+            tracing::error!(error = %error, "OIDC start task failed");
+            return oidc_login_error(&auth);
+        }
+    };
+
+    let state_value = flow.state().to_owned();
+    let cookie = auth.oidc_state_cookie(&state_value);
+    let mut flows = state.oidc_flows.lock().await;
+    let now = crate::util::now_unix();
+    flows.retain(|_, flow| now.saturating_sub(flow.created_at()) <= 600);
+    while flows.len() >= 64 {
+        let oldest = flows.iter()
+            .min_by_key(|(_, flow)| flow.created_at())
+            .map(|(state, _)| state.clone());
+        if let Some(oldest) = oldest {
+            flows.remove(&oldest);
+        } else {
+            break;
+        }
+    }
+    flows.insert(state_value, flow);
+    drop(flows);
+
+    let mut response = Redirect::temporary(&url).into_response();
+    match HeaderValue::from_str(&cookie) {
+        Ok(value) => {
+            response.headers_mut().insert(SET_COOKIE, value);
+            response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            response
+        }
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct OidcCallbackQuery {
+    code: Option<String>,
+    state: Option<String>,
+    error: Option<String>,
+}
+
+async fn oidc_callback(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    Query(query): Query<OidcCallbackQuery>,
+) -> Response<Body> {
+    let Some(auth) = state.auth.clone() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if !auth.oidc_enabled() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+
+    let state_cookie = auth.oidc_state_from_headers(&headers);
+    let Some(state_value) = query.state else {
+        return oidc_login_error(&auth);
+    };
+    if state_cookie.as_deref() != Some(state_value.as_str()) {
+        return oidc_login_error(&auth);
+    }
+    let flow = state.oidc_flows.lock().await.remove(&state_value);
+    let Some(flow) = flow else {
+        return oidc_login_error(&auth);
+    };
+    if query.error.is_some() {
+        return oidc_login_error(&auth);
+    }
+    let Some(code) = query.code else {
+        return oidc_login_error(&auth);
+    };
+
+    let worker_auth = auth.clone();
+    let result = task::spawn_blocking(move || worker_auth.complete_oidc(flow, &code)).await;
+    match result {
+        Ok(Ok((username, subject))) => {
+            match auth.session_cookie(&username, &subject) {
+                Ok(cookie) => {
+                    let mut response = Redirect::to("/").into_response();
+                    if let Ok(value) = HeaderValue::from_str(&cookie) {
+                        response.headers_mut().append(SET_COOKIE, value);
+                    } else {
+                        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+                    }
+                    if let Ok(value) = HeaderValue::from_str(&auth.clear_oidc_state_cookie()) {
+                        response.headers_mut().append(SET_COOKIE, value);
+                    }
+                    response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+                    response
+                }
+                Err(error) => {
+                    tracing::error!(error = ?error, "cannot create OIDC authentication session");
+                    oidc_login_error(&auth)
+                }
+            }
+        }
+        Ok(Err(error)) => {
+            tracing::warn!(error = ?error, "OIDC login failed");
+            oidc_login_error(&auth)
+        }
+        Err(error) => {
+            tracing::error!(error = %error, "OIDC callback task failed");
+            oidc_login_error(&auth)
+        }
+    }
+}
+
+fn oidc_login_error(auth: &crate::auth::AuthRuntime) -> Response<Body> {
+    let mut response = Redirect::to("/?login=1&auth_error=1").into_response();
+    if let Ok(value) = HeaderValue::from_str(&auth.clear_oidc_state_cookie()) {
+        response.headers_mut().insert(SET_COOKIE, value);
+    }
+    response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 async fn dashboard(State(state): State<AppState>) -> Response<Body> {

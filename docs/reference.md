@@ -45,6 +45,7 @@ Copy [`config.example.toml`](../config.example.toml) and adjust it. By default t
 | `[autobrr]`, `[sonarr]`, `[radarr]` | Optional integration addresses and API key files |
 | `database_path` | Persistent SQLite database path |
 | `listen` / `web_dir` | Axum bind address and compiled React directory |
+| `[auth]` | Optional local password and/or OIDC authentication; requires a persistent session secret |
 | `fixture_path` | Optional local JSON fixture; always read-only, never connects to qBittorrent |
 
 ```sh
@@ -57,6 +58,36 @@ Copy [`config.example.toml`](../config.example.toml) and adjust it. By default t
 # Preview once, with apply = false in the configuration
 ./target/release/graine --config ./config.toml --once
 ```
+
+
+### Authentication
+
+Authentication is disabled when the `[auth]` section is omitted. When enabled, all dashboard API routes require a valid session. `/api/health` and the inbound `/api/webhooks/*` acquisition endpoints remain public.
+
+Set `auth.session_secret_file` to a persistent secret file containing at least 32 random bytes. Sessions are signed, HTTP-only, SameSite=Lax cookies with a 12-hour lifetime. `cookie_secure` defaults to true and should stay enabled behind HTTPS; disable it only for local HTTP development.
+
+Configure `[auth.local]` with a username and a password file, or configure `[auth.oidc]` with the provider issuer, client ID, client-secret file and exact callback URL. Both can be enabled together. The login page attempts OIDC with `prompt=none` first, allowing an existing identity-provider session to sign in without another prompt; when the provider has no active session, the normal login form and OIDC button are shown. OIDC uses authorization code flow with PKCE and validates the ID token signature, issuer, audience, expiry, state and nonce. RS256, ES256 and EdDSA signing keys are supported.
+
+For an OIDC provider that allows multiple users, set `allowed_subjects` to the permitted subject IDs or enforce access restrictions at the provider. An empty list trusts any account authenticated by the configured issuer. Register `redirect_url` exactly as `https://your-graine-host/auth/oidc/callback` in the provider. Pocket ID can be used as the issuer; create a dedicated OIDC client for Graine rather than reusing oauth2-proxy's client credentials.
+
+```toml
+[auth]
+session_secret_file = "/run/secrets/graine-session-secret"
+cookie_secure = true
+
+[auth.local]
+username = "admin"
+password_file = "/run/secrets/graine-password"
+
+[auth.oidc]
+issuer_url = "https://id.example.org"
+client_id = "graine"
+client_secret_file = "/run/secrets/graine-oidc-client-secret"
+redirect_url = "https://graine.example.org/auth/oidc/callback"
+allowed_subjects = ["your-provider-subject"]
+```
+
+Generate the session secret with `openssl rand -base64 48`. Keep the password, session secret and OIDC client secret outside the repository and readable only by the Graine process. With an external reverse-proxy SSO layer, the proxy can remain enabled; Graine's OIDC silent sign-in reuses the provider session.
 
 ### SQLite and backups
 
@@ -112,7 +143,10 @@ For deployment, the [Dockerfile](../Dockerfile) builds both the frontend and Rus
 
 | Endpoint | Function |
 | --- | --- |
-| `GET /api/health` | Health check |
+| `GET /api/health` | Public health check |
+| `GET /api/auth/status` | Authentication status |
+| `POST /api/auth/login` / `POST /api/auth/logout` | Local sign-in and sign-out |
+| `GET /auth/oidc/start` / `GET /auth/oidc/callback` | OIDC authorization flow |
 | `GET /api/dashboard` | Latest dashboard payload |
 | `GET /api/run/status` | Worker activity and last result |
 | `POST /api/run` | Start a manual cycle; `202` accepted or `409` if one is running |

@@ -37,3 +37,21 @@ username = "admin"
 # [[trackers]]
 # name = "C411"
 # hosts = ["c411.org", "tk.c411.tw"]
+
+# Optional dashboard authentication. When omitted, access remains unauthenticated.
+# Configure either or both methods. Keep secret files readable only by the Graine process.
+#
+# [auth]
+# session_secret_file = "/run/secrets/graine-session-secret" # At least 32 random bytes.
+# cookie_secure = true # Set false only for local HTTP development.
+#
+# [auth.local]
+# username = "admin"
+# password_file = "/run/secrets/graine-password"
+#
+# [auth.oidc]
+# issuer_url = "https://id.example.org"
+# client_id = "graine"
+# client_secret_file = "/run/secrets/graine-oidc-client-secret"
+# redirect_url = "https://graine.example.org/auth/oidc/callback"
+# allowed_subjects = ["<OIDC subject>"] # Optional; empty accepts any user authenticated by the issuer.

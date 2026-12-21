@@ -286,7 +286,9 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "base64",
  "psl",
+ "ring",
  "rusqlite",
  "serde",
  "serde_json",

@@ -126,6 +126,8 @@ pub(crate) struct Config {
     #[serde(default)]
     pub(crate) qbittorrent: QbittorrentConfig,
     #[serde(default)]
+    pub(crate) auth: crate::auth::AuthConfig,
+    #[serde(default)]
     pub(crate) autobrr: IntegrationConfig,
     #[serde(default)]
     pub(crate) sonarr: IntegrationConfig,
@@ -191,6 +193,7 @@ impl Config {
     }
 
     pub(crate) fn validate(&self) -> Result<(), String> {
+        self.auth.validate()?;
         if self.low_watermark >= self.high_watermark
             || !(0.0..=1.0).contains(&self.low_watermark)
             || !(0.0..=1.0).contains(&self.high_watermark)
