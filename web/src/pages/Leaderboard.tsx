@@ -1,6 +1,6 @@
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
-import { formatDate, formatNetBytes, formatShortDate, netUpload } from "@/lib/format";
+import { formatActivityDate, formatDate, formatNetBytes, netUpload } from "@/lib/format";
 import { countLabel, translate, useLanguage } from "@/lib/i18n";
 import type { DashboardData, PeriodKey } from "@/types";
 import { ArrowDown, ArrowUp } from "lucide-react";
@@ -165,7 +165,7 @@ export function LeaderboardPage({
                       {displayCategory(torrent.category)}
                     </TableCell>
                     <TableCell className="whitespace-nowrap px-3 text-sm text-muted-foreground tabular-nums">
-                      {formatShortDate(torrent.timestamp, language)}
+                      {formatActivityDate(torrent.timestamp, language)}
                     </TableCell>
                     <TableCell
                       className={`whitespace-nowrap px-3 text-right font-mono tabular-nums ${net >= 0 ? "text-primary" : "text-destructive"}`}
