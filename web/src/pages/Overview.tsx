@@ -132,9 +132,11 @@ function TrackerPerformance({
                       minTickGap={35}
                       tickMargin={12}
                       height={34}
-                      tick={(props: { x?: number; y?: number; payload?: { value: string }; index?: number }) => {
-                        const { x = 0, y = 0, payload, index = 0 } = props;
-                        if (index === 0 || index === trackerData.length - 1) return null;
+                      tick={(props: { x?: number; y?: number; payload?: { value: string } }) => {
+                        const { x = 0, y = 0, payload } = props;
+                        const firstDate = trackerData[0]?.date;
+                        const lastDate = trackerData[trackerData.length - 1]?.date;
+                        if (payload?.value === firstDate || payload?.value === lastDate) return <g />;
                         return (
                           <text x={x} y={y + 12} fill="var(--muted-foreground)" fontSize={12} textAnchor="middle">
                             {payload?.value}
