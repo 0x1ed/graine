@@ -1,63 +1,61 @@
-# graine — contributor guidance
+# Graine — contributor notes
 
-## Overview
+## Purpose
 
-Graine is a Rust service with an Axum API and React dashboard. Rust is the source of truth for qBittorrent management, ranking, filesystem metadata and SQLite persistence. The frontend renders Rust-provided data and does not implement domain calculations. Tracker aliases and display groups are applied on read, never to eviction decisions.
+Graine is a qBittorrent retention manager for ratio-focused libraries. The goal is to keep clusters that earn the most upload for the reclaimable storage they occupy, then make room by removing lower-yield clusters only when disk pressure requires it. Do not treat it as a generic age-based torrent cleaner.
+
+Rust owns qBittorrent management, filesystem accounting, ranking and SQLite persistence. The React frontend displays Rust-provided results; keep domain calculations out of the frontend.
+
+## Retention behaviour
+
+1. Manage only completed torrents in configured categories; `.cross` variants are included automatically.
+2. Group torrents that share file inodes. A cluster, including its cross-seeds, is the unit of ranking and deletion.
+3. Cluster cost is the logical size of unique inodes whose hardlinks are all accounted for inside the cluster. Count each inode once. Files with external hardlinks are not reclaimable by deleting that cluster.
+4. Grace protects a cluster while any original (non-cross-seed) has seeded for less than `grace_days). If there are no originals, consider all members. The least-seeded original determines the remaining grace.
+5. Higher scores are kept first. The current score is the sum of each member's lifetime uploaded bytes discounted by `1 + inactive_days / 30`, divided by the cluster's reclaimable logical bytes. Seeding duration affects grace, not score. Zero-cost clusters have an infinite score and are never evicted.
+6. Eviction starts only above `high_watermark`, proceeds from the lowest-ranked eligible cluster, and stops at `low_watermark` or when no eligible clusters remain. Grace and zero-cost clusters are skipped.
+7. Keep storage facts separate from score presentation: never change a positive reclaimable cost into zero or invent a fixed byte threshold for “negligible” data. Any score normalization must leave reported cost and eviction estimates based on actual reclaimable bytes.
+8. `df` measures filesystem-wide usage. Cluster cost is a logical estimate, not a promise of physical blocks freed; hardlinks are deduplicated, while reflinks, compression and snapshots can affect physical space.
 
 ## Source layout
 
-- `src/config.rs`: TOML schema, validation, tracker/category matching.
-- `src/model.rs`: domain and serialized API types; maintain compatibility with stored SQLite JSON.
-- `src/qbittorrent.rs`: HTTP integration and read-only local fixture mode.
-- `src/storage.rs`: filesystem metadata, hardlink clustering and score.
-- `src/autobrr.rs`: acquisition webhooks, freeleech and seven-day observations.
-- `src/analytics.rs`: persisted counters and time-period statistics.
-- `src/engine.rs`: one management cycle, grace, ranking and eviction decisions.
+- `src/config.rs`: TOML schema, validation, tracker and category matching.
+- `src/model.rs`: domain and serialized API types; preserve compatibility with stored SQLite JSON.
+- `src/qbittorrent.rs`: qBittorrent API and local fixture mode.
+- `src/storage.rs`: file metadata, hardlink clustering and score.
+- `src/engine.rs`: management cycle, ranking, grace and eviction.
+- `src/autobrr.rs`, `src/autobrr/`: acquisition webhooks and release observations.
+- `src/analytics.rs`: persisted transfer counters and time-period statistics.
 - `src/db.rs`: SQLite schema, run records and history pagination.
-- `src/dashboard.rs`: Rust-domain-to-dashboard serialization.
+- `src/dashboard.rs`: domain-to-dashboard serialization.
 - `src/server.rs`: Axum endpoints, worker scheduling and frontend serving.
-- `web/src/`: React dashboard, translation and design system.
-- `deploy/`: portable Docker Compose example.
+- `web/src/`: React dashboard, translations and shared UI.
+- `deploy/`: Docker Compose example.
 
-## Retention rules
+## Data and safety
 
-1. Manage only completed torrents in configured categories (including `.cross` variants).
-2. Group all torrents sharing inodes; deletion is **per cluster** and must account for cross-seeds sharing hardlinks.
-3. Cost is the **logical size** of uniquely reclaimable inodes, excluding data with external hardlinks. Never count the same inode multiple times. `df` is used separately to observe filesystem usage and watermarks, not to attribute a per-torrent deletion size.
-4. Grace protection applies to originals; use all members only if no original exists. The least-seeded anchor determines the remaining grace period.
-5. Best-first order: grace, then score. Eviction proceeds in reverse order, skipping grace and zero-cost clusters.
-6. The score sums each torrent's uploaded bytes / max(seeding days, 1) weighted by `1/(1+inactive_days/7)` and divides by cluster cost. Preserve this unless a feature explicitly requires change.
-7. `apply = false` and fixture mode must never issue deletion commands or provision remote webhooks. Explicit previews do not persist transfer analytics. Incoming acquisition webhooks may write local data. Fixture files must stay within its local disk root.
-8. Scheduled and manually triggered runs share a single execution guard; the default interval is 3600 seconds.
+- SQLite owns analytics, events, disk history, deletion batches, management runs, period baselines and the latest dashboard. Do not reintroduce JSON/JSONL persistence.
+- Acquisition metadata comes only from live webhooks. Do not backfill it from release history or parse torrent names. Match by hash and addition time; missing freeleech data means normal.
+- Preserve deserialization defaults and aliases for older SQLite records.
+- `apply = false` and fixture mode must never issue deletion commands or provision remote webhooks. Dry previews do not persist transfer analytics. Incoming acquisition webhooks may write local data. Fixture files must stay within their local disk root.
+- Scheduled and manual runs share one execution guard. The default interval is 3600 seconds.
+- `POST /api/run` can delete torrents and has no authentication. Keep this API on a trusted network or behind access control at the reverse proxy.
+- Never run destructive tests against production qBittorrent. SQLite migrations must be additive and non-destructive.
 
-## Data and UI
+## Dashboard
 
-- SQLite owns analytics, events, disk history, deletion batches, management runs, period baselines and the latest dashboard. Do **not** re-add JSON/JSONL import logic.
-- Acquisition metadata comes only from live webhooks. Never backfill it from release history or parse names. Match by hash and addition time; missing freeleech means normal.
-- Historical SQLite records may lack newer optional fields. Preserve deserialization aliases/defaults for compatible versions.
-- Keep user-visible copy minimal. The views are Overview, Storage, Leaderboard, History, Autobrr and Settings. Ranking is a cluster table; Leaderboard is a per-torrent table capped at 100 rows; History defaults to errors and deletions, with an All runs switch.
-- Grace status in Ranking must use the engine's actual grace decision. Details should show individual members and cross-seeds but never imply separate reclaimable sizes for hardlinked copies.
-- UI follows the browser's French/English language, with dates in day/month/year format and a muted green light/dark theme. Do not introduce unrelated new explanatory copy or change the style system without request.
+- Views: Overview, Storage, Ranking, Leaderboard, History, Autobrr and Settings. Ranking is cluster-level; Leaderboard is per-torrent and capped at 100 rows.
+- Grace status must come from the engine's actual grace decision. Cluster details can show members and cross-seeds, but must not imply separate reclaimable sizes for hardlinked copies.
+- History defaults to errors and deletions; the All runs switch includes uneventful cycles.
+- Localize user-facing strings in English and French through `web/src/lib/i18n.ts`. Use locale-aware dates and number formatting.
+- Keep the interface compact. Avoid repeated subtitles, decorative cards and unrelated explanatory copy. Use shared shadcn/ui primitives and semantic theme tokens; keep light/dark mode and the Ink Green/Plum palettes consistent.
+- Keep tables readable on mobile: prioritize names and decision-critical values, align numeric columns, and put secondary details in expandable content. Icon-only controls need accessible names.
+- Check changed views in French and English, light and dark, at phone and desktop widths.
 
-## Development / verification
+## Development
 
-- `nix develop` provides Rust, pnpm, Node.js, SQLite and Watchexec; `make backend-dev` and `make frontend-dev` start the separate local dev servers.
-- `config.dev.toml` sets `apply = false` and points at local data. Refresh only reloads stored data in this mode. `make fixture-run` is read-only against external services and uses real local hardlinks.
-- `make check` runs Rust format, check, tests, Clippy, and TypeScript checks; `make build` builds Vite and the release binary.
-- Avoid production qBittorrent tests. New sqlite migrations must be additive and non-destructive. The source lockfiles (`Cargo.lock`, `web/pnpm-lock.yaml`) must be retained in Git.
-- `POST /api/run` can delete torrents and has no authentication. Documentation must require a trusted network or access control at the reverse proxy.
-
-## Frontend design
-
-- Localize every user-facing string in English and French through `web/src/lib/i18n.ts`, including accessible names, tooltips, validation and empty states. Use locale-aware formatting and plural forms.
-- Use the same labeled filter component across views. Show short option lists inline when they fit and use a select for longer lists or narrow layouts. Keep the Autobrr criteria in a single scrollable row.
-- For the redesign, use a flat desktop sidebar with disk usage at the bottom. Keep the Overview chart legend on the right when space permits. Use Ink Green by default and offer Plum. Keep layout controls out of the product.
-- Show each page title once. Section headings should identify distinct content. Keep appearance controls in Settings.
-
-- Start each view with its title and relevant actions on one line. Keep filters next to the results they affect. Avoid subtitles that repeat labels, decorative cards and nested panels.
-- Use the shared shadcn/ui primitives in `web/src/components/ui`. Add missing controls there with Radix behavior where appropriate. Share page headers, filter bars, table controls and settings rows across features. Extend variants before adding local overrides.
-- Use Tailwind spacing in 4 px steps, 8 px between related controls and 16–24 px between groups. Default to 14 px body text, 12 px metadata, 20 px page titles and 32 px desktop controls. Use Lucide icons with accessible names for icon-only actions.
-- Separate mode (system/light/dark) from the full theme palette. Default to neutral near-black or white surfaces with soft green actions. A theme sets the tones of the entire UI, including backgrounds, panels, menus, borders, text and interactive states. Define semantic tokens centrally for surfaces, text, borders, actions, selection, focus, charts and status. No literal palette colors in views. Changing themes must preserve success, warning, error and destructive meanings.
-- Use compact tables with aligned headers, right-aligned tabular numbers and stable units. Prioritize names and decision-critical values on mobile. Keep overflow within the table and secondary details in an expandable row or sheet.
-- Use shared AlertDialog confirmations for destructive actions. Name the action and its scope. Support keyboard navigation, visible focus, Escape and focus restoration. Pair status colors with text or accessible icons. Never hide essential information behind hover.
-- Check changed views in French and English, light and dark, at phone and desktop widths. Verify long names, empty/loading/error states, keyboard use and contrast. Test alternate themes once available.
+- `nix develop` provides Rust, pnpm, Node.js, SQLite and Watchexec.
+- `make backend-dev` and `make frontend-dev` start the local development servers.
+- `config.dev.toml` uses `apply = false` and local data. In this mode, Refresh reloads stored data; use `make fixture-run` for the read-only fixture flow.
+- `make check` runs formatting, Rust checks/tests/Clippy and TypeScript checks. `make build` builds the frontend and release binary.
+- Keep `Cargo.lock` and `web/pnpm-lock.yaml` in Git.
