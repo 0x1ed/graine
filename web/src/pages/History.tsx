@@ -265,7 +265,7 @@ function ExecutionItem({ run, search }: { run: ManagementRun; search: string }) 
             <span className="inline-flex items-center gap-2 whitespace-nowrap text-muted-foreground tabular-nums">
               <span className="text-muted-foreground/60">·</span>
               <span>{formatBytes(removedData)}</span>
-              <span>{t("data removed")}</span>
+              <span>{t("of data removed")}</span>
             </span>
           )}
         </div>

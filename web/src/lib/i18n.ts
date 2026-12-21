@@ -236,7 +236,7 @@ const french: Record<string, string> = {
   "torrent would be removed": "torrent serait supprimé",
   "torrents would be removed": "torrents seraient supprimés",
   "freed": "libérés",
-  "data removed": "de données supprimées",
+  "of data removed": "de données supprimées",
   "No recorded deletions": "Aucune suppression enregistrée",
   "Live": "Réelle",
   "Dry run": "Simulation",
