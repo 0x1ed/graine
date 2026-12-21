@@ -1,8 +1,8 @@
 import { TableHead } from "@/components/ui/table";
-import { ArrowDown, ArrowDownUp, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 
 export type SortDirection = "asc" | "desc";
-export type SortState<Key extends string> = { key: Key; direction: SortDirection };
+export type SortState<Key extends string> = { key: Key; direction: SortDirection; stage: 1 | 2 };
 export type RankingSortKey = "rank" | "name" | "category" | "activity" | "score" | "cost" | "uploaded";
 export type LeaderboardSortKey = "rank" | "name" | "category" | "activity" | "net";
 
@@ -12,14 +12,30 @@ export function compareNumeric(a: number, b: number): number {
 }
 
 export function nextSort<Key extends string>(
-  previous: SortState<Key>,
+  previous: SortState<Key> | null,
   key: Key,
   initialDirection: SortDirection,
-): SortState<Key> {
-  return {
-    key,
-    direction: previous.key === key ? (previous.direction === "asc" ? "desc" : "asc") : initialDirection,
-  };
+  defaultKey: Key,
+): SortState<Key> | null {
+  if (!previous) {
+    return {
+      key,
+      direction:
+        key === defaultKey
+          ? initialDirection === "asc" ? "desc" : "asc"
+          : initialDirection,
+      stage: 1,
+    };
+  }
+  if (previous.key !== key) return { key, direction: initialDirection, stage: 1 };
+  if (previous.stage === 1) {
+    return {
+      key,
+      direction: previous.direction === "asc" ? "desc" : "asc",
+      stage: 2,
+    };
+  }
+  return null;
 }
 
 export function SortableHead<Key extends string>({
@@ -28,34 +44,40 @@ export function SortableHead<Key extends string>({
   sort,
   onSort,
   initialDirection = "asc",
-  numeric = false,
+  defaultSort = false,
   className = "",
 }: {
   label: string;
   field: Key;
-  sort: SortState<Key>;
+  sort: SortState<Key> | null;
   onSort: (field: Key, initialDirection: SortDirection) => void;
   initialDirection?: SortDirection;
-  numeric?: boolean;
+  defaultSort?: boolean;
   className?: string;
 }) {
-  const active = sort.key === field;
-  const Icon = active ? (sort.direction === "asc" ? ArrowUp : ArrowDown) : ArrowDownUp;
+  const direction = sort && sort.key === field ? sort.direction : null;
+  const defaultActive = !sort && defaultSort;
+  const Icon = direction === "asc" ? ArrowUp : ArrowDown;
   return (
     <TableHead
       className={className}
-      aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}
+      aria-sort={
+        direction
+          ? direction === "asc" ? "ascending" : "descending"
+          : defaultActive
+            ? initialDirection === "asc" ? "ascending" : "descending"
+            : "none"
+      }
     >
       <button
         type="button"
-        className={`group flex w-full items-center gap-1.5 whitespace-nowrap text-left transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${numeric ? "justify-end" : "justify-start"} ${active ? "text-foreground" : ""}`}
+        className={`group flex w-full items-center justify-start gap-1.5 whitespace-nowrap text-left transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${direction ? "text-foreground" : ""}`}
         onClick={() => onSort(field, initialDirection)}
       >
         <span>{label}</span>
-        <Icon
-          aria-hidden="true"
-          className={`h-3.5 w-3.5 shrink-0 ${active ? "text-primary" : "text-muted-foreground/50 group-hover:text-muted-foreground"}`}
-        />
+        {direction && (
+          <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-primary" />
+        )}
       </button>
     </TableHead>
   );

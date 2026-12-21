@@ -90,6 +90,11 @@ function TrackerPerformance({
     [periodData.tracker_history, trackerNames, trackerMetric, language],
   );
 
+  const xAxisTicks = useMemo(
+    () => trackerData.slice(1, -1).map((point) => point.date),
+    [trackerData],
+  );
+
   const lastPoint = trackerData[trackerData.length - 1];
   const visibleSeries = trackerNames
     .filter(
@@ -128,21 +133,12 @@ function TrackerPerformance({
                       dataKey="date"
                       tickLine={false}
                       axisLine={false}
+                      ticks={xAxisTicks}
                       interval="equidistantPreserveStart"
                       minTickGap={35}
                       tickMargin={12}
                       height={34}
-                      tick={(props: { x?: number; y?: number; payload?: { value: string } }) => {
-                        const { x = 0, y = 0, payload } = props;
-                        const firstDate = trackerData[0]?.date;
-                        const lastDate = trackerData[trackerData.length - 1]?.date;
-                        if (payload?.value === firstDate || payload?.value === lastDate) return <g />;
-                        return (
-                          <text x={x} y={y + 12} fill="var(--muted-foreground)" fontSize={12} textAnchor="middle">
-                            {payload?.value}
-                          </text>
-                        );
-                      }}
+                      tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
                     />
                     <YAxis
                       ticks={axis.ticks}

@@ -42,7 +42,8 @@ export function RankingPage({
       ),
     [rows],
   );
-  const [sort, setSort] = useState<SortState<RankingSortKey>>({ key: "score", direction: "desc" });
+  const [sort, setSort] = useState<SortState<RankingSortKey> | null>(null);
+  const effectiveSort = sort ?? { key: "score", direction: "desc" as const };
   const scorePercentiles = useMemo(() => {
     const counts = new Map<number, number>();
     for (const cluster of rows) {
@@ -62,7 +63,7 @@ export function RankingPage({
     );
   }, [rows]);
   const sortBy = (key: RankingSortKey, direction: SortDirection) => {
-    setSort((previous) => nextSort(previous, key, direction));
+    setSort((previous) => nextSort(previous, key, direction, "score"));
     setExpandedCluster(null);
   };
   const filteredRows = useMemo(() => {
@@ -79,7 +80,7 @@ export function RankingPage({
       );
     return matching.sort((a, b) => {
       let result: number;
-      switch (sort.key) {
+      switch (effectiveSort.key) {
         case "rank":
           result = compareNumeric(displayRanks.get(a.rank) ?? a.rank, displayRanks.get(b.rank) ?? b.rank);
           break;
@@ -102,9 +103,9 @@ export function RankingPage({
           result = compareNumeric(a.uploaded_bytes, b.uploaded_bytes);
           break;
       }
-      return (sort.direction === "asc" ? result : -result) || a.rank - b.rank;
+      return (effectiveSort.direction === "asc" ? result : -result) || a.rank - b.rank;
     });
-  }, [rows, search, sort, language, displayRanks, hidePublic]);
+  }, [rows, search, effectiveSort.key, effectiveSort.direction, language, displayRanks, hidePublic]);
 
   return (
     <section className="space-y-3">
@@ -130,7 +131,7 @@ export function RankingPage({
         ) : (
           <div>
             <Table
-              key={`ranking-${sort.key}-${sort.direction}`}
+              key={`ranking-${effectiveSort.key}-${effectiveSort.direction}`}
               containerClassName="rounded-lg"
               visibleRows={10.5}
             >
@@ -144,14 +145,13 @@ export function RankingPage({
                     onSort={sortBy}
                     className="w-full max-w-px px-3"
                   />
-                  <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} numeric className="whitespace-nowrap px-3" />
+                  <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="whitespace-nowrap px-3" />
                   <SortableHead
                     label={t("Last active")}
                     field="activity"
                     sort={sort}
                     onSort={sortBy}
                     initialDirection="desc"
-                    numeric
                     className="whitespace-nowrap px-3"
                   />
                   <SortableHead
@@ -160,7 +160,7 @@ export function RankingPage({
                     sort={sort}
                     onSort={sortBy}
                     initialDirection="desc"
-                    numeric
+                    defaultSort
                     className="whitespace-nowrap px-3"
                   />
                   <SortableHead
@@ -169,7 +169,6 @@ export function RankingPage({
                     sort={sort}
                     onSort={sortBy}
                     initialDirection="desc"
-                    numeric
                     className="whitespace-nowrap px-3"
                   />
                   <SortableHead
@@ -178,7 +177,6 @@ export function RankingPage({
                     sort={sort}
                     onSort={sortBy}
                     initialDirection="desc"
-                    numeric
                     className="whitespace-nowrap px-3"
                   />
                 </TableRow>
@@ -292,14 +290,14 @@ export function RankingPage({
                             )}
                           </div>
                         </TableCell>
-                        <TableCell className="whitespace-nowrap px-3 text-right text-sm text-muted-foreground">
+                        <TableCell className="whitespace-nowrap px-3 text-left text-sm text-muted-foreground">
                           {displayCategory(cluster.category)}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap px-3 text-right text-sm text-muted-foreground tabular-nums">
+                        <TableCell className="whitespace-nowrap px-3 text-left text-sm text-muted-foreground tabular-nums">
                           {formatActivityDate(clusterLastActivity(cluster, hidePublic), language)}
                         </TableCell>
                         <TableCell
-                          className="whitespace-nowrap px-3 text-right font-mono font-medium tabular-nums"
+                          className="whitespace-nowrap px-3 text-left font-mono font-medium tabular-nums"
                           style={
                             scorePercentile === undefined
                               ? undefined
@@ -314,10 +312,10 @@ export function RankingPage({
                               : "—"
                             : decimal(Number(cluster.score), 2)}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap px-3 text-right font-mono tabular-nums text-muted-foreground">
+                        <TableCell className="whitespace-nowrap px-3 text-left font-mono tabular-nums text-muted-foreground">
                           {formatBytes(cluster.cost_bytes)}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap px-3 text-right font-mono tabular-nums text-muted-foreground">
+                        <TableCell className="whitespace-nowrap px-3 text-left font-mono tabular-nums text-muted-foreground">
                           {formatBytes(cluster.uploaded_bytes)}
                         </TableCell>
                       </TableRow>
@@ -416,7 +414,7 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
                 <td className="metric whitespace-nowrap text-right font-mono tabular-nums">
                   {formatBytes(member.uploaded_bytes)}
                 </td>
-                <td className="metric whitespace-nowrap text-right font-mono tabular-nums text-muted-foreground">
+                <td className="metric whitespace-nowrap text-left font-mono tabular-nums text-muted-foreground">
                   {scoreShare == null ? (
                     "—"
                   ) : (
