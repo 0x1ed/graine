@@ -192,7 +192,8 @@ function TrackerPerformance({
                   </ResponsiveContainer>
                 </div>
               )}
-              <div className="tracker-legend mt-3">
+              <div className="tracker-sidebar">
+                <div className="tracker-legend mt-3">
                 {availableSeries.map((name) => {
                   const last = trackerData[trackerData.length - 1];
                   const hidden = hiddenTrackers.has(name);
@@ -225,10 +226,8 @@ function TrackerPerformance({
                     </button>
                   );
                 })}
-              </div>
-            </>
-          )}
-          <div className="col-span-full mt-2 flex justify-end">
+                </div>
+                <div className="tracker-show-all">
             <Button
               type="button"
               variant="link"
@@ -239,7 +238,10 @@ function TrackerPerformance({
             >
               {t("Show all")}
             </Button>
-          </div>
+                </div>
+              </div>
+            </>
+          )}
         </CardContent>
       </Card>
     </section>
