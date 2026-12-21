@@ -188,6 +188,7 @@ impl Config {
             database_path: self.database_path.clone(),
             web_dir: self.web_dir.clone(),
             fixture_path: self.fixture_path.clone(),
+            auth: self.auth.clone(),
             ..Self::load(path)?
         })
     }

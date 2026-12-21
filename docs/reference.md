@@ -62,7 +62,7 @@ Copy [`config.example.toml`](../config.example.toml) and adjust it. By default t
 
 ### Authentication
 
-Authentication is disabled when neither `[auth.local]` nor `[auth.oidc]` is configured. Set `[auth].enabled = false` to explicitly disable it even when a method is configured (useful for local development); set it to `true` to require at least one configured method. When enabled, all dashboard API routes require a valid session. `/api/health` and the inbound `/api/webhooks/*` acquisition endpoints remain public.
+Authentication is disabled when neither `[auth.local]` nor `[auth.oidc]` is configured. Set `enabled = false` in the `[auth]` table to explicitly disable it even when a method is configured (useful for local development); set it to `true` to require at least one configured method. When enabled, all dashboard API routes require a valid session. `/api/health` and the inbound `/api/webhooks/*` acquisition endpoints remain public.
 
 Set `auth.session_secret_file` to a persistent secret file containing at least 32 random bytes. Sessions are signed, HTTP-only, SameSite=Lax cookies with a 12-hour lifetime. `cookie_secure` defaults to true and should stay enabled behind HTTPS; disable it only for local HTTP development.
 
@@ -104,7 +104,7 @@ Do not copy only a live `.sqlite3` file while WAL transactions may be pending. D
 
 ## Local development
 
-Copy `config.example.toml` to `config.dev.toml` if needed. Set `apply = false`, `disk_path = "./fixtures/disk"` and `database_path = "./data/dev.sqlite3"` before starting the backend. Leave the authentication section out, or set `[auth].enabled = false`, to keep local development unauthenticated even when your deployment config enables OIDC or local login.
+Copy `config.example.toml` to `config.dev.toml` if needed. Set `apply = false`, `disk_path = "./fixtures/disk"` and `database_path = "./data/dev.sqlite3"` before starting the backend. Leave the authentication section out, or set `enabled = false` in the `[auth]` table, to keep local development unauthenticated even when your deployment config enables OIDC or local login.
 
 Use the project's development shell, or install Rust, Node.js, pnpm and Watchexec yourself:
 
