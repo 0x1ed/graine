@@ -391,7 +391,9 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
           </tr>
         </thead>
         <tbody>
-          {members.map((member, index) => (
+          {members.map((member, index) => {
+            const scoreShare = scoreShares.get(member);
+            return (
             <tr
               key={member.hash ?? `${member.tracker}-${index}`}
               className="border-b border-border/50 last:border-0"
@@ -414,10 +416,11 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
                 {formatBytes(member.uploaded_bytes)}
               </td>
               <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-xs tabular-nums text-muted-foreground">
-                {scoreShares.get(member) === null || scoreShares.get(member) === undefined ? "—" : `${decimal(scoreShares.get(member)!, 1)}%`}
+                {scoreShare === null || scoreShare === undefined ? "—" : `${decimal(scoreShare, 1)}%`}
               </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>
