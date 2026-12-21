@@ -153,6 +153,7 @@ pub(crate) struct LeaderboardEntry {
     pub(crate) tracker: String,
     pub(crate) category: String,
     pub(crate) is_cross_seed: bool,
+    pub(crate) is_deleted: bool,
     pub(crate) uploaded_bytes: u64,
     pub(crate) downloaded_bytes: u64,
     pub(crate) net_bytes: i128,
