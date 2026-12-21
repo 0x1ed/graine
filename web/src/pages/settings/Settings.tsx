@@ -471,7 +471,7 @@ function SettingsForm({
             {inputRow("Managed filesystem", diskPath, setDiskPath, "Filesystem monitored for disk usage.")}
             <SettingRow
               label={t("Apply changes")}
-              description={t("Allow torrent deletion, transfer analytics and integration setup.")}
+              description={t("Enable automatic runs, torrent deletion and integration setup.")}
             >
               <Toggle
                 label={t("Apply changes")}

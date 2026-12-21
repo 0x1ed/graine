@@ -368,13 +368,6 @@ export default function App() {
           }
         : null;
   const lastRun = run ? `${t("Last execution")} ${formatDate(run.timestamp, language)}` : t("No runs yet");
-  const runActionLabel = runStatus?.can_run
-    ? isRunning
-      ? "Management running"
-      : settings?.management.apply === false
-        ? "Preview management now"
-        : "Run management now"
-    : "Refresh dashboard";
 
   return (
     <LanguageContext.Provider value={language}>
@@ -458,8 +451,14 @@ export default function App() {
                         size="icon"
                         onClick={() => void triggerRun()}
                         disabled={isRunning || refreshing || savingSettings}
-                        title={`${t(runActionLabel)} · ${lastRun}`}
-                        aria-label={t(runActionLabel)}
+                        title={`${t(runStatus?.can_run ? (isRunning ? "Management running" : "Run management now") : "Refresh dashboard")} · ${lastRun}`}
+                        aria-label={t(
+                          runStatus?.can_run
+                            ? isRunning
+                              ? "Management running"
+                              : "Run management now"
+                            : "Refresh dashboard",
+                        )}
                       >
                         <RefreshCw className={`h-4 w-4 ${isRunning || refreshing ? "animate-spin" : ""}`} />
                       </Button>

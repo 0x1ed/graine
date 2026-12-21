@@ -26,7 +26,7 @@ Before starting, edit `config.toml` and `compose.yaml`.
 docker compose up -d
 ```
 
-Open [Graine](http://127.0.0.1:3000) on the host. Test the qBittorrent connection in Settings and save your changes. With `apply = false`, startup, scheduled and manual runs still refresh the dashboard in dry mode. They do not delete torrents, persist transfer analytics or provision integrations.
+Open [Graine](http://127.0.0.1:3000) on the host. Test the qBittorrent connection in Settings and save your changes. With `apply = false`, Refresh only reloads stored data. A new dashboard can be empty.
 
 When ready for automatic deletion, set `apply = true` in `config.toml` and run `docker compose restart graine`.
 

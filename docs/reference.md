@@ -21,7 +21,7 @@
 - **Autobrr** compares seven-day net upload by tracker and release attributes.
 - **Settings** groups integrations, management, trackers and appearance. Save changes applies pending edits across all four panels. Discard cancels them.
 
-The interface follows the browser language (French or English). The refresh icon starts a management cycle in either mode. With `apply = true`, Graine can delete torrents, persist transfer analytics and provision integrations. With `apply = false`, it refreshes the ranking in dry mode without those side effects. Fixture runs use synthetic data only.
+The interface follows the browser language (French or English). With `apply = true`, the refresh icon starts a management cycle. With `apply = false` it reloads stored data. Fixture runs use synthetic data only.
 
 ## Configuration
 
@@ -40,7 +40,7 @@ Copy [`config.example.toml`](../config.example.toml) and adjust it. By default t
 | `high_watermark` / `low_watermark` | Begin eviction above the high threshold, target the low threshold |
 | `grace_days` | Seeding grace period for original torrents |
 | `interval_seconds` | Worker frequency; default **3600** seconds |
-| `apply` | Allow real deletions, transfer-analytics persistence and webhook provisioning; scheduled dry runs still refresh the ranking when false; default true |
+| `apply` | Enable scheduled runs, real deletions and webhook provisioning; default true |
 | `webhook_address` | Graine base URL as seen by connected services |
 | `[autobrr]`, `[sonarr]`, `[radarr]` | Optional integration addresses and API key files |
 | `database_path` | Persistent SQLite database path |
@@ -194,7 +194,7 @@ configuration file on restart, so set `theme` and `palette` there for lasting de
 **Reset settings** rereads the file and preserves the saved password and tracker groups.
 Changes to the listen address, database and frontend paths, and fixture mode require a process restart.
 The qBittorrent password and UI-created tracker groups are persisted in SQLite;
-file-defined groups and `qbittorrent.password_file` take precedence. With `apply = false`, scheduled runs still refresh the ranking in dry mode; torrent deletion, transfer-analytics persistence and remote webhook provisioning are disabled. Fixtures never modify external services. Restrict the UI and write endpoints to trusted administrators;
+file-defined groups and `qbittorrent.password_file` take precedence. With `apply = false`, scheduled runs and remote webhook changes are disabled. Fixtures never modify external services. Restrict the UI and write endpoints to trusted administrators;
 changing the qBittorrent address can redirect the configured credentials.
 
 ### Local development
