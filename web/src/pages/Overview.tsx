@@ -126,30 +126,24 @@ function TrackerPerformance({
   const visibleSeries = availableSeries.filter((name) => !hiddenTrackers.has(name));
   const hasHiddenSeries = availableSeries.some((name) => hiddenTrackers.has(name));
   const updateTrackerLegend = useCallback((element: HTMLDivElement) => {
-    if (visibleSeries.length === 0) return;
-
     const maxScroll = element.scrollHeight - element.clientHeight;
     const hasOverflow = maxScroll > 1;
     setTrackerLegendHasOverflow(hasOverflow);
     setTrackerLegendAtBottom(
       !hasOverflow || Math.ceil(element.scrollTop + element.clientHeight) >= element.scrollHeight - 1,
     );
-  }, [visibleSeries.length]);
+  }, []);
 
   useLayoutEffect(() => {
     const element = trackerLegendRef.current;
-    if (!element || visibleSeries.length === 0) {
-      setTrackerLegendHasOverflow(false);
-      setTrackerLegendAtBottom(true);
-      return;
-    }
+    if (!element) return;
 
     updateTrackerLegend(element);
     const observer = new ResizeObserver(() => updateTrackerLegend(element));
     observer.observe(element);
 
     return () => observer.disconnect();
-  }, [trackerPeriod, trackerMetric, availableSeries.length, visibleSeries.length, updateTrackerLegend]);
+  }, [trackerPeriod, trackerMetric, availableSeries.length, updateTrackerLegend]);
   const axis = byteAxis(trackerData.flatMap((point) => visibleSeries.map((name) => Number(point[name]))));
 
   return (
@@ -173,7 +167,7 @@ function TrackerPerformance({
           ) : (
             <>
               {visibleSeries.length === 0 ? (
-                <div className="tracker-chart-empty grid place-items-center py-4">
+                <div className="tracker-chart grid place-items-center">
                   <EmptyState message={t("All trackers hidden.")} />
                 </div>
               ) : (
@@ -220,10 +214,9 @@ function TrackerPerformance({
                   </ResponsiveContainer>
                 </div>
               )}
-              <div className={`tracker-sidebar ${visibleSeries.length === 0 ? "tracker-sidebar-empty" : ""}`}>
+              <div className="tracker-sidebar">
                 <div
                   className="tracker-legend-wrap"
-                  data-has-selection={visibleSeries.length > 0}
                   data-overflow={trackerLegendHasOverflow}
                   data-at-bottom={trackerLegendAtBottom}
                 >
@@ -269,18 +262,19 @@ function TrackerPerformance({
                     ⌄
                   </div>
                 </div>
-                <div className="tracker-show-all">
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="sm"
-                    className={`h-7 shrink-0 px-2 whitespace-nowrap ${hasHiddenSeries ? "" : "invisible"}`}
-                    disabled={!hasHiddenSeries}
-                    onClick={() => setHiddenTrackers(new Set())}
-                  >
-                    {t("Show all")}
-                  </Button>
-                </div>
+                {hasHiddenSeries && (
+                  <div className="tracker-show-all">
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      className="h-7 shrink-0 px-2 whitespace-nowrap"
+                      onClick={() => setHiddenTrackers(new Set())}
+                    >
+                      {t("Show all")}
+                    </Button>
+                  </div>
+                )}
               </div>
             </>
           )}
