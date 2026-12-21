@@ -117,6 +117,7 @@ export function LeaderboardPage({
                   sort={sort}
                   onSort={sortBy}
                   initialDirection="desc"
+                  numeric
                   className="whitespace-nowrap px-3"
                 />
                 <SortableHead
