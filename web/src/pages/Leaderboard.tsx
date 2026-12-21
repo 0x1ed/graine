@@ -110,7 +110,7 @@ export function LeaderboardPage({
                   onSort={sortBy}
                   className="w-full max-w-px px-3"
                 />
-                <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="whitespace-nowrap px-3" />
+                <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} numeric className="whitespace-nowrap px-3" />
                 <SortableHead
                   label={t("Last activity")}
                   field="activity"
@@ -161,10 +161,10 @@ export function LeaderboardPage({
                         {torrent.is_cross_seed ? ` · ${t("Cross-seed")}` : ""}
                       </div>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap px-3 text-sm text-muted-foreground">
+                    <TableCell className="whitespace-nowrap px-3 text-right text-sm text-muted-foreground">
                       {displayCategory(torrent.category)}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap px-3 text-sm text-muted-foreground tabular-nums">
+                    <TableCell className="whitespace-nowrap px-3 text-right text-sm text-muted-foreground tabular-nums">
                       {formatActivityDate(torrent.timestamp, language)}
                     </TableCell>
                     <TableCell
