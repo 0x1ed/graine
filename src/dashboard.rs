@@ -104,7 +104,7 @@ pub(crate) fn cluster_dashboard_row(
         seeding_days: torrent.seeding_time as f64 / crate::util::DAY_IN_SEC as f64,
         inactive_days: crate::util::now_unix().saturating_sub(torrent.last_activity) as f64
             / crate::util::DAY_IN_SEC as f64,
-        adjusted_upload_per_day: crate::storage::adjusted_upload_per_day(
+        inactivity_weighted_upload_bytes: crate::storage::inactivity_weighted_upload_bytes(
             torrent,
             crate::util::now_unix(),
         ),
