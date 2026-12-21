@@ -57,27 +57,24 @@ export function formatActivityDate(timestamp: number | null | undefined, languag
   const age = Math.abs(elapsed);
   if (age < 60) return language === "fr" ? "à l’instant" : "now";
 
-  let unit: Intl.RelativeTimeFormatUnit;
+  let unit: string;
   let amount: number;
   if (age < 60 * 60) {
-    unit = "minute";
+    unit = language === "fr" ? "min" : "m";
     amount = Math.floor(age / 60);
   } else if (age < 24 * 60 * 60) {
-    unit = "hour";
+    unit = "h";
     amount = Math.floor(age / (60 * 60));
   } else if (age < 7 * 24 * 60 * 60) {
-    unit = "day";
+    unit = language === "fr" ? "j" : "d";
     amount = Math.floor(age / (24 * 60 * 60));
   } else {
     return formatShortDate(timestamp, language);
   }
 
-  return new Intl.RelativeTimeFormat(dateLocale(language), {
-    numeric: "auto",
-    style: "narrow",
-  }).format(elapsed > 0 ? -amount : amount, unit);
+  if (language === "fr") return elapsed > 0 ? `il y a ${amount} ${unit}` : `dans ${amount} ${unit}`;
+  return elapsed > 0 ? `${amount}${unit} ago` : `in ${amount}${unit}`;
 }
-
 export function formatPercent(value: number | null | undefined): string {
   return `${decimal(Number(value || 0), 1)}${french ? " %" : "%"}`;
 }
