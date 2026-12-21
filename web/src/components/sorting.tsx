@@ -75,9 +75,9 @@ export function SortableHead<Key extends string>({
         onClick={() => onSort(field, initialDirection)}
       >
         <span>{label}</span>
-        {direction && (
-          <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-primary" />
-        )}
+        <span aria-hidden="true" className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center">
+          {direction && <Icon className="h-3.5 w-3.5 text-primary" />}
+        </span>
       </button>
     </TableHead>
   );
