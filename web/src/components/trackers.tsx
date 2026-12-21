@@ -37,10 +37,10 @@ export function DeletedIndicator() {
     <Hint label={label}>
       <span
         tabIndex={0}
-        className="ml-1 inline-flex shrink-0 items-center text-muted-foreground/70"
+        className="ml-2 inline-flex shrink-0 items-center text-muted-foreground"
         aria-label={label}
       >
-        <Trash2 className="h-3 w-3" aria-hidden="true" />
+        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
       </span>
     </Hint>
   );
