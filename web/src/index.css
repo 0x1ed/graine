@@ -147,6 +147,20 @@ html {
       margin: 0;
       padding: 0;
     }
+    & .performance .tracker-legend.has-overflow::after {
+      position: sticky;
+      bottom: 0;
+      display: block;
+      height: 24px;
+      margin-top: -24px;
+      padding-right: 8px;
+      color: var(--muted-foreground);
+      background: linear-gradient(to bottom, transparent, var(--card) 75%);
+      content: "⌄";
+      line-height: 24px;
+      text-align: right;
+      pointer-events: none;
+    }
     & .performance .tracker-show-all {
       display: flex;
       justify-content: flex-end;
