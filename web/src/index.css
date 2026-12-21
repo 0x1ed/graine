@@ -138,6 +138,10 @@ html {
       border-left: 1px solid var(--border);
       padding-left: 16px;
     }
+    & .performance .tracker-legend-wrap {
+      position: relative;
+      min-height: 0;
+    }
     & .performance .tracker-legend {
       display: block;
       flex: 0 1 auto;
@@ -147,18 +151,18 @@ html {
       margin: 0;
       padding: 0;
     }
-    & .performance .tracker-legend.has-overflow::after {
-      position: sticky;
+    & .performance .tracker-legend-cue {
+      position: absolute;
+      inset-inline: 0;
       bottom: 0;
-      display: block;
-      height: 32px;
-      margin-top: -32px;
+      display: flex;
+      height: 40px;
+      align-items: flex-start;
+      justify-content: center;
       padding-top: 8px;
       color: var(--muted-foreground);
       background: linear-gradient(to bottom, transparent, var(--card) 75%);
-      content: "⌄";
       line-height: 24px;
-      text-align: center;
       pointer-events: none;
     }
     & .performance .tracker-show-all {
