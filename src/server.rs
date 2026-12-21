@@ -42,7 +42,7 @@ struct AppState {
 }
 
 pub(crate) async fn run(config: Config, config_path: PathBuf, database: Database) -> Result<()> {
-    let can_run = config.apply || config.fixture_path.is_some();
+    let can_run = true;
     let interval_seconds = config.interval_seconds;
     let (schedule, mut schedule_changes) = watch::channel(interval_seconds);
     let state = AppState {
@@ -123,13 +123,15 @@ pub(crate) async fn run(config: Config, config_path: PathBuf, database: Database
                     }
                 }).await;
                 drop(permit);
+            }
+            if { let cfg = worker.config.lock().await; cfg.fixture_path.is_none() } {
                 start_cycle(&worker, "scheduled").await;
             }
             loop {
                 let seconds = *schedule_changes.borrow_and_update();
                 tokio::select! {
                     _ = sleep(Duration::from_secs(seconds)) => {
-                        if { let cfg = worker.config.lock().await; cfg.apply && cfg.fixture_path.is_none() } && !start_cycle(&worker, "scheduled").await {
+                        if { let cfg = worker.config.lock().await; cfg.fixture_path.is_none() } && !start_cycle(&worker, "scheduled").await {
                             tracing::info!("scheduled management cycle skipped: already running");
                         }
                     }
@@ -160,8 +162,6 @@ async fn start_cycle(state: &AppState, trigger: &'static str) -> bool {
         return false;
     };
     {
-        let config = state.config.lock().await;
-        if !config.apply && config.fixture_path.is_none() { return false; }
         let mut status = state.status.lock().await;
         status.running = true;
         status.started_at = Some(now_unix());
@@ -491,7 +491,7 @@ async fn set_settings(State(state): State<AppState>, Json(input): Json<SettingsI
             state.startup_connections.send_modify(|results| {
                 for name in changed_connections { results.insert(name.to_owned(), json!({"state":"idle"})); }
             });
-            state.status.lock().await.can_run = config.apply || config.fixture_path.is_some();
+            state.status.lock().await.can_run = true;
             state.schedule.send_if_modified(|seconds| {
                 if *seconds == config.interval_seconds { false } else { *seconds = config.interval_seconds; true }
             });
