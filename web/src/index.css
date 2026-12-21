@@ -85,35 +85,11 @@ html {
   & .performance {
     padding: 10px 16px;
   }
-  & .performance > div:first-child {
-    height: 196px;
-  }
   & .space-y-6 > :not([hidden]) ~ :not([hidden]) {
     margin-top: 18px;
   }
   @media (min-width: 1050px) {
-    & .performance {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 230px;
-      align-items: center;
-    }
-    & .performance > div:nth-child(2) {
-      display: block;
-      max-height: 196px;
-      overflow: auto;
-      border-left: 1px solid var(--border);
-      margin: 0;
-      padding-left: 16px;
-    }
-    & .performance > div:nth-child(2) > div {
-      justify-content: space-between;
-      padding: 6px 0;
-      border-bottom: 1px solid var(--border);
-    }
-    & .performance > div:nth-child(2) > div:last-child {
-      border-bottom: 0;
-    }
-    & .grid.sm\:grid-cols-2:has(> div:nth-child(4)) {
+    & .grid.sm\\:grid-cols-2:has(> div:nth-child(4)) {
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
   }
