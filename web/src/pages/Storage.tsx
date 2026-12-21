@@ -23,6 +23,8 @@ export function StoragePage({ dashboard }: { dashboard: DashboardData }) {
   const t = (key: string) => translate(language, key);
   const { run } = dashboard;
   const torrentData = Number(dashboard.reclaimable_bytes || 0) + Number(dashboard.protected_bytes || 0);
+  const latestSnapshot = dashboard.history[dashboard.history.length - 1];
+  const latestDisk = latestSnapshot ? categoryDiskUsage(latestSnapshot) : undefined;
 
   return (
     <div className="space-y-6 pt-5">
@@ -51,10 +53,26 @@ export function StoragePage({ dashboard }: { dashboard: DashboardData }) {
           <CardContent>
             <DiskHistoryChart history={dashboard.history} />
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
-              <LegendDot color="var(--chart-radarr)" label="Radarr" />
-              <LegendDot color="var(--chart-sonarr)" label="Sonarr" />
-              <LegendDot color="var(--chart-autobrr)" label="Autobrr" />
-              <LegendDot color="var(--chart-other)" label={t("Other / unclassified")} />
+              <LegendDot
+                color="var(--chart-radarr)"
+                label="Radarr"
+                value={latestDisk?.hasCategoryData ? formatBytes(latestDisk.bytes.Radarr) : undefined}
+              />
+              <LegendDot
+                color="var(--chart-sonarr)"
+                label="Sonarr"
+                value={latestDisk?.hasCategoryData ? formatBytes(latestDisk.bytes.Sonarr) : undefined}
+              />
+              <LegendDot
+                color="var(--chart-autobrr)"
+                label="Autobrr"
+                value={latestDisk?.hasCategoryData ? formatBytes(latestDisk.bytes.Autobrr) : undefined}
+              />
+              <LegendDot
+                color="var(--chart-other)"
+                label={t("Other / unclassified")}
+                value={latestDisk ? formatBytes(latestDisk.bytes.Other) : undefined}
+              />
               <LegendLine color="var(--destructive)" label={t("High watermark")} dashed />
               <LegendLine color="var(--chart-low)" label={t("Low watermark")} dashed />
             </div>
@@ -96,33 +114,29 @@ function DiskHistoryChart({ history }: { history: DashboardData["history"] }) {
   const data = useMemo(
     () =>
       history.map((entry) => {
-        const categories = entry.category_usage || {};
-        const categoryBytes = (name: string) =>
-          Object.entries(categories)
-            .filter(([category]) => category.toLowerCase() === name)
-            .reduce((sum, [, bytes]) => sum + Number(bytes || 0), 0);
-        const radarr = categoryBytes("radarr");
-        const sonarr = categoryBytes("sonarr");
-        const autobrr = categoryBytes("autobrr");
-        const used = Number(entry.disk_used_bytes || 0);
-        const diskTotal = Number(entry.disk_total_bytes || 0);
-        const attributed = radarr + sonarr + autobrr;
-        const scale = attributed > used && attributed > 0 ? used / attributed : 1;
-        const values = {
-          Radarr: radarr * scale,
-          Sonarr: sonarr * scale,
-          Autobrr: autobrr * scale,
-        };
-        const other = Math.max(0, used - values.Radarr - values.Sonarr - values.Autobrr);
-        const ratio = diskTotal > 0 ? 100 / diskTotal : 0;
+        const usage = categoryDiskUsage(entry);
+        const ratio = usage.diskTotal > 0 ? 100 / usage.diskTotal : 0;
+        const other = Math.max(
+          0,
+          usage.used -
+            usage.chartBytes.Radarr -
+            usage.chartBytes.Sonarr -
+            usage.chartBytes.Autobrr,
+        );
         return {
           timestamp: entry.timestamp,
           date: formatShortDate(entry.timestamp, language),
-          Radarr: values.Radarr * ratio,
-          Sonarr: values.Sonarr * ratio,
-          Autobrr: values.Autobrr * ratio,
+          Radarr: usage.chartBytes.Radarr * ratio,
+          Sonarr: usage.chartBytes.Sonarr * ratio,
+          Autobrr: usage.chartBytes.Autobrr * ratio,
           Other: other * ratio,
-          Total: diskTotal > 0 ? (used / diskTotal) * 100 : 0,
+          Total: usage.diskTotal > 0 ? (usage.used / usage.diskTotal) * 100 : 0,
+          RadarrBytes: usage.bytes.Radarr,
+          SonarrBytes: usage.bytes.Sonarr,
+          AutobrrBytes: usage.bytes.Autobrr,
+          OtherBytes: usage.bytes.Other,
+          TotalBytes: usage.bytes.Total,
+          categoryUsageKnown: usage.hasCategoryData,
           High: entry.high_watermark_percent || 85,
           Low: entry.low_watermark_percent || 80,
         };
@@ -206,13 +220,51 @@ function DiskHistoryChart({ history }: { history: DashboardData["history"] }) {
   );
 }
 
+function categoryDiskUsage(entry: DashboardData["history"][number]) {
+  const categories = entry.category_usage || {};
+  const categoryBytes = (name: string) =>
+    Object.entries(categories)
+      .filter(([category]) => category.toLowerCase() === name)
+      .reduce((sum, [, bytes]) => sum + Number(bytes || 0), 0);
+  const radarr = categoryBytes("radarr");
+  const sonarr = categoryBytes("sonarr");
+  const autobrr = categoryBytes("autobrr");
+  const used = Number(entry.disk_used_bytes || 0);
+  const diskTotal = Number(entry.disk_total_bytes || 0);
+  const attributed = radarr + sonarr + autobrr;
+  const scale = attributed > used && attributed > 0 ? used / attributed : 1;
+
+  return {
+    hasCategoryData: Object.keys(categories).length > 0,
+    used,
+    diskTotal,
+    bytes: {
+      Radarr: radarr,
+      Sonarr: sonarr,
+      Autobrr: autobrr,
+      Other: Math.max(0, used - attributed),
+      Total: used,
+    },
+    chartBytes: {
+      Radarr: radarr * scale,
+      Sonarr: sonarr * scale,
+      Autobrr: autobrr * scale,
+    },
+  };
+}
+
 function DiskTooltip({
   active,
   payload,
   label,
 }: {
   active?: boolean;
-  payload?: Array<{ name: string; value: number; color?: string }>;
+  payload?: Array<{
+    name: string;
+    value: number;
+    color?: string;
+    payload?: Record<string, number | boolean>;
+  }>;
   label?: string;
 }) {
   const language = useLanguage();
@@ -226,18 +278,24 @@ function DiskTooltip({
         .map((item) => (
           <div key={item.name} className="flex items-center justify-between gap-6 py-0.5">
             <span className="text-muted-foreground">{t(item.name)}</span>
-            <span className="font-mono tabular-nums">{decimal(Number(item.value), 2)}%</span>
+            <span className="font-mono tabular-nums">
+              {item.payload?.categoryUsageKnown === false && item.name !== "Other" && item.name !== "Total"
+                ? "—"
+                : formatBytes(Number(item.payload?.[item.name + "Bytes"]))}
+              <span className="ml-2 text-muted-foreground">{decimal(Number(item.value), 2)}%</span>
+            </span>
           </div>
         ))}
     </div>
   );
 }
 
-function LegendDot({ color, label }: { color: string; label: string }) {
+function LegendDot({ color, label, value }: { color: string; label: string; value?: string }) {
   return (
     <span className="inline-flex items-center gap-2">
       <span className="h-2 w-2 rounded-sm" style={{ background: color }} />
       {label}
+      {value && <span className="font-mono tabular-nums text-foreground">{value}</span>}
     </span>
   );
 }
