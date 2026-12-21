@@ -128,15 +128,15 @@ function TrackerPerformance({
                       dataKey="date"
                       tickLine={false}
                       axisLine={false}
-                      interval="preserveStartEnd"
+                      interval="equidistantPreserveStart"
                       minTickGap={35}
                       tickMargin={12}
                       height={34}
                       tick={(props: { x?: number; y?: number; payload?: { value: string }; index?: number }) => {
                         const { x = 0, y = 0, payload, index = 0 } = props;
-                        const anchor = index === 0 ? "start" : index === trackerData.length - 1 ? "end" : "middle";
+                        if (index === 0 || index === trackerData.length - 1) return null;
                         return (
-                          <text x={x} y={y + 12} fill="var(--muted-foreground)" fontSize={12} textAnchor={anchor}>
+                          <text x={x} y={y + 12} fill="var(--muted-foreground)" fontSize={12} textAnchor="middle">
                             {payload?.value}
                           </text>
                         );
