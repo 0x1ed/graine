@@ -1,12 +1,21 @@
 # Graine
 
-Graine is a qBittorrent retention manager for ratio-focused libraries. Its job is not simply to remove old torrents: it tries to keep the clusters that earn the most upload for the storage they occupy, and only makes room when the disk needs it.
+Graine is a qBittorrent retention manager. Its job is to keep the clusters that
+earn the most upload for the storage they occupy, and only makes room when the
+disk needs it.
 
-Torrents that share hardlinked files (including cross-seeds) are treated as one cluster. Clusters are ranked by inactivity-adjusted lifetime upload per reclaimable byte. New originals get a grace period. When the filesystem passes the high watermark, Graine removes the lowest-ranked eligible clusters until it reaches the low watermark.
+Torrents that share hardlinked files (including cross-seeds) are treated as one
+cluster. Clusters are ranked by inactivity-adjusted lifetime upload per
+reclaimable byte. New torrents get a grace period. When the filesystem passes
+the high watermark, Graine removes the lowest-ranked eligible clusters until it
+reaches the low watermark.
 
-The dashboard shows cluster ranking, reclaimable storage, tracker activity, acquisition information and run history. Disk watermarks use filesystem-wide usage; a cluster's reclaimable logical size is not a promise of the exact physical space a deletion will free.
+The dashboard shows cluster ranking, reclaimable storage, tracker activity,
+acquisition information and run history. Disk watermarks use
+filesystem-wide usage, a cluster's reclaimable logical size is not a
+promise of the exact physical space a deletion will free.
 
-**Keep Graine on a trusted network or require authentication at the reverse proxy.** Graine has no login. With deletion enabled, anyone who can reach `POST /api/run` can trigger deletions through qBittorrent, even with a read-only data mount.
+Graine has no login. With deletion enabled, anyone who can reach `POST /api/run` can trigger deletions through qBittorrent, even with a read-only data mount.
 
 ## Docker Compose on Linux
 
