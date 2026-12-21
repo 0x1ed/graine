@@ -298,9 +298,9 @@ function ExecutionItem({ run, search }: { run: ManagementRun; search: string }) 
               <thead>
                 <tr>
                   <th>{t("Torrent")}</th>
-                  <th className="text-right">{t("Category")}</th>
-                  <th className="text-right">{t("Score")}</th>
-                  <th className="text-right">{t("Size")}</th>
+                  <th className="text-left">{t("Category")}</th>
+                  <th className="text-left">{t("Score")}</th>
+                  <th className="text-left">{t("Size")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -323,13 +323,13 @@ function ExecutionItem({ run, search }: { run: ManagementRun; search: string }) 
                           ))}
                         </div>
                       </td>
-                      <td className="metric text-right text-muted-foreground">
+                      <td className="metric text-left text-muted-foreground">
                         {displayCategory(cluster.category)}
                       </td>
-                      <td className="metric text-right font-mono tabular-nums" style={scoreStyle}>
+                      <td className="metric text-left font-mono tabular-nums" style={scoreStyle}>
                         {cluster.score == null ? "∞" : decimal(cluster.score, 2)}
                       </td>
-                      <td className="metric text-right font-mono tabular-nums text-muted-foreground">
+                      <td className="metric text-left font-mono tabular-nums text-muted-foreground">
                         {formatBytes(cluster.estimated_reclaimed_bytes)}
                       </td>
                     </tr>

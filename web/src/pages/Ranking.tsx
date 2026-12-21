@@ -384,9 +384,9 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
         <thead>
           <tr className="border-b border-border/60 text-xs text-muted-foreground">
             <th>{t("Torrent")}</th>
-            <th className="text-right">{t("Last active")}</th>
-            <th className="text-right">{t("Uploaded")}</th>
-            <th className="text-right">{t("Score share")}</th>
+            <th className="text-left">{t("Last active")}</th>
+            <th className="text-left">{t("Uploaded")}</th>
+            <th className="text-left">{t("Score share")}</th>
           </tr>
         </thead>
         <tbody>
@@ -408,10 +408,10 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
                     </div>
                   </div>
                 </td>
-                <td className="metric whitespace-nowrap text-right tabular-nums text-muted-foreground">
+                <td className="metric whitespace-nowrap text-left tabular-nums text-muted-foreground">
                   {formatActivityDate(member.last_activity, language)}
                 </td>
-                <td className="metric whitespace-nowrap text-right font-mono tabular-nums">
+                <td className="metric whitespace-nowrap text-left font-mono tabular-nums">
                   {formatBytes(member.uploaded_bytes)}
                 </td>
                 <td className="metric whitespace-nowrap text-left font-mono tabular-nums text-muted-foreground">

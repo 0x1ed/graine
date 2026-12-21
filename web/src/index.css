@@ -989,7 +989,7 @@ html.dark[data-palette="plum"] .dashboard-content-layer {
 
 .cluster-details-table .score-share {
   display: flex;
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 
 .cluster-details-table .score-share-track {
@@ -1011,11 +1011,6 @@ html.dark[data-palette="plum"] .dashboard-content-layer {
 html tr[data-ranking-details] > td {
   padding-block: 14px;
 }
-
-.cluster-details-table th.text-right {
-  text-align: right;
-}
-
 
 .history-details-table th {
   height: 34px;
