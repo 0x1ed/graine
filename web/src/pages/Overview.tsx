@@ -6,7 +6,7 @@ import { formatNetBytes, formatShortDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
 import { byteAxis, trackerColor } from "@/lib/tracker";
 import type { DashboardData, PeriodKey, TrackerMetric } from "@/types";
-import { useContext, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import {
   CartesianGrid,
   Line,
@@ -122,47 +122,34 @@ function TrackerPerformance({
     .sort((a, b) => Number(lastPoint?.[b] ?? 0) - Number(lastPoint?.[a] ?? 0));
   const visibleSeries = availableSeries.filter((name) => !hiddenTrackers.has(name));
   const hasHiddenSeries = availableSeries.some((name) => hiddenTrackers.has(name));
-  const chartStyle = {
-    "--tracker-chart-height": `${Math.max(320, availableSeries.length * 34)}px`,
-  } as CSSProperties;
   const axis = byteAxis(trackerData.flatMap((point) => visibleSeries.map((name) => Number(point[name]))));
 
   return (
     <section className="space-y-3">
       <h2>{t("Tracker performance")}</h2>
       <div className="filter-bar">
-        <PeriodFilter value={trackerPeriod} onChange={setTrackerPeriod} />
-        <Filter
-          label={t("Metric")}
-          value={trackerMetric}
-          onChange={setTrackerMetric}
-          options={TRACKER_METRICS.map((m) => [m.value, t(m.label)])}
-        />
+        <div className="flex flex-wrap items-center gap-3">
+          <PeriodFilter value={trackerPeriod} onChange={setTrackerPeriod} />
+          <Filter
+            label={t("Metric")}
+            value={trackerMetric}
+            onChange={setTrackerMetric}
+            options={TRACKER_METRICS.map((m) => [m.value, t(m.label)])}
+          />
+        </div>
       </div>
       <Card>
         <CardContent className="performance pt-5">
-          <div className="col-span-full flex justify-end">
-            <Button
-              type="button"
-              variant="link"
-              size="sm"
-              className={`h-7 shrink-0 px-2 whitespace-nowrap ${hasHiddenSeries ? "" : "invisible"}`}
-              disabled={!hasHiddenSeries}
-              onClick={() => setHiddenTrackers(new Set())}
-            >
-              {t("Show all")}
-            </Button>
-          </div>
           {trackerData.length === 0 || availableSeries.length === 0 ? (
             <EmptyState message={t("No tracker activity recorded for this period yet.")} />
           ) : (
             <>
               {visibleSeries.length === 0 ? (
-                <div className="tracker-chart grid place-items-center" style={chartStyle}>
+                <div className="tracker-chart grid place-items-center">
                   <EmptyState message={t("All trackers hidden.")} />
                 </div>
               ) : (
-                <div className="tracker-chart w-full" style={chartStyle}>
+                <div className="tracker-chart w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={trackerData} margin={{ top: 22, right: 18, left: 0, bottom: 10 }}>
                       <CartesianGrid stroke="var(--border)" strokeDasharray="3 5" vertical={false} />
@@ -241,6 +228,18 @@ function TrackerPerformance({
               </div>
             </>
           )}
+          <div className="col-span-full mt-2 flex justify-end">
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              className={`h-7 shrink-0 px-2 whitespace-nowrap ${hasHiddenSeries ? "" : "invisible"}`}
+              disabled={!hasHiddenSeries}
+              onClick={() => setHiddenTrackers(new Set())}
+            >
+              {t("Show all")}
+            </Button>
+          </div>
         </CardContent>
       </Card>
     </section>
