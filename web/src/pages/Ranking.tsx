@@ -1,5 +1,5 @@
 import { Hint } from "@/components/ui/tooltip";
-import { decimal, formatBytes, formatShortDate } from "@/lib/format";
+import { decimal, formatActivityDate, formatBytes } from "@/lib/format";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
@@ -295,7 +295,7 @@ export function RankingPage({
                           {displayCategory(cluster.category)}
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 text-sm text-muted-foreground tabular-nums">
-                          {formatShortDate(clusterLastActivity(cluster, hidePublic), language)}
+                          {formatActivityDate(clusterLastActivity(cluster, hidePublic), language)}
                         </TableCell>
                         <TableCell
                           className="whitespace-nowrap px-3 text-right font-mono font-medium tabular-nums"
@@ -358,46 +358,75 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
   const members = (cluster.members ?? []).filter(
     (member) => !hidePublic || !isPublic(member.tracker),
   );
+  const scoreShares = useMemo(() => {
+    const now = Math.floor(Date.now() / 1000);
+    const weighted = members.map((member) => {
+      if (!member.last_activity) return 0;
+      const inactiveDays = Math.max(0, now - member.last_activity) / 86_400;
+      return member.uploaded_bytes / (1 + inactiveDays / 30);
+    });
+    const total = weighted.reduce((sum, value) => sum + value, 0);
+    return weighted.map((value) => (total > 0 ? (value / total) * 100 : null));
+  }, [members]);
 
-  return (
-    <div className="divide-y divide-border/60">
-      {members.length ? (
-        members.map((member, index) => (
-          <div
-            key={member.hash ?? `${member.tracker}-${index}`}
-            className="flex min-w-0 items-center justify-between gap-4 py-1.5"
-          >
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-medium leading-5" title={member.name}>
-                {member.name}
-              </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                <TrackerLabel name={member.tracker} members={cluster.members ?? []} />
-                {member.is_cross_seed && <span>{t("Cross-seed")}</span>}
-              </div>
-            </div>
-            <div className="shrink-0 text-right">
-              <div className="whitespace-nowrap font-mono text-sm tabular-nums text-foreground">
+  return members.length ? (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[520px] table-fixed border-collapse">
+        <colgroup>
+          <col />
+          <col style={{ width: "126px" }} />
+          <col style={{ width: "126px" }} />
+          <col style={{ width: "106px" }} />
+        </colgroup>
+        <thead>
+          <tr className="border-b border-border/60 text-xs text-muted-foreground">
+            <th className="h-8 px-3 text-left font-medium">{t("Torrent")}</th>
+            <th className="h-8 px-3 text-right font-medium">{t("Last active")}</th>
+            <th className="h-8 px-3 text-right font-medium">{t("Uploaded")}</th>
+            <th className="h-8 px-3 text-right font-medium">{t("Score share")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {members.map((member, index) => (
+            <tr
+              key={member.hash ?? `${member.tracker}-${index}`}
+              className="border-b border-border/50 last:border-0"
+            >
+              <td className="px-3 py-2">
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-medium leading-5" title={member.name}>
+                    {member.name}
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                    <TrackerLabel name={member.tracker} members={cluster.members ?? []} />
+                    {member.is_cross_seed && <span>{t("Cross-seed")}</span>}
+                  </div>
+                </div>
+              </td>
+              <td className="whitespace-nowrap px-3 py-2 text-right text-xs tabular-nums text-muted-foreground">
+                {formatActivityDate(member.last_activity, language)}
+              </td>
+              <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-xs tabular-nums">
                 {formatBytes(member.uploaded_bytes)}
-              </div>
-              <div className="mt-0.5 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
-                {t("Last activity")}: {formatShortDate(member.last_activity, language)}
-              </div>
-            </div>
-          </div>
-        ))
-      ) : (
-        <div className="space-y-1 py-1.5 text-sm text-muted-foreground">
-          <div className="flex flex-wrap gap-x-2">
-            {cluster.tracker_hosts
-              .filter((name) => !hidePublic || !isPublic(name))
-              .map((name) => (
-                <TrackerLabel key={name} name={name} members={cluster.members ?? []} />
-              ))}
-          </div>
-          <div>{countLabel(language, cluster.torrent_count, "torrent", "torrents")}</div>
-        </div>
-      )}
+              </td>
+              <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-xs tabular-nums text-muted-foreground">
+                {scoreShares[index] === null ? "—" : `${decimal(scoreShares[index]!, 1)}%`}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  ) : (
+    <div className="space-y-1 py-1.5 text-sm text-muted-foreground">
+      <div className="flex flex-wrap gap-x-2">
+        {cluster.tracker_hosts
+          .filter((name) => !hidePublic || !isPublic(name))
+          .map((name) => (
+            <TrackerLabel key={name} name={name} members={cluster.members ?? []} />
+          ))}
+      </div>
+      <div>{countLabel(language, cluster.torrent_count, "torrent", "torrents")}</div>
     </div>
   );
 }
