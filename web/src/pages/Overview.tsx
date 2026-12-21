@@ -201,7 +201,7 @@ function TrackerPerformance({
                       key={name}
                       type="button"
                       aria-pressed={!hidden}
-                      className={`tracker-legend-row group flex cursor-pointer items-center gap-2 text-left text-xs outline-none ${hidden ? "opacity-40" : ""}`}
+                      className="tracker-legend-row group flex cursor-pointer items-center gap-2 text-left text-xs outline-none"
                       onClick={() =>
                         setHiddenTrackers((current) => {
                           const next = new Set(current);
@@ -215,10 +215,10 @@ function TrackerPerformance({
                         name={name}
                         focusable={false}
                         showTooltip={false}
-                        className="transition-colors group-hover:text-foreground group-focus-visible:underline"
+                        className={`transition-colors group-hover:text-foreground group-focus-visible:underline ${hidden ? "opacity-40" : ""}`}
                       />
                       <span
-                        className={`font-mono tabular-nums ${Number(last[name]) >= 0 ? "text-primary" : "text-destructive"}`}
+                        className={`font-mono tabular-nums ${Number(last[name]) >= 0 ? "text-primary" : "text-destructive"} ${hidden ? "opacity-40" : ""}`}
                       >
                         {formatNetBytes(Number(last[name]))}
                       </span>
