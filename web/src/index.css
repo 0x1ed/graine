@@ -160,13 +160,21 @@ html {
       bottom: 0;
       display: flex;
       height: 40px;
+      box-sizing: border-box;
       align-items: flex-start;
       justify-content: center;
-      padding-top: 8px;
+      padding-block-start: 8px;
       color: var(--muted-foreground);
       background: linear-gradient(to bottom, transparent, var(--card) 75%);
       line-height: 24px;
+      opacity: 0;
+      visibility: hidden;
       pointer-events: none;
+      transition: opacity 120ms ease, visibility 120ms ease;
+    }
+    & .performance .tracker-legend-wrap[data-overflow="true"][data-at-bottom="false"] .tracker-legend-cue {
+      opacity: 1;
+      visibility: visible;
     }
     & .performance .tracker-show-all {
       display: flex;
