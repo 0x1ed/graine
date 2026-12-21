@@ -83,7 +83,7 @@ make backend-dev    # terminal 1: Axum on http://127.0.0.1:3000
 make frontend-dev   # terminal 2: Vite on http://localhost:5173
 ```
 
-The backend serves the copied database without contacting qBittorrent. The refresh button reloads the snapshot instead of starting management. Vite proxies `/api` requests to Axum. `make back` and `make front` are aliases for the development targets.
+With `apply = false`, the backend is dashboard-only: it serves the saved SQLite snapshot and does not start a management cycle. This is the mode to use when you only have a database copy; page loads and Refresh do not need the download or media files. **Do not use `--once` or `POST /api/run` for UI-only testing**—both run management and need the configured filesystem to be present. The copied database must contain a `latest_dashboard` snapshot, and any deletion icons can only appear for statuses already recorded in that snapshot. Vite proxies `/api` requests to Axum. `make back` and `make front` are aliases for the development targets.
 
 For **realistic dashboard data**, stop the local backend and run `make sync` (defaults to `naitoh:/var/lib/graine/graine.sqlite3`; override `GRAINE_HOST` and `GRAINE_DB` as needed). The target uses SQLite `.backup` over SSH, checks the local copy, and replaces `data/dev.sqlite3`. It may prompt for remote sudo. Start `make back` and `make front` afterwards. No live API or filesystem mount is needed to view cached data. Keep the tracker mappings in `config.dev.toml` consistent with the server.
 
