@@ -99,6 +99,25 @@ html {
     overscroll-behavior: contain;
     scrollbar-width: thin;
   }
+  & .performance .tracker-legend {
+    scrollbar-color: color-mix(in srgb, var(--muted-foreground) 65%, transparent) transparent;
+  }
+  & .performance .tracker-legend::-webkit-scrollbar {
+    width: 7px;
+  }
+  & .performance .tracker-legend::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  & .performance .tracker-legend::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
+    background-clip: padding-box;
+  }
+  & .performance .tracker-legend::-webkit-scrollbar-thumb:hover {
+    background: var(--muted-foreground);
+    background-clip: padding-box;
+  }
   & .space-y-6 > :not([hidden]) ~ :not([hidden]) {
     margin-top: 18px;
   }
