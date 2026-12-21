@@ -89,8 +89,8 @@ export function RankingPage({
         case "category":
           result = displayCategory(a.category).localeCompare(displayCategory(b.category), language);
           break;
-        case "added":
-          result = compareNumeric(clusterAddedOn(a) ?? 0, clusterAddedOn(b) ?? 0);
+        case "activity":
+          result = compareNumeric(clusterLastActivity(a, hidePublic) ?? 0, clusterLastActivity(b, hidePublic) ?? 0);
           break;
         case "score":
           result = compareNumeric(scoreForSort(a), scoreForSort(b));
@@ -146,8 +146,8 @@ export function RankingPage({
                   />
                   <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="whitespace-nowrap px-3" />
                   <SortableHead
-                    label={t("Added")}
-                    field="added"
+                    label={t("Last activity")}
+                    field="activity"
                     sort={sort}
                     onSort={sortBy}
                     initialDirection="desc"
@@ -295,7 +295,7 @@ export function RankingPage({
                           {displayCategory(cluster.category)}
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 text-sm text-muted-foreground tabular-nums">
-                          {formatShortDate(clusterAddedOn(cluster), language)}
+                          {formatShortDate(clusterLastActivity(cluster, hidePublic), language)}
                         </TableCell>
                         <TableCell
                           className="whitespace-nowrap px-3 text-right font-mono font-medium tabular-nums"
@@ -343,11 +343,12 @@ export function RankingPage({
   );
 }
 
-function clusterAddedOn(cluster: DashboardCluster): number | null {
+function clusterLastActivity(cluster: DashboardCluster, hidePublic: boolean): number | null {
   const dates = (cluster.members ?? [])
-    .map((member) => member.added_on)
+    .filter((member) => !hidePublic || !isPublic(member.tracker))
+    .map((member) => member.last_activity)
     .filter((timestamp): timestamp is number => typeof timestamp === "number" && timestamp > 0);
-  return dates.length ? Math.min(...dates) : null;
+  return dates.length ? Math.max(...dates) : null;
 }
 
 function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
@@ -373,6 +374,7 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                 <TrackerLabel name={member.tracker} members={cluster.members ?? []} />
                 {member.is_cross_seed && <span>{t("Cross-seed")}</span>}
+                <span>{t("Last activity")}: {formatShortDate(member.last_activity, language)}</span>
               </div>
             </div>
             <div className="shrink-0 text-right">
