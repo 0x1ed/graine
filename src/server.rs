@@ -49,7 +49,11 @@ pub(crate) async fn run(mut config: Config, config_path: PathBuf, database: Data
         let auth: crate::auth::AuthConfig = serde_json::from_str(&saved)
             .context("cannot read authentication settings saved in SQLite")?;
         auth.validate().map_err(anyhow::Error::msg)?;
-        config.auth = auth;
+        // A local config can always opt out, including when its SQLite snapshot
+        // contains the production server's saved authentication settings.
+        if config.auth.enabled != Some(false) {
+            config.auth = auth;
+        }
     }
     let auth = crate::auth::AuthRuntime::load(&config.auth)?.map(Arc::new);
     let can_run = config.apply || config.fixture_path.is_some();
@@ -766,6 +770,17 @@ async fn set_settings(State(state): State<AppState>, Json(input): Json<SettingsI
             }
         }
     } else if let Some(auth) = auth {
+        if auth.enabled() {
+            match Config::load(&state.config_path) {
+                Ok(file_config) if file_config.auth.enabled == Some(false) => {
+                    return (StatusCode::BAD_REQUEST, Json(json!({"error":"Authentication is explicitly disabled by enabled = false in config.toml. Remove that override before enabling authentication in Settings."}))).into_response();
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    return (StatusCode::BAD_REQUEST, Json(json!({"error":format!("Cannot load authentication configuration: {error:#}")}))).into_response();
+                }
+            }
+        }
         config.auth = auth;
     }
 

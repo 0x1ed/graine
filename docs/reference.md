@@ -106,7 +106,7 @@ Do not copy only a live `.sqlite3` file while WAL transactions may be pending. D
 
 ## Local development
 
-Copy `config.example.toml` to `config.dev.toml` if needed. Set `apply = false`, `disk_path = "./fixtures/disk"` and `database_path = "./data/dev.sqlite3"` before starting the backend. Leave the authentication section out, or set `enabled = false` in the `[auth]` table, to keep local development unauthenticated even when your deployment config enables OIDC or local login.
+Copy `config.example.toml` to `config.dev.toml` if needed. Set `apply = false`, `disk_path = "./fixtures/disk"` and `database_path = "./data/dev.sqlite3"` before starting the backend. Set `enabled = false` in the `[auth]` table in `config.dev.toml` to keep local development unauthenticated even when the copied SQLite database contains the server's authentication Settings override. This explicit file setting takes precedence over that database override; simply leaving out `[auth]` does not override saved Settings.
 
 Use the project's development shell, or install Rust, Node.js, pnpm and Watchexec yourself:
 
