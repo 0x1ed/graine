@@ -62,11 +62,13 @@ export function TrackerLabel({
   name,
   members,
   focusable = true,
+  showTooltip = true,
   className,
 }: {
   name: string;
   members?: TrackerMember[];
   focusable?: boolean;
+  showTooltip?: boolean;
   className?: string;
 }) {
   const { groups, torrentHosts } = useContext(TrackerContext);
@@ -92,5 +94,5 @@ export function TrackerLabel({
       {name}
     </span>
   );
-  return hasDetails ? <Hint label={domains.join("\n")}>{label}</Hint> : label;
+  return hasDetails && showTooltip ? <Hint label={domains.join("\n")}>{label}</Hint> : label;
 }
