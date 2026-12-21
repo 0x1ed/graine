@@ -203,66 +203,66 @@ function TrackerPerformance({
               )}
               <div className="tracker-sidebar">
                 <div className="tracker-legend-wrap">
-                <div
-                  ref={trackerLegendRef}
-                  className="tracker-legend mt-3"
-                  onScroll={(event) => {
-                    const element = event.currentTarget;
-                    setTrackerLegendAtBottom(
-                      element.scrollTop >= element.scrollHeight - element.clientHeight - 1,
-                    );
-                  }}
-                >
-                {availableSeries.map((name) => {
-                  const last = trackerData[trackerData.length - 1];
-                  const hidden = hiddenTrackers.has(name);
-                  return (
-                    <button
-                      key={name}
-                      type="button"
-                      aria-pressed={!hidden}
-                      className="tracker-legend-row group flex cursor-pointer items-center gap-2 text-left text-xs outline-none"
-                      onClick={() =>
-                        setHiddenTrackers((current) => {
-                          const next = new Set(current);
-                          if (next.has(name)) next.delete(name);
-                          else next.add(name);
-                          return next;
-                        })
-                      }
-                    >
-                      <TrackerLabel
-                        name={name}
-                        focusable={false}
-                        showTooltip={false}
-                        className={`transition-colors group-hover:text-foreground group-focus-visible:underline ${hidden ? "opacity-40" : ""}`}
-                      />
-                      <span
-                        className={`font-mono tabular-nums ${Number(last[name]) >= 0 ? "text-primary" : "text-destructive"} ${hidden ? "opacity-40" : ""}`}
-                      >
-                        {formatNetBytes(Number(last[name]))}
-                      </span>
-                    </button>
-                  );
-                })}
-                </div>
-                {availableSeries.length > 8 && !trackerLegendAtBottom && (
-                  <div className="tracker-legend-cue" aria-hidden="true">
-                    ⌄
+                  <div
+                    ref={trackerLegendRef}
+                    className="tracker-legend mt-3"
+                    onScroll={(event) => {
+                      const element = event.currentTarget;
+                      setTrackerLegendAtBottom(
+                        element.scrollTop >= element.scrollHeight - element.clientHeight - 1,
+                      );
+                    }}
+                  >
+                    {availableSeries.map((name) => {
+                      const last = trackerData[trackerData.length - 1];
+                      const hidden = hiddenTrackers.has(name);
+                      return (
+                        <button
+                          key={name}
+                          type="button"
+                          aria-pressed={!hidden}
+                          className="tracker-legend-row group flex cursor-pointer items-center gap-2 text-left text-xs outline-none"
+                          onClick={() =>
+                            setHiddenTrackers((current) => {
+                              const next = new Set(current);
+                              if (next.has(name)) next.delete(name);
+                              else next.add(name);
+                              return next;
+                            })
+                          }
+                        >
+                          <TrackerLabel
+                            name={name}
+                            focusable={false}
+                            showTooltip={false}
+                            className={`transition-colors group-hover:text-foreground group-focus-visible:underline ${hidden ? "opacity-40" : ""}`}
+                          />
+                          <span
+                            className={`font-mono tabular-nums ${Number(last[name]) >= 0 ? "text-primary" : "text-destructive"} ${hidden ? "opacity-40" : ""}`}
+                          >
+                            {formatNetBytes(Number(last[name]))}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
-                )}
+                  {availableSeries.length > 8 && !trackerLegendAtBottom && (
+                    <div className="tracker-legend-cue" aria-hidden="true">
+                      ⌄
+                    </div>
+                  )}
                 </div>
                 <div className="tracker-show-all">
-            <Button
-              type="button"
-              variant="link"
-              size="sm"
-              className={`h-7 shrink-0 px-2 whitespace-nowrap ${hasHiddenSeries ? "" : "invisible"}`}
-              disabled={!hasHiddenSeries}
-              onClick={() => setHiddenTrackers(new Set())}
-            >
-              {t("Show all")}
-            </Button>
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    className={`h-7 shrink-0 px-2 whitespace-nowrap ${hasHiddenSeries ? "" : "invisible"}`}
+                    disabled={!hasHiddenSeries}
+                    onClick={() => setHiddenTrackers(new Set())}
+                  >
+                    {t("Show all")}
+                  </Button>
                 </div>
               </div>
             </>
