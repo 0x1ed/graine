@@ -85,10 +85,44 @@ html {
   & .performance {
     padding: 10px 16px;
   }
+  & .performance .tracker-chart {
+    height: 240px;
+    min-width: 0;
+  }
+  & .performance .tracker-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    min-width: 0;
+  }
   & .space-y-6 > :not([hidden]) ~ :not([hidden]) {
     margin-top: 18px;
   }
   @media (min-width: 1050px) {
+    & .performance {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 230px;
+      align-items: stretch;
+      column-gap: 16px;
+    }
+    & .performance .tracker-chart {
+      height: var(--tracker-chart-height);
+    }
+    & .performance .tracker-legend {
+      display: block;
+      border-left: 1px solid var(--border);
+      margin: 0;
+      padding-left: 16px;
+    }
+    & .performance .tracker-legend-row {
+      justify-content: space-between;
+      height: 34px;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    & .performance .tracker-legend-row:last-child {
+      border-bottom: 0;
+    }
     & .grid.sm\\:grid-cols-2:has(> div:nth-child(4)) {
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
