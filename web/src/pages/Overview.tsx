@@ -211,11 +211,9 @@ function TrackerPerformance({
                           tabIndex={0}
                           role="group"
                           aria-label={`${name}: ${formatNetBytes(Number(last[name]))}`}
-                          className="tracker-legend-row group flex items-center gap-2 text-left text-xs outline-none"
+                          className="tracker-legend-row group flex cursor-pointer items-center gap-2 text-left text-xs outline-none"
                           onPointerEnter={() => setActiveTracker(name)}
-                          onPointerLeave={(event) => {
-                            if (!event.currentTarget.matches(":focus")) setActiveTracker(null);
-                          }}
+                          onPointerLeave={() => setActiveTracker(null)}
                           onFocus={() => setActiveTracker(name)}
                           onBlur={() => setActiveTracker(null)}
                         >
