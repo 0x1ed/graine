@@ -79,6 +79,7 @@ const french: Record<string, string> = {
   "Authentication service unavailable.": "Service d’authentification indisponible.",
   "Authentication unavailable": "Authentification indisponible",
   "The backend is missing the authentication endpoint. Rebuild and restart it from this branch.": "Le backend ne fournit pas le point d’accès d’authentification. Recompilez-le et redémarrez-le depuis cette branche.",
+  "The auth status endpoint did not return JSON. Check the Graine backend version and API proxy.": "Le point d’accès d’authentification n’a pas renvoyé de JSON. Vérifiez la version du backend Graine et le proxy API.",
   "Cannot reach the Graine backend. Start it and check GRAINE_API_TARGET.": "Impossible de joindre le backend Graine. Démarrez-le et vérifiez GRAINE_API_TARGET.",
   "Authentication": "Authentification",
   "Require a signed-in session for the dashboard and API.": "Exiger une session pour accéder au tableau de bord et à l’API.",

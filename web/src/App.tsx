@@ -669,6 +669,10 @@ function AuthGate() {
           }
           throw new Error(`HTTP ${response.status}`);
         }
+        const contentType = response.headers.get("content-type") ?? "";
+        if (!contentType.toLowerCase().includes("json")) {
+          throw new Error(t("The auth status endpoint did not return JSON. Check the Graine backend version and API proxy."));
+        }
         return (await response.json()) as AuthStatus;
       })
       .then((value) => {

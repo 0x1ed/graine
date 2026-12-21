@@ -1,6 +1,6 @@
 # Deploy graine with Docker Compose
 
-This directory is an example deployment for Linux Docker or Podman hosts, including NixOS and UGREEN NAS devices that provide a Docker/Compose environment.
+This directory is an example deployment for Linux Docker or Podman hosts, including NAS devices that provide a Docker/Compose environment.
 
 ## Prepare the host
 
