@@ -6,7 +6,7 @@ import { formatNetBytes, formatShortDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
 import { byteAxis, trackerColor } from "@/lib/tracker";
 import type { DashboardData, PeriodKey, TrackerMetric } from "@/types";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   CartesianGrid,
   Line,
@@ -69,6 +69,7 @@ function TrackerPerformance({
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
   const { hidePublic } = useContext(TrackerContext);
+  const [trackerLegendHasOverflow, setTrackerLegendHasOverflow] = useState(false);
   const [trackerLegendAtBottom, setTrackerLegendAtBottom] = useState(false);
   const trackerLegendRef = useRef<HTMLDivElement>(null);
   const [hiddenTrackers, setHiddenTrackers] = useState<Set<string>>(() => {
@@ -124,13 +125,25 @@ function TrackerPerformance({
     .sort((a, b) => Number(lastPoint?.[b] ?? 0) - Number(lastPoint?.[a] ?? 0));
   const visibleSeries = availableSeries.filter((name) => !hiddenTrackers.has(name));
   const hasHiddenSeries = availableSeries.some((name) => hiddenTrackers.has(name));
-  useEffect(() => {
-    const element = trackerLegendRef.current;
+  const updateTrackerLegend = useCallback((element: HTMLDivElement) => {
+    const maxScroll = element.scrollHeight - element.clientHeight;
+    const hasOverflow = maxScroll > 1;
+    setTrackerLegendHasOverflow(hasOverflow);
     setTrackerLegendAtBottom(
-      element !== null &&
-        element.scrollTop >= element.scrollHeight - element.clientHeight - 1,
+      !hasOverflow || Math.ceil(element.scrollTop + element.clientHeight) >= element.scrollHeight - 1,
     );
-  }, [trackerPeriod, trackerMetric, availableSeries.length]);
+  }, []);
+
+  useLayoutEffect(() => {
+    const element = trackerLegendRef.current;
+    if (!element) return;
+
+    updateTrackerLegend(element);
+    const observer = new ResizeObserver(() => updateTrackerLegend(element));
+    observer.observe(element);
+
+    return () => observer.disconnect();
+  }, [trackerPeriod, trackerMetric, availableSeries.length, updateTrackerLegend]);
   const axis = byteAxis(trackerData.flatMap((point) => visibleSeries.map((name) => Number(point[name]))));
 
   return (
@@ -202,16 +215,15 @@ function TrackerPerformance({
                 </div>
               )}
               <div className="tracker-sidebar">
-                <div className="tracker-legend-wrap">
+                <div
+                  className="tracker-legend-wrap"
+                  data-overflow={trackerLegendHasOverflow}
+                  data-at-bottom={trackerLegendAtBottom}
+                >
                   <div
                     ref={trackerLegendRef}
                     className="tracker-legend mt-3"
-                    onScroll={(event) => {
-                      const element = event.currentTarget;
-                      setTrackerLegendAtBottom(
-                        element.scrollTop >= element.scrollHeight - element.clientHeight - 1,
-                      );
-                    }}
+                    onScroll={(event) => updateTrackerLegend(event.currentTarget)}
                   >
                     {availableSeries.map((name) => {
                       const last = trackerData[trackerData.length - 1];
@@ -246,11 +258,9 @@ function TrackerPerformance({
                       );
                     })}
                   </div>
-                  {availableSeries.length > 8 && !trackerLegendAtBottom && (
-                    <div className="tracker-legend-cue" aria-hidden="true">
-                      ⌄
-                    </div>
-                  )}
+                  <div className="tracker-legend-cue" aria-hidden="true">
+                    ⌄
+                  </div>
                 </div>
                 <div className="tracker-show-all">
                   <Button
