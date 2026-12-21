@@ -137,21 +137,20 @@ html {
       min-width: 0;
       min-height: 0;
       flex-direction: column;
-      justify-content: flex-end;
+      justify-content: center;
       border-left: 1px solid var(--border);
       padding-left: 16px;
     }
-    & .performance .tracker-sidebar:not(:has(.tracker-show-all)) {
-      justify-content: center;
-    }
     & .performance .tracker-legend-wrap {
       position: relative;
+      width: 100%;
+      max-height: 300px;
       min-height: 0;
     }
     & .performance .tracker-legend {
       display: block;
       flex: 0 1 auto;
-      max-height: 264px;
+      max-height: 300px;
       min-height: 0;
       overflow-y: auto;
       margin: 0;
@@ -178,11 +177,6 @@ html {
     & .performance .tracker-legend-wrap[data-overflow="true"][data-at-bottom="false"] .tracker-legend-cue {
       opacity: 1;
       visibility: visible;
-    }
-    & .performance .tracker-show-all {
-      display: flex;
-      justify-content: flex-end;
-      margin-top: 8px;
     }
     & .performance .tracker-legend-row {
       width: 100%;
