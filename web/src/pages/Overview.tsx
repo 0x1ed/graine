@@ -6,7 +6,7 @@ import { formatNetBytes, formatShortDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
 import { byteAxis, trackerColor } from "@/lib/tracker";
 import type { DashboardData, PeriodKey, TrackerMetric } from "@/types";
-import { useContext, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import {
   CartesianGrid,
   Line,
@@ -69,7 +69,22 @@ function TrackerPerformance({
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
   const { hidePublic } = useContext(TrackerContext);
-  const [hiddenTrackers, setHiddenTrackers] = useState<Set<string>>(() => new Set());
+  const [hiddenTrackers, setHiddenTrackers] = useState<Set<string>>(() => {
+    try {
+      const stored = localStorage.getItem("graine-hidden-trackers");
+      const parsed: unknown = stored ? JSON.parse(stored) : [];
+      return new Set(Array.isArray(parsed) ? parsed.filter((name): name is string => typeof name === "string") : []);
+    } catch {
+      return new Set();
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem("graine-hidden-trackers", JSON.stringify([...hiddenTrackers]));
+    } catch {
+      // Storage unavailable.
+    }
+  }, [hiddenTrackers]);
   const periodData = periods[trackerPeriod] || EMPTY_PERIOD;
   const trackerNames = useMemo(
     () =>
