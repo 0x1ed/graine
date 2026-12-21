@@ -97,6 +97,7 @@ pub(crate) fn cluster_dashboard_row(
         hash: torrent.hash.clone(),
         name: torrent.name.clone(),
         added_on: torrent.added_on,
+        last_activity: torrent.last_activity,
         tracker: tracker_key(torrent),
         category: crate::config::base_category(&torrent.category).to_string(),
         is_cross_seed: torrent.is_cross(),
@@ -566,6 +567,7 @@ impl<'a> TrackerDisplay<'a> {
     }
 
     pub(crate) fn ranking(&self, payload: &mut serde_json::Value) {
+        let generated_at = payload.get("generated_at").and_then(serde_json::Value::as_u64);
         if let Some(rows) = payload.get_mut("ranking").and_then(|value| value.as_array_mut()) {
             for row in rows {
                 let mut labels = Vec::new();
@@ -589,6 +591,20 @@ impl<'a> TrackerDisplay<'a> {
                                 .map(|torrent| torrent.added_on)
                             {
                                 member["added_on"] = serde_json::json!(added_on);
+                            }
+                        }
+                        // Older dashboard snapshots only retain inactivity in days.
+                        if member.get("last_activity").and_then(serde_json::Value::as_u64).is_none() {
+                            if let (Some(generated_at), Some(inactive_days)) = (
+                                generated_at,
+                                member.get("inactive_days").and_then(serde_json::Value::as_f64),
+                            ) {
+                                if inactive_days.is_finite() && inactive_days >= 0.0 {
+                                    let inactive_seconds =
+                                        (inactive_days * crate::util::DAY_IN_SEC as f64).round() as u64;
+                                    member["last_activity"] =
+                                        serde_json::json!(generated_at.saturating_sub(inactive_seconds));
+                                }
                             }
                         }
                         let label = self.member_label(
@@ -666,7 +682,7 @@ mod tracker_display_tests {
     }
 
     #[test]
-    fn ranking_restores_added_dates_from_analytics_for_older_snapshots() {
+    fn ranking_restores_member_dates_for_older_snapshots() {
         let mut analytics = crate::model::AnalyticsState::default();
         let mut saved = torrent("example", "tracker.example", &["tracker.example"], true);
         saved.added_on = 1_700_000_000;
@@ -676,11 +692,13 @@ mod tracker_display_tests {
         let public_hosts = HashSet::new();
         let display = TrackerDisplay::new(&config, &analytics, &public_hosts);
         let mut payload = serde_json::json!({
+            "generated_at": 1_700_432_000_u64,
             "ranking": [{
                 "members": [{
                     "hash": "hash",
                     "name": "example",
-                    "tracker": "tracker.example"
+                    "tracker": "tracker.example",
+                    "inactive_days": 5.0
                 }]
             }]
         });
@@ -690,6 +708,12 @@ mod tracker_display_tests {
         assert_eq!(
             payload
                 .pointer("/ranking/0/members/0/added_on")
+                .and_then(|value| value.as_u64()),
+            Some(1_700_000_000)
+        );
+        assert_eq!(
+            payload
+                .pointer("/ranking/0/members/0/last_activity")
                 .and_then(|value| value.as_u64()),
             Some(1_700_000_000)
         );
