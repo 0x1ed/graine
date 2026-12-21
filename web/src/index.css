@@ -937,3 +937,119 @@ html.dark[data-palette="plum"] .dashboard-content-layer {
   position: relative;
   z-index: 1;
 }
+
+
+.cluster-details-table th {
+  height: 34px;
+  padding: 8px 12px;
+  background: transparent;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+}
+
+.cluster-details-table td {
+  padding: 12px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.cluster-details-table .torrent-name {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 550;
+}
+
+.cluster-details-table .torrent-meta {
+  gap: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.cluster-details-table .cross-seed-separator {
+  display: inline-flex;
+  flex: 0 0 12px;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  margin-inline: 3px 4px;
+  font-size: 15px;
+  line-height: 1;
+  transform: translateY(-1px);
+}
+
+.cluster-details-table .metric {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.cluster-details-table .score-share {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.cluster-details-table .score-share-track {
+  display: block;
+  width: 72px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.cluster-details-table .score-share-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+}
+
+html tr[data-ranking-details] > td {
+  padding-block: 14px;
+}
+
+.history-details-table th {
+  height: 34px;
+  padding: 8px 12px;
+  background: transparent;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 550;
+  text-align: left;
+}
+
+.history-details-table td {
+  padding: 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.history-details-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.history-details-table .torrent-name {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 550;
+}
+
+.history-details-table .torrent-meta {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.history-details-table .metric {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.history-details-table th.text-right {
+  text-align: right;
+}

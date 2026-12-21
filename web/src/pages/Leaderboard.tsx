@@ -1,6 +1,6 @@
 import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
-import { formatDate, formatNetBytes, formatShortDate, netUpload } from "@/lib/format";
+import { formatActivityDate, formatDate, formatNetBytes, netUpload } from "@/lib/format";
 import { countLabel, translate, useLanguage } from "@/lib/i18n";
 import type { DashboardData, PeriodKey } from "@/types";
 import { ArrowDown, ArrowUp } from "lucide-react";
@@ -16,7 +16,7 @@ import {
   compareNumeric,
   nextSort,
 } from "@/components/sorting";
-import { TrackerContext, TrackerLabel, displayCategory, isPublic } from "@/components/trackers";
+import { CrossSeedIndicator, TrackerContext, TrackerLabel, displayCategory, isPublic } from "@/components/trackers";
 export function LeaderboardPage({
   dashboard,
   leaderPeriod,
@@ -30,9 +30,10 @@ export function LeaderboardPage({
   const t = (key: string) => translate(language, key);
   const selectedPeriod = dashboard.periods[leaderPeriod] || EMPTY_PERIOD;
   const { hidePublic } = useContext(TrackerContext);
-  const [sort, setSort] = useState<SortState<LeaderboardSortKey>>({ key: "net", direction: "desc" });
+  const [sort, setSort] = useState<SortState<LeaderboardSortKey> | null>(null);
+  const effectiveSort = sort ?? { key: "net", direction: "desc" as const };
   const sortBy = (key: LeaderboardSortKey, direction: SortDirection) => {
-    setSort((previous) => nextSort(previous, key, direction));
+    setSort((previous) => nextSort(previous, key, direction, "net"));
   };
   // The top 100 are always selected by net upload, irrespective of display order.
   const leaders = useMemo(() => {
@@ -49,7 +50,7 @@ export function LeaderboardPage({
       .map((torrent, index) => ({ torrent, rank: index + 1 }));
     return top.sort((a, b) => {
       let result: number;
-      switch (sort.key) {
+      switch (effectiveSort.key) {
         case "rank":
           result = a.rank - b.rank;
           break;
@@ -72,9 +73,9 @@ export function LeaderboardPage({
           );
           break;
       }
-      return (sort.direction === "asc" ? result : -result) || a.rank - b.rank;
+      return (effectiveSort.direction === "asc" ? result : -result) || a.rank - b.rank;
     });
-  }, [selectedPeriod.torrents, sort, language, hidePublic]);
+  }, [selectedPeriod.torrents, effectiveSort.key, effectiveSort.direction, language, hidePublic]);
 
   const changes = dashboard.rank_changes?.[leaderPeriod] || {};
 
@@ -90,7 +91,7 @@ export function LeaderboardPage({
           <EmptyState message={t("No torrent activity recorded for this period yet.")} />
         ) : (
           <Table
-            key={`leaders-${leaderPeriod}-${sort.key}-${sort.direction}`}
+            key={`leaders-${leaderPeriod}-${effectiveSort.key}-${effectiveSort.direction}`}
             containerClassName="rounded-lg"
             visibleRows={10.5}
           >
@@ -112,7 +113,7 @@ export function LeaderboardPage({
                 />
                 <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="whitespace-nowrap px-3" />
                 <SortableHead
-                  label={t("Last activity")}
+                  label={t("Last active")}
                   field="activity"
                   sort={sort}
                   onSort={sortBy}
@@ -125,7 +126,7 @@ export function LeaderboardPage({
                   sort={sort}
                   onSort={sortBy}
                   initialDirection="desc"
-                  numeric
+                  defaultSort
                   className="whitespace-nowrap px-3"
                 />
               </TableRow>
@@ -156,19 +157,19 @@ export function LeaderboardPage({
                       <div className="w-full min-w-0 truncate font-medium" title={torrent.name}>
                         {torrent.name}
                       </div>
-                      <div className="mt-1 max-w-[360px] text-xs text-muted-foreground">
+                      <div className="mt-1 flex max-w-[360px] items-center text-xs text-muted-foreground">
                         <TrackerLabel name={torrent.tracker} members={[torrent]} />
-                        {torrent.is_cross_seed ? ` · ${t("Cross-seed")}` : ""}
+                        {torrent.is_cross_seed && <CrossSeedIndicator />}
                       </div>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap px-3 text-sm text-muted-foreground">
+                    <TableCell className="whitespace-nowrap px-3 text-left text-sm text-muted-foreground">
                       {displayCategory(torrent.category)}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap px-3 text-sm text-muted-foreground tabular-nums">
-                      {formatShortDate(torrent.timestamp, language)}
+                    <TableCell className="whitespace-nowrap px-3 text-left text-sm text-muted-foreground tabular-nums">
+                      {formatActivityDate(torrent.timestamp, language)}
                     </TableCell>
                     <TableCell
-                      className={`whitespace-nowrap px-3 text-right font-mono tabular-nums ${net >= 0 ? "text-primary" : "text-destructive"}`}
+                      className={`whitespace-nowrap px-3 text-left font-mono tabular-nums ${net >= 0 ? "text-primary" : "text-destructive"}`}
                     >
                       {formatNetBytes(net)}
                     </TableCell>

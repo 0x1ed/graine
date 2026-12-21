@@ -90,6 +90,11 @@ function TrackerPerformance({
     [periodData.tracker_history, trackerNames, trackerMetric, language],
   );
 
+  const xAxisTicks = useMemo(
+    () => trackerData.slice(1, -1).map((point) => point.date),
+    [trackerData],
+  );
+
   const lastPoint = trackerData[trackerData.length - 1];
   const visibleSeries = trackerNames
     .filter(
@@ -128,6 +133,8 @@ function TrackerPerformance({
                       dataKey="date"
                       tickLine={false}
                       axisLine={false}
+                      ticks={xAxisTicks}
+                      interval="equidistantPreserveStart"
                       minTickGap={35}
                       tickMargin={12}
                       height={34}
