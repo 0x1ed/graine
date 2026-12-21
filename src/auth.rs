@@ -71,10 +71,10 @@ impl AuthConfig {
         if self.session_secret_file.is_none() {
             return Err("auth.session_secret_file is required when authentication is enabled".into());
         }
-        if let Some(local) = &self.local {
-            if local.username.trim().is_empty() {
-                return Err("auth.local.username cannot be empty".into());
-            }
+        if let Some(local) = &self.local
+            && local.username.trim().is_empty()
+        {
+            return Err("auth.local.username cannot be empty".into());
         }
         if let Some(oidc) = &self.oidc {
             if oidc.client_id.trim().is_empty() {
@@ -417,8 +417,8 @@ impl AuthRuntime {
                 (None, _) => keys.len() == 1,
                 _ => false,
             };
-            let use_matches = key["use"].as_str().map_or(true, |value| value == "sig");
-            let algorithm_matches = key["alg"].as_str().map_or(true, |value| value == algorithm);
+            let use_matches = key["use"].as_str().is_none_or(|value| value == "sig");
+            let algorithm_matches = key["alg"].as_str().is_none_or(|value| value == algorithm);
             kid_matches && use_matches && algorithm_matches
         }).collect::<Vec<_>>();
         ensure!(matching.len() == 1, "no unique OIDC signing key matched the ID token");

@@ -314,7 +314,7 @@ async fn auth_status(
         [(CACHE_CONTROL, "no-store")],
         Json(json!({
             "enabled": auth.is_some(),
-            "authenticated": auth.map_or(true, |auth| auth.authenticated(&headers)),
+            "authenticated": auth.is_none_or(|auth| auth.authenticated(&headers)),
             "local_enabled": auth.is_some_and(|auth| auth.local_enabled()),
             "oidc_enabled": auth.is_some_and(|auth| auth.oidc_enabled()),
         })),
@@ -362,10 +362,10 @@ async fn auth_login(
 
 async fn auth_logout(State(state): State<AppState>) -> Response<Body> {
     let mut response = StatusCode::NO_CONTENT.into_response();
-    if let Some(auth) = &state.auth {
-        if let Ok(value) = HeaderValue::from_str(&auth.clear_session_cookie()) {
-            response.headers_mut().insert(SET_COOKIE, value);
-        }
+    if let Some(auth) = &state.auth
+        && let Ok(value) = HeaderValue::from_str(&auth.clear_session_cookie())
+    {
+        response.headers_mut().insert(SET_COOKIE, value);
     }
     response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
