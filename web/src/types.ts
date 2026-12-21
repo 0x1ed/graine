@@ -35,13 +35,16 @@ export type HistorySnapshot = {
 export type DashboardMember = {
   hash?: string;
   name: string;
+  added_on?: number;
+  last_activity?: number;
   tracker: string;
   category: string;
   is_cross_seed: boolean;
   uploaded_bytes: number;
   seeding_days: number;
   inactive_days: number;
-  adjusted_upload_per_day?: number;
+  freeleech_percent?: number | null;
+  inactivity_weighted_upload_bytes?: number;
 };
 
 export type DashboardCluster = {
@@ -69,6 +72,7 @@ export type LeaderboardEntry = {
   tracker: string;
   category: string;
   is_cross_seed: boolean;
+  is_deleted?: boolean;
   uploaded_bytes: number;
   downloaded_bytes: number;
   net_bytes?: number;

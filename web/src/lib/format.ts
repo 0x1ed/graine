@@ -24,37 +24,56 @@ export function formatNetBytes(value: number | null | undefined): string {
   return `${sign}${formatBytes(Math.abs(value))}`;
 }
 
-// Use European day/month/year ordering in both UI languages.
-// Set the locale explicitly: falling back to the browser default can produce MM/DD/YYYY.
 function dateLocale(language: Language): string {
-  return language === "fr" ? "fr-FR" : "en-GB";
-}
-
-export function formatDate(timestamp: number | null | undefined, language: Language = "en"): string {
-  if (!timestamp) return "—";
-  const date = new Date(timestamp * 1000);
-  const parts = new Intl.DateTimeFormat(dateLocale(language), {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    hourCycle: "h23",
-  }).formatToParts(date);
-  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
-  return `${value("day")}/${value("month")}/${value("year")} ${value("hour")}:${value("minute")}`;
+  return language === "fr" ? "fr-FR" : "en-US";
 }
 
 export function formatShortDate(timestamp: number | null | undefined, language: Language = "en"): string {
-  if (!timestamp) return "—";
-  const parts = new Intl.DateTimeFormat(dateLocale(language), {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  }).formatToParts(new Date(timestamp * 1000));
-  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
-  return `${value("day")}/${value("month")}/${value("year")}`;
+  if (!timestamp || !Number.isFinite(timestamp)) return "—";
+  const date = new Date(timestamp * 1000);
+  const year = date.getFullYear();
+  return new Intl.DateTimeFormat(dateLocale(language), {
+    day: "numeric",
+    month: "short",
+    ...(year !== new Date().getFullYear() ? { year: "numeric" } : {}),
+  }).format(date);
+}
+
+export function formatDate(timestamp: number | null | undefined, language: Language = "en"): string {
+  if (!timestamp || !Number.isFinite(timestamp)) return "—";
+  const date = new Date(timestamp * 1000);
+  const time = new Intl.DateTimeFormat(dateLocale(language), {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
+  return `${formatShortDate(timestamp, language)} · ${time}`;
+}
+
+export function formatActivityDate(timestamp: number | null | undefined, language: Language = "en"): string {
+  if (!timestamp || !Number.isFinite(timestamp)) return "—";
+
+  const elapsed = Math.floor(Date.now() / 1000) - timestamp;
+  const age = Math.abs(elapsed);
+  if (age < 60) return language === "fr" ? "à l’instant" : "now";
+
+  let unit: string;
+  let amount: number;
+  if (age < 60 * 60) {
+    unit = language === "fr" ? "min" : "m";
+    amount = Math.floor(age / 60);
+  } else if (age < 24 * 60 * 60) {
+    unit = "h";
+    amount = Math.floor(age / (60 * 60));
+  } else if (age < 7 * 24 * 60 * 60) {
+    unit = language === "fr" ? "j" : "d";
+    amount = Math.floor(age / (24 * 60 * 60));
+  } else {
+    return formatShortDate(timestamp, language);
+  }
+
+  if (language === "fr") return elapsed > 0 ? `il y a ${amount} ${unit}` : `dans ${amount} ${unit}`;
+  return elapsed > 0 ? `${amount}${unit} ago` : `in ${amount}${unit}`;
 }
 
 export function formatPercent(value: number | null | undefined): string {

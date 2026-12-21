@@ -62,9 +62,9 @@ fn arr_discount(flags: &Value) -> u8 {
     };
     names.into_iter().map(|name| match name.to_ascii_lowercase().as_str() {
         "freeleech" | "g_freeleech" => 100,
-        "freeleech75" | "g_freeleech75" => 25,
+        "freeleech75" | "g_freeleech75" => 75,
         "halfleech" | "g_halfleech" => 50,
-        "freeleech25" | "g_freeleech25" => 75,
+        "freeleech25" | "g_freeleech25" => 25,
         _ => 0,
     }).max().unwrap_or(0)
 }
@@ -136,8 +136,8 @@ mod tests {
         assert_eq!(charged(1000, 0), 1000);
         assert_eq!(arr_discount(&json!(["Internal", "Halfleech"])), 50);
         assert_eq!(arr_discount(&json!("Freeleech, Internal")), 100);
-        assert_eq!(arr_discount(&json!(["G_Freeleech75"])), 25);
-        assert_eq!(arr_discount(&json!(["Freeleech25"])), 75);
+        assert_eq!(arr_discount(&json!(["G_Freeleech75"])), 75);
+        assert_eq!(arr_discount(&json!(["Freeleech25"])), 25);
         assert_eq!(arr_discount(&Value::Null), 0);
     }
     #[test]

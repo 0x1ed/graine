@@ -179,6 +179,13 @@ function ExecutionItem({ run, search }: { run: ManagementRun; search: string }) 
           .some((value) => value.toLowerCase().includes(searchTerm)),
       )
     : groups;
+  const scoreValues = [...new Set(visibleGroups.flatMap((cluster) =>
+    cluster.score !== null && Number.isFinite(cluster.score) ? [cluster.score] : [],
+  ))].sort((a, b) => a - b);
+  const scorePercentile = (score: number) => {
+    const index = scoreValues.indexOf(score);
+    return scoreValues.length <= 1 ? 1 : index / (scoreValues.length - 1);
+  };
   const recordedTorrentCount = groups.reduce(
     (total, cluster) => total + (cluster.torrent_names.length || 1),
     0,
@@ -258,7 +265,7 @@ function ExecutionItem({ run, search }: { run: ManagementRun; search: string }) 
             <span className="inline-flex items-center gap-2 whitespace-nowrap text-muted-foreground tabular-nums">
               <span className="text-muted-foreground/60">·</span>
               <span>{formatBytes(removedData)}</span>
-              <span>{t("data removed")}</span>
+              <span>{t("of data removed")}</span>
             </span>
           )}
         </div>
@@ -277,42 +284,59 @@ function ExecutionItem({ run, search }: { run: ManagementRun; search: string }) 
       <summary className="cursor-pointer list-none hover:bg-muted/30 [&::-webkit-details-marker]:hidden">
         {header}
       </summary>
-      <div className="border-t border-border bg-muted/70 px-8 py-1">
+      <div className="border-t border-border bg-muted/50 px-8 py-3.5">
         {run.error && <p className="py-2 text-sm text-destructive">{run.error}</p>}
         {visibleGroups.length > 0 && (
-          <div className="divide-y divide-border/60">
-            {visibleGroups.map((cluster, index) => {
-              const details = [displayCategory(cluster.category), cluster.tracker_hosts.join(", ")]
-                .filter(Boolean)
-                .join(" · ");
-              return (
-                <div
-                  key={`${run.id}-${index}`}
-                  className="flex min-w-0 items-center justify-between gap-4 py-2"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium" title={cluster.torrent_names.join("\n")}>
-                      {cluster.name}
-                    </div>
-                    <div
-                      className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground"
-                      title={details}
-                    >
-                      <span>{displayCategory(cluster.category)}</span>
-                      {cluster.tracker_hosts.map((name) => (
-                        <TrackerLabel key={name} name={name} />
-                      ))}
-                    </div>
-                  </div>
-                  <div className="shrink-0 text-right font-mono text-sm tabular-nums">
-                    <div>{formatBytes(cluster.estimated_reclaimed_bytes)}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {t("Score")} {cluster.score == null ? "—" : decimal(cluster.score, 2)}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+          <div className="overflow-x-auto">
+            <table className="history-details-table w-full min-w-[540px] table-fixed border-collapse">
+              <colgroup>
+                <col />
+                <col style={{ width: "104px" }} />
+                <col style={{ width: "92px" }} />
+                <col style={{ width: "124px" }} />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>{t("Torrent")}</th>
+                  <th className="text-left">{t("Category")}</th>
+                  <th className="text-left">{t("Score")}</th>
+                  <th className="text-left">{t("Size")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleGroups.map((cluster, index) => {
+                  const percentile = cluster.score == null ? null : scorePercentile(cluster.score);
+                  const scoreStyle = percentile == null
+                    ? { color: "var(--primary)" }
+                    : {
+                        color: `color-mix(in hsl, var(--destructive) ${(1 - percentile) * 100}%, var(--primary) ${percentile * 100}%)`,
+                      };
+                  return (
+                    <tr key={`${run.id}-${index}`}>
+                      <td>
+                        <div className="torrent-name truncate" title={cluster.torrent_names.join("\n")}>
+                          {cluster.name}
+                        </div>
+                        <div className="torrent-meta mt-0.5 flex flex-wrap items-center gap-x-3 text-muted-foreground">
+                          {cluster.tracker_hosts.map((name) => (
+                            <TrackerLabel key={name} name={name} />
+                          ))}
+                        </div>
+                      </td>
+                      <td className="metric text-left text-muted-foreground">
+                        {displayCategory(cluster.category)}
+                      </td>
+                      <td className="metric text-left font-mono tabular-nums" style={scoreStyle}>
+                        {cluster.score == null ? "∞" : decimal(cluster.score, 2)}
+                      </td>
+                      <td className="metric text-left font-mono tabular-nums text-muted-foreground">
+                        {formatBytes(cluster.estimated_reclaimed_bytes)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </div>

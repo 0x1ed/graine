@@ -101,12 +101,11 @@ struct InodeData {
     paths: HashSet<PathBuf>,
 }
 
-/// Per-torrent contribution to a cluster's score, before the shared cost divisor.
+/// Per-torrent lifetime upload contribution, discounted according to inactivity.
 /// Keep the ranking calculation and dashboard breakdown on exactly the same formula.
-pub(crate) fn adjusted_upload_per_day(torrent: &Torrent, now: u64) -> f64 {
-    let seeded_days = (torrent.seeding_time as f64 / DAY_IN_SEC as f64).max(1.0);
+pub(crate) fn inactivity_weighted_upload_bytes(torrent: &Torrent, now: u64) -> f64 {
     let inactive_days = now.saturating_sub(torrent.last_activity) as f64 / DAY_IN_SEC as f64;
-    (torrent.uploaded as f64 / seeded_days) / (1.0 + inactive_days / 7.0)
+    torrent.uploaded as f64 / (1.0 + inactive_days / 30.0)
 }
 
 pub(crate) fn build_cluster(cfg: &Config, entries: Vec<Entry>) -> Cluster {
@@ -181,15 +180,15 @@ pub(crate) fn build_cluster(cfg: &Config, entries: Vec<Entry>) -> Cluster {
     let is_grace = grace_remaining_seconds > 0;
 
     let now = crate::util::now_unix();
-    let upload_rate: f64 = entries
+    let weighted_upload: f64 = entries
         .iter()
-        .map(|entry| adjusted_upload_per_day(&entry.torrent, now))
+        .map(|entry| inactivity_weighted_upload_bytes(&entry.torrent, now))
         .sum();
 
     let score = if cost == 0 {
         f64::INFINITY
     } else {
-        upload_rate / cost as f64
+        weighted_upload / cost as f64
     };
 
     Cluster {
@@ -280,7 +279,7 @@ mod tests {
     }
 
     #[test]
-    fn cluster_keeps_existing_cost_category_grace_and_score_semantics() {
+    fn cluster_score_uses_lifetime_upload_without_seeding_duration_division() {
         let cfg = config();
         let cluster = build_cluster(
             &cfg,
@@ -298,7 +297,33 @@ mod tests {
         assert_eq!(cluster.disk_bytes, 80);
         assert_eq!(cluster.protected_disk_bytes, 0);
         assert_eq!(cluster.uploaded, 3_000);
-        assert!((cluster.score - 11.0).abs() < 0.01);
+        assert!((cluster.score - 30.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn inactivity_weighting_uses_30_day_scale_and_ignores_seeding_time() {
+        let now = crate::util::now_unix();
+        let mut torrent = entry(
+            "weighted",
+            "radarr",
+            10,
+            0,
+            3_000,
+            "low.example",
+            7,
+            1,
+            "/data/shared/a",
+        )
+        .torrent;
+
+        torrent.last_activity = now.saturating_sub(30 * DAY_IN_SEC);
+        assert_eq!(inactivity_weighted_upload_bytes(&torrent, now), 1_500.0);
+
+        torrent.seeding_time = 365 * DAY_IN_SEC;
+        assert_eq!(inactivity_weighted_upload_bytes(&torrent, now), 1_500.0);
+
+        torrent.last_activity = now.saturating_sub(60 * DAY_IN_SEC);
+        assert!((inactivity_weighted_upload_bytes(&torrent, now) - 1_000.0).abs() < 0.001);
     }
 
     #[test]

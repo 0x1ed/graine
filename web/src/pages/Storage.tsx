@@ -142,7 +142,7 @@ function DiskHistoryChart({ history }: { history: DashboardData["history"] }) {
             tickLine={false}
             axisLine={false}
             minTickGap={35}
-            tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+            tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
           />
           <YAxis
             domain={[0, 100]}
@@ -151,7 +151,7 @@ function DiskHistoryChart({ history }: { history: DashboardData["history"] }) {
             tickLine={false}
             axisLine={false}
             width={43}
-            tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+            tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
           />
           <Tooltip content={<DiskTooltip />} />
           <Area

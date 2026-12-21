@@ -6,7 +6,7 @@
 - Torrents sharing a hardlinked file are grouped into **one cluster**, including cross-seeds. A cluster is the unit of ranking and eviction.
 - **Cost** is the logical size of unique inodes whose hardlinks are all accounted for within the cluster. Files with external hardlinks are not considered reclaimable. Graine does not count the same file once per cross-seed.
 - A cluster remains in **grace** while any original (non-cross-seed) has seeded for fewer than `grace_days`. If there are no originals, all members are considered. Grace clusters are not evicted.
-- The order is grace protection first, then score. Score uses lifetime upload rate adjusted for inactivity, divided by reclaimable logical size. Zero-cost groups are never evicted.
+- The order is grace protection first, then score. Score sums each member's lifetime uploaded bytes discounted by `1 + inactive_days / 30`, then divides by reclaimable logical size. Seeding duration affects grace only, not score. Zero-cost groups are never evicted.
 - Graine uses `df` to determine overall filesystem occupancy. Above `high_watermark`, it evicts eligible groups, worst first, until projected usage reaches `low_watermark` or no more eligible groups remain.
 
 **Storage caveat:** reclaimable *logical* bytes are not a promise of physical blocks freed. Hardlinks are deduplicated, but Btrfs reflinks, compression and snapshots can affect actual free space. The filesystem's occupancy is measured independently with `df`. Graine is designed for Linux with ext4 or Btrfs; ZFS-specific accounting is not implemented.

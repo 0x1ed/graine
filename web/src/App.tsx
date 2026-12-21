@@ -1,4 +1,5 @@
 import AutobrrPage from "@/AutobrrPage";
+import { ParticleBackground } from "@/components/ParticleBackground";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Sidebar } from "@/components/ui/sidebar";
@@ -74,6 +75,7 @@ function useSystemTheme(theme: Theme) {
     document.documentElement.classList.toggle("dark", dark);
     document.documentElement.style.colorScheme = dark ? "dark" : "light";
   }, [dark]);
+  return dark;
 }
 
 export default function App() {
@@ -184,10 +186,23 @@ export default function App() {
     }
     setPage(value);
   };
-  useSystemTheme(theme);
+  const dark = useSystemTheme(theme);
   useEffect(() => {
     document.documentElement.dataset.palette = palette;
   }, [palette]);
+  useEffect(() => {
+    const favicon = document.getElementById("favicon") as HTMLLinkElement | null;
+    if (!favicon) return;
+    const variant =
+      palette === "plum"
+        ? dark
+          ? "plum-dark"
+          : "plum-light"
+        : dark
+          ? "ink-dark"
+          : "ink-light";
+    favicon.href = variant === "ink-dark" ? "/favicon.svg" : `/favicon-${variant}.svg`;
+  }, [dark, palette]);
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [page]);
@@ -371,7 +386,8 @@ export default function App() {
           >
             <TooltipProvider delayDuration={250}>
               <main className="dashboard-shell min-h-screen bg-background text-foreground">
-                <div className="mx-auto max-w-[1280px] px-5 pb-10 sm:px-8 lg:px-10">
+                <ParticleBackground enabled={dark && palette === "plum"} />
+                <div className="dashboard-content-layer mx-auto max-w-[1280px] px-5 pb-10 sm:px-8 lg:px-10">
                   <header className="flex min-h-16 flex-wrap items-center justify-between gap-2 border-b py-3">
                     <div className="flex items-center gap-2">
                       <Sidebar label={t("Navigation")} closeLabel={t("Close")}>

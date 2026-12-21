@@ -92,6 +92,11 @@ function TrackerPerformance({
     [periodData.tracker_history, trackerNames, trackerMetric, language],
   );
 
+  const xAxisTicks = useMemo(
+    () => trackerData.slice(1, -1).map((point) => point.date),
+    [trackerData],
+  );
+
   const lastPoint = trackerData[trackerData.length - 1];
   const availableSeries = trackerNames
     .filter(
@@ -137,10 +142,12 @@ function TrackerPerformance({
                         dataKey="date"
                         tickLine={false}
                         axisLine={false}
+                        ticks={xAxisTicks}
+                        interval="equidistantPreserveStart"
                         minTickGap={35}
                         tickMargin={12}
                         height={34}
-                        tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
+                        tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
                       />
                       <YAxis
                         ticks={axis.ticks}
@@ -170,7 +177,7 @@ function TrackerPerformance({
                   </ResponsiveContainer>
                 </div>
               )}
-              <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
                 {availableSeries.map((name) => {
                   const last = trackerData[trackerData.length - 1];
                   const hidden = hiddenTrackers.has(name);
