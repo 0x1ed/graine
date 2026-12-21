@@ -355,19 +355,23 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
   const { hidePublic } = useContext(TrackerContext);
-  const members = (cluster.members ?? []).filter(
-    (member) => !hidePublic || !isPublic(member.tracker),
-  );
+  const allMembers = cluster.members ?? [];
+  const members = allMembers.filter((member) => !hidePublic || !isPublic(member.tracker));
   const scoreShares = useMemo(() => {
     const now = Math.floor(Date.now() / 1000);
-    const weighted = members.map((member) => {
-      if (!member.last_activity) return 0;
+    const weighted = allMembers.map((member) => {
+      if (!member.last_activity) return null;
       const inactiveDays = Math.max(0, now - member.last_activity) / 86_400;
       return member.uploaded_bytes / (1 + inactiveDays / 30);
     });
-    const total = weighted.reduce((sum, value) => sum + value, 0);
-    return weighted.map((value) => (total > 0 ? (value / total) * 100 : null));
-  }, [members]);
+    const total = weighted.reduce((sum, value) => sum + (value ?? 0), 0);
+    return new Map(
+      allMembers.map((member, index) => [
+        member,
+        weighted[index] === null || total <= 0 ? null : (weighted[index]! / total) * 100,
+      ]),
+    );
+  }, [allMembers]);
 
   return members.length ? (
     <div className="overflow-x-auto">
@@ -410,7 +414,7 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
                 {formatBytes(member.uploaded_bytes)}
               </td>
               <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-xs tabular-nums text-muted-foreground">
-                {scoreShares[index] === null ? "—" : `${decimal(scoreShares[index]!, 1)}%`}
+                {scoreShares.get(member) === null || scoreShares.get(member) === undefined ? "—" : `${decimal(scoreShares.get(member)!, 1)}%`}
               </td>
             </tr>
           ))}
