@@ -132,7 +132,7 @@ export function RankingPage({
           <div>
             <Table
               key={`ranking-${effectiveSort.key}-${effectiveSort.direction}`}
-              containerClassName="rounded-lg"
+              containerClassName="rounded-[10px]"
               visibleRows={10.5}
             >
               <TableHeader className="sticky top-0 z-10 bg-card">
