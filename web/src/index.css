@@ -112,6 +112,7 @@ html {
       padding-left: 16px;
     }
     & .performance .tracker-legend-row {
+      width: 100%;
       justify-content: space-between;
       height: 34px;
       padding: 6px 0;
