@@ -167,7 +167,7 @@ impl AuthRuntime {
                 .map_err(|_| anyhow::anyhow!("cannot generate password salt"))?;
             let mut hash = vec![0u8; 32];
             pbkdf2::derive(
-                &pbkdf2::PBKDF2_HMAC_SHA256,
+                pbkdf2::PBKDF2_HMAC_SHA256,
                 NonZeroU32::new(PBKDF2_ITERATIONS).expect("nonzero PBKDF2 iterations"),
                 &salt,
                 password.as_bytes(),
@@ -220,7 +220,7 @@ impl AuthRuntime {
             return false;
         }
         pbkdf2::verify(
-            &pbkdf2::PBKDF2_HMAC_SHA256,
+            pbkdf2::PBKDF2_HMAC_SHA256,
             NonZeroU32::new(PBKDF2_ITERATIONS).expect("nonzero PBKDF2 iterations"),
             &local.salt,
             password.as_bytes(),

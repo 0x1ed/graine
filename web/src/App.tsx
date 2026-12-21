@@ -644,7 +644,7 @@ type AuthStatus = {
 };
 
 function AuthGate() {
-  const language = initialLanguage;
+  const language = initialLanguage();
   const t = (key: string) => translate(language, key);
   const [status, setStatus] = useState<AuthStatus | null>(null);
   const [username, setUsername] = useState("");
