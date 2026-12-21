@@ -1015,3 +1015,46 @@ html tr[data-ranking-details] > td {
 .cluster-details-table th.text-right {
   text-align: right;
 }
+
+
+.history-details-table th {
+  height: 34px;
+  padding: 8px 12px;
+  background: transparent;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 550;
+  text-align: left;
+}
+
+.history-details-table td {
+  padding: 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.history-details-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.history-details-table .torrent-name {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 550;
+}
+
+.history-details-table .torrent-meta {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.history-details-table .metric {
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.history-details-table th.text-right {
+  text-align: right;
+}
