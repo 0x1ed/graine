@@ -89,6 +89,9 @@ html {
     height: 300px;
     min-width: 0;
   }
+  & .performance .tracker-legend-cue {
+    display: none;
+  }
   & .performance .tracker-legend {
     display: flex;
     flex-wrap: wrap;
