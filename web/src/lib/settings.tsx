@@ -23,6 +23,8 @@ export type Preferences = {
   reset?: boolean;
   webhook_address?: string;
   integrations?: Partial<Record<IntegrationName, IntegrationDraft>>;
+  auth?: AuthSettings;
+  use_config_auth?: boolean;
 };
 export const INTEGRATIONS = ["autobrr", "sonarr", "radarr"] as const;
 export type IntegrationName = (typeof INTEGRATIONS)[number];
@@ -71,13 +73,27 @@ export const ConnectionContext = createContext<{
   invalidate: (name: ServiceName) => void;
 }>({ statuses: {}, check: async () => false, invalidate: () => {} });
 
+export type AuthSettings = {
+  enabled: boolean;
+  session_secret_file: string;
+  cookie_secure: boolean;
+  local: { username: string; password_file: string } | null;
+  oidc: {
+    issuer_url: string;
+    client_id: string;
+    client_secret_file: string;
+    redirect_url: string;
+    allowed_subjects: string[];
+  } | null;
+};
+export type AuthSettingsStatus = {
+  override: boolean;
+  active: { enabled: boolean; local_enabled: boolean; oidc_enabled: boolean };
+  config: AuthSettings;
+};
 export type SettingsData = {
   integrations: Record<IntegrationName, IntegrationConfig>;
-  authentication: {
-    enabled: boolean;
-    local_enabled: boolean;
-    oidc_enabled: boolean;
-  };
+  authentication: AuthSettingsStatus;
   webhook_address: string;
   theme: Theme;
   palette: Palette;

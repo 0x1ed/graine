@@ -666,6 +666,26 @@ impl Database {
         ).optional()?)
     }
 
+    pub(crate) fn auth_config(&self) -> Result<Option<String>> {
+        Ok(self.connect()?.query_row(
+            "SELECT value FROM metadata WHERE key = 'auth_config'", [], |row| row.get(0),
+        ).optional()?)
+    }
+
+    pub(crate) fn save_auth_config(&self, value: &str) -> Result<()> {
+        self.connect()?.execute(
+            "INSERT INTO metadata(key, value) VALUES ('auth_config', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [value],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn clear_auth_config(&self) -> Result<()> {
+        self.connect()?.execute("DELETE FROM metadata WHERE key = 'auth_config'", [])?;
+        Ok(())
+    }
+
     #[cfg(test)]
     pub(crate) fn set_qbittorrent_password(&self, password: &str) -> Result<()> {
         self.save_settings(Some(password), &[], &Default::default())

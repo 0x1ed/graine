@@ -88,7 +88,7 @@ export function SettingsPage({
       {!settings && !error && <p className="text-sm text-muted-foreground">{t("Loading…")}</p>}
       {settings && (
         <SettingsForm
-          key={JSON.stringify([settings.management, settings.password_set, settings.password_locked])}
+          key={JSON.stringify([settings.management, settings.password_set, settings.password_locked, settings.authentication])}
           settings={settings}
           saving={saving}
           update={update}
@@ -130,6 +130,20 @@ function SettingsForm({
   const [pending, setPending] = useState<TrackerSettingsData | null>(null);
   const [changes, setChanges] = useState<TrackerChange[]>([]);
   const [hide, setHide] = useState(settings.hide_public_trackers);
+
+  const authConfig = settings.authentication.config;
+  const [authEnabled, setAuthEnabled] = useState(authConfig.enabled);
+  const [sessionSecretFile, setSessionSecretFile] = useState(authConfig.session_secret_file);
+  const [cookieSecure, setCookieSecure] = useState(authConfig.cookie_secure);
+  const [localEnabled, setLocalEnabled] = useState(!!authConfig.local);
+  const [localUsername, setLocalUsername] = useState(authConfig.local?.username ?? "");
+  const [localPasswordFile, setLocalPasswordFile] = useState(authConfig.local?.password_file ?? "");
+  const [oidcEnabled, setOidcEnabled] = useState(!!authConfig.oidc);
+  const [oidcIssuer, setOidcIssuer] = useState(authConfig.oidc?.issuer_url ?? "");
+  const [oidcClientId, setOidcClientId] = useState(authConfig.oidc?.client_id ?? "");
+  const [oidcClientSecretFile, setOidcClientSecretFile] = useState(authConfig.oidc?.client_secret_file ?? "");
+  const [oidcRedirectUrl, setOidcRedirectUrl] = useState(authConfig.oidc?.redirect_url ?? "");
+  const [oidcAllowedSubjects, setOidcAllowedSubjects] = useState(authConfig.oidc?.allowed_subjects.join("\n") ?? "");
 
   const [address, setAddress] = useState(policy.qbittorrent_address);
   const [username, setUsername] = useState(policy.username);
@@ -194,7 +208,36 @@ function SettingsForm({
     }
   }
   if (Object.keys(integrationChanges).length) patch.integrations = integrationChanges;
+  const authDraft = {
+    enabled: authEnabled,
+    session_secret_file: sessionSecretFile.trim(),
+    cookie_secure: cookieSecure,
+    local: localEnabled
+      ? { username: localUsername.trim(), password_file: localPasswordFile.trim() }
+      : null,
+    oidc: oidcEnabled
+      ? {
+          issuer_url: oidcIssuer.trim(),
+          client_id: oidcClientId.trim(),
+          client_secret_file: oidcClientSecretFile.trim(),
+          redirect_url: oidcRedirectUrl.trim(),
+          allowed_subjects: oidcAllowedSubjects.split(/[\n,]/).map((value) => value.trim()).filter(Boolean),
+        }
+      : null,
+  };
+  if (JSON.stringify(authDraft) !== JSON.stringify(authConfig)) patch.auth = authDraft;
+  const authValid =
+    !authEnabled ||
+    (!!sessionSecretFile.trim() &&
+      (localEnabled || oidcEnabled) &&
+      (!localEnabled || (!!localUsername.trim() && !!localPasswordFile.trim())) &&
+      (!oidcEnabled ||
+        (validAddress(oidcIssuer) &&
+          !!oidcClientId.trim() &&
+          !!oidcClientSecretFile.trim() &&
+          validAddress(oidcRedirectUrl))));
   const valid =
+    authValid &&
     validAddress(callback) &&
     INTEGRATIONS.every((name) => !drafts[name].address.trim() || validAddress(drafts[name].address)) &&
     validAddress(address) &&
@@ -271,31 +314,6 @@ function SettingsForm({
           {t("Reset settings")}
         </button>
       </nav>
-      <section hidden={panel !== "Authentication"}>
-        <Card className="divide-y divide-border/50 px-5">
-          <SettingRow
-            label={t("Authentication")}
-            description={t("Protect dashboard access with local credentials, OIDC, or both.")}
-          >
-            <span className="text-sm font-medium">
-              {settings.authentication.enabled ? t("Enabled") : t("Disabled")}
-            </span>
-          </SettingRow>
-          <SettingRow label={t("Local password")}>
-            <span className="text-sm text-muted-foreground">
-              {settings.authentication.local_enabled ? t("Enabled") : t("Disabled")}
-            </span>
-          </SettingRow>
-          <SettingRow label={t("OpenID Connect")}>
-            <span className="text-sm text-muted-foreground">
-              {settings.authentication.oidc_enabled ? t("Enabled") : t("Disabled")}
-            </span>
-          </SettingRow>
-        </Card>
-        <p className="px-1 text-xs text-muted-foreground">
-          {t("Configure authentication in config.toml. Changes require a restart; secret values are never shown here.")}
-        </p>
-      </section>
       <section hidden={panel !== "Appearance"}>
         <div className="appearance">
           <div className="appearance-header">
@@ -362,7 +380,7 @@ function SettingsForm({
         />
       </section>
       <form
-        hidden={!["Integrations", "Management"].includes(panel)}
+        hidden={!["Integrations", "Management", "Authentication"].includes(panel)}
         className="space-y-5"
         onSubmit={(event) => {
           event.preventDefault();
@@ -489,6 +507,65 @@ function SettingsForm({
                 </div>
               )}
             </div>
+          </div>
+        </section>
+        <section hidden={panel !== "Authentication"} className="space-y-4">
+          <Card className="divide-y divide-border/50 px-5">
+            <SettingRow label={t("Authentication")} description={t("Require a signed-in session for the dashboard and API.")}>
+              <Toggle label={t("Authentication")} hideLabel checked={authEnabled} onChange={setAuthEnabled} />
+            </SettingRow>
+            <SettingRow label={t("Session secret file")} description={t("Persistent file containing at least 32 random bytes.")}>
+              <Input aria-label={t("Session secret file")} className={`${settingInput} w-56 max-w-full sm:w-64`} value={sessionSecretFile} onChange={(event) => setSessionSecretFile(event.target.value)} />
+            </SettingRow>
+            <SettingRow label={t("Secure cookies")} description={t("Keep enabled when Graine is served over HTTPS.")}>
+              <Toggle label={t("Secure cookies")} hideLabel checked={cookieSecure} onChange={setCookieSecure} />
+            </SettingRow>
+            <SettingRow label={t("Local username/password")} description={t("Enable a local login form alongside or instead of OIDC.")}>
+              <Toggle label={t("Local username/password")} hideLabel checked={localEnabled} onChange={setLocalEnabled} />
+            </SettingRow>
+            {localEnabled && (
+              <>
+                <SettingRow label={t("Local username")}>
+                  <Input aria-label={t("Local username")} className={`${settingInput} w-56 max-w-full sm:w-64`} value={localUsername} onChange={(event) => setLocalUsername(event.target.value)} />
+                </SettingRow>
+                <SettingRow label={t("Local password file")} description={t("Path to a file containing the local password; the password itself is never stored in Settings.")}>
+                  <Input aria-label={t("Local password file")} className={`${settingInput} w-56 max-w-full sm:w-64`} value={localPasswordFile} onChange={(event) => setLocalPasswordFile(event.target.value)} />
+                </SettingRow>
+              </>
+            )}
+            <SettingRow label={t("OpenID Connect")} description={t("Use your identity provider, such as Pocket ID.")}>
+              <Toggle label={t("OpenID Connect")} hideLabel checked={oidcEnabled} onChange={setOidcEnabled} />
+            </SettingRow>
+            {oidcEnabled && (
+              <>
+                <SettingRow label={t("Issuer URL")}>
+                  <Input aria-label={t("Issuer URL")} className={`${settingInput} w-56 max-w-full sm:w-64`} value={oidcIssuer} onChange={(event) => setOidcIssuer(event.target.value)} />
+                </SettingRow>
+                <SettingRow label={t("Client ID")}>
+                  <Input aria-label={t("Client ID")} className={`${settingInput} w-56 max-w-full sm:w-64`} value={oidcClientId} onChange={(event) => setOidcClientId(event.target.value)} />
+                </SettingRow>
+                <SettingRow label={t("Client secret file")} description={t("Path to the OIDC client-secret file; its contents are never stored in Settings.")}>
+                  <Input aria-label={t("Client secret file")} className={`${settingInput} w-56 max-w-full sm:w-64`} value={oidcClientSecretFile} onChange={(event) => setOidcClientSecretFile(event.target.value)} />
+                </SettingRow>
+                <SettingRow label={t("Redirect URL")}>
+                  <Input aria-label={t("Redirect URL")} className={`${settingInput} w-56 max-w-full sm:w-64`} value={oidcRedirectUrl} onChange={(event) => setOidcRedirectUrl(event.target.value)} />
+                </SettingRow>
+                <SettingRow label={t("Allowed subjects")} description={t("Optional OIDC subject allowlist; one subject per line. Empty allows any authenticated issuer account.")}>
+                  <textarea aria-label={t("Allowed subjects")} className={`${settingInput} min-h-20 w-56 max-w-full resize-y sm:w-64`} value={oidcAllowedSubjects} onChange={(event) => setOidcAllowedSubjects(event.target.value)} />
+                </SettingRow>
+              </>
+            )}
+          </Card>
+          <p className="px-1 text-xs text-muted-foreground">
+            {t("Authentication changes are saved in the SQLite settings override and take effect after restarting Graine. Passwords and OIDC client secrets stay in the files above.")}
+          </p>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs text-muted-foreground">
+              {t("Active now")}: {settings.authentication.active.enabled ? t("Enabled") : t("Disabled")}
+            </span>
+            <Button type="button" variant="outline" size="sm" disabled={!settings.authentication.override || saving} onClick={() => { void (async () => { if (await update({ use_config_auth: true })) await reload(); })(); }}>
+              {t("Use config.toml")}
+            </Button>
           </div>
         </section>
         <section hidden={panel !== "Management"}>

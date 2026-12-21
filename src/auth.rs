@@ -21,7 +21,7 @@ const SESSION_TTL: u64 = 12 * 60 * 60;
 const OIDC_FLOW_TTL: u64 = 10 * 60;
 const PBKDF2_ITERATIONS: u32 = 310_000;
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct AuthConfig {
     pub(crate) enabled: Option<bool>,
@@ -43,14 +43,14 @@ impl Default for AuthConfig {
     }
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct LocalAuthConfig {
     pub(crate) username: String,
     pub(crate) password_file: std::path::PathBuf,
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct OidcConfig {
     pub(crate) issuer_url: String,
@@ -76,14 +76,20 @@ impl AuthConfig {
         if self.session_secret_file.is_none() {
             return Err("auth.session_secret_file is required when authentication is enabled".into());
         }
-        if let Some(local) = &self.local
-            && local.username.trim().is_empty()
-        {
-            return Err("auth.local.username cannot be empty".into());
+        if let Some(local) = &self.local {
+            if local.username.trim().is_empty() {
+                return Err("auth.local.username cannot be empty".into());
+            }
+            if local.password_file.as_os_str().is_empty() {
+                return Err("auth.local.password_file cannot be empty".into());
+            }
         }
         if let Some(oidc) = &self.oidc {
             if oidc.client_id.trim().is_empty() {
                 return Err("auth.oidc.client_id cannot be empty".into());
+            }
+            if oidc.client_secret_file.as_os_str().is_empty() {
+                return Err("auth.oidc.client_secret_file cannot be empty".into());
             }
             if !is_http_url(&oidc.issuer_url) || !is_http_url(&oidc.redirect_url) {
                 return Err("OIDC issuer_url and redirect_url must be absolute HTTP(S) URLs".into());

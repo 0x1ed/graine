@@ -44,7 +44,13 @@ struct AppState {
     oidc_flows: Arc<Mutex<std::collections::HashMap<String, crate::auth::OidcFlow>>>,
 }
 
-pub(crate) async fn run(config: Config, config_path: PathBuf, database: Database) -> Result<()> {
+pub(crate) async fn run(mut config: Config, config_path: PathBuf, database: Database) -> Result<()> {
+    if let Some(saved) = database.auth_config()? {
+        let auth: crate::auth::AuthConfig = serde_json::from_str(&saved)
+            .context("cannot read authentication settings saved in SQLite")?;
+        auth.validate().map_err(anyhow::Error::msg)?;
+        config.auth = auth;
+    }
     let auth = crate::auth::AuthRuntime::load(&config.auth)?.map(Arc::new);
     let can_run = config.apply || config.fixture_path.is_some();
     let interval_seconds = config.interval_seconds;
@@ -636,7 +642,11 @@ async fn arr_hook(State(state): State<AppState>, Path(origin): Path<String>, Jso
     save_hook(state, autobrr::from_arr(&origin, &payload)).await.into_response()
 }
 
-fn settings_json(config: &Config, database: &Database) -> Result<serde_json::Value> {
+fn settings_json(
+    config: &Config,
+    database: &Database,
+    active_auth: Option<&crate::auth::AuthRuntime>,
+) -> Result<serde_json::Value> {
     let mut categories: std::collections::BTreeSet<String> = database.load_analytics()?.torrents.values()
         .map(|t| crate::config::base_category(&t.category).to_owned()).filter(|c| !c.is_empty()).collect();
     categories.extend(config.managed_categories.iter().cloned());
@@ -645,9 +655,28 @@ fn settings_json(config: &Config, database: &Database) -> Result<serde_json::Val
         "available_categories": categories,
         "integrations": crate::integrations::settings(config, database)?,
         "authentication": {
-            "enabled": config.auth.enabled(),
-            "local_enabled": config.auth.enabled() && config.auth.local.is_some(),
-            "oidc_enabled": config.auth.enabled() && config.auth.oidc.is_some(),
+            "override": database.auth_config()?.is_some(),
+            "active": {
+                "enabled": active_auth.is_some(),
+                "local_enabled": active_auth.is_some_and(|auth| auth.local_enabled()),
+                "oidc_enabled": active_auth.is_some_and(|auth| auth.oidc_enabled()),
+            },
+            "config": {
+                "enabled": config.auth.enabled(),
+                "session_secret_file": config.auth.session_secret_file.as_ref().map(|path| path.display().to_string()).unwrap_or_default(),
+                "cookie_secure": config.auth.cookie_secure,
+                "local": config.auth.local.as_ref().map(|local| json!({
+                    "username": local.username,
+                    "password_file": local.password_file.display().to_string()
+                })),
+                "oidc": config.auth.oidc.as_ref().map(|oidc| json!({
+                    "issuer_url": oidc.issuer_url,
+                    "client_id": oidc.client_id,
+                    "client_secret_file": oidc.client_secret_file.display().to_string(),
+                    "redirect_url": oidc.redirect_url,
+                    "allowed_subjects": oidc.allowed_subjects
+                }))
+            }
         },
         "webhook_address": config.webhook_address,
         "apply_locked": config.fixture_path.is_some(),
@@ -672,8 +701,10 @@ fn settings_json(config: &Config, database: &Database) -> Result<serde_json::Val
 
 async fn settings(State(state): State<AppState>) -> impl IntoResponse {
     let config = state.config.lock().await.clone();
+    let database = state.database.clone();
+    let active_auth = state.auth.clone();
     match task::spawn_blocking(move || -> Result<_> {
-        settings_json(&config, &state.database)
+        settings_json(&config, &database, active_auth.as_deref())
     }).await {
         Ok(Ok(value)) => ([(CACHE_CONTROL, "no-store")], Json(value)).into_response(),
         _ => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
@@ -700,10 +731,13 @@ struct SettingsInput {
     reset: bool,
     #[serde(default)]
     tracker_changes: Vec<TrackerAlias>,
+    auth: Option<crate::auth::AuthConfig>,
+    #[serde(default)]
+    use_config_auth: bool,
 }
 
 async fn set_settings(State(state): State<AppState>, Json(input): Json<SettingsInput>) -> impl IntoResponse {
-    let SettingsInput { preferences: patch, password, webhook_address, integrations, reset, tracker_changes } = input;
+    let SettingsInput { preferences: patch, password, webhook_address, integrations, reset, tracker_changes, auth, use_config_auth } = input;
     let Ok(_permit) = state.runner.clone().try_acquire_owned() else { return (StatusCode::CONFLICT, Json(json!({"error":"A run is in progress"}))).into_response(); };
     let mut current = state.config.lock().await;
     if current.fixture_path.is_some() { return StatusCode::FORBIDDEN.into_response(); }
@@ -720,6 +754,21 @@ async fn set_settings(State(state): State<AppState>, Json(input): Json<SettingsI
         patch.apply(&mut config);
         config
     };
+    if auth.is_some() && use_config_auth {
+        return (StatusCode::BAD_REQUEST, Json(json!({"error":"Choose either saved authentication settings or config.toml"}))).into_response();
+    }
+    let auth_changed = auth.is_some() || use_config_auth;
+    if use_config_auth {
+        match Config::load(&state.config_path) {
+            Ok(file_config) => config.auth = file_config.auth,
+            Err(error) => {
+                return (StatusCode::BAD_REQUEST, Json(json!({"error":format!("Cannot load authentication configuration: {error:#}")}))).into_response();
+            }
+        }
+    } else if let Some(auth) = auth {
+        config.auth = auth;
+    }
+
     let password = if reset { None } else { password };
     let mut keys = Vec::new();
     if !reset {
@@ -779,9 +828,23 @@ async fn set_settings(State(state): State<AppState>, Json(input): Json<SettingsI
     }
     let database = state.database.clone();
     let saved = config.clone();
+    let active_auth = state.auth.clone();
+    let auth_override = if auth_changed && !use_config_auth {
+        match serde_json::to_string(&config.auth) {
+            Ok(value) => Some(value),
+            Err(error) => return (StatusCode::BAD_REQUEST, Json(json!({"error":format!("Cannot serialize authentication settings: {error}")}))).into_response(),
+        }
+    } else {
+        None
+    };
     match task::spawn_blocking(move || -> Result<_> {
         database.save_settings(password.as_deref(), &keys, &aliases)?;
-        settings_json(&saved, &database)
+        if use_config_auth {
+            database.clear_auth_config()?;
+        } else if let Some(value) = auth_override {
+            database.save_auth_config(&value)?;
+        }
+        settings_json(&saved, &database, active_auth.as_deref())
     }).await {
         Ok(Ok(value)) => {
             *current = config.clone();
