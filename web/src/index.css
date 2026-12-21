@@ -85,8 +85,41 @@ html {
   & .performance {
     padding: 10px 16px;
   }
-  & .performance > div:first-child {
-    height: 196px;
+  & .performance .tracker-chart {
+    height: 300px;
+    min-width: 0;
+  }
+  & .performance .tracker-legend-cue {
+    display: none;
+  }
+  & .performance .tracker-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    min-width: 0;
+    max-height: 300px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  & .performance .tracker-legend {
+    scrollbar-color: color-mix(in srgb, var(--muted-foreground) 65%, transparent) transparent;
+  }
+  & .performance .tracker-legend::-webkit-scrollbar {
+    width: 7px;
+  }
+  & .performance .tracker-legend::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  & .performance .tracker-legend::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
+    background-clip: padding-box;
+  }
+  & .performance .tracker-legend::-webkit-scrollbar-thumb:hover {
+    background: var(--muted-foreground);
+    background-clip: padding-box;
   }
   & .space-y-6 > :not([hidden]) ~ :not([hidden]) {
     margin-top: 18px;
@@ -95,22 +128,64 @@ html {
     & .performance {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 230px;
-      align-items: center;
+      align-items: stretch;
+      column-gap: 16px;
     }
-    & .performance > div:nth-child(2) {
-      display: block;
-      max-height: 196px;
-      overflow: auto;
+    & .performance .tracker-sidebar {
+      display: flex;
+      height: 300px;
+      min-width: 0;
+      min-height: 0;
+      flex-direction: column;
+      justify-content: center;
       border-left: 1px solid var(--border);
-      margin: 0;
       padding-left: 16px;
     }
-    & .performance > div:nth-child(2) > div {
+    & .performance .tracker-legend-wrap {
+      position: relative;
+      width: 100%;
+      max-height: 300px;
+      min-height: 0;
+    }
+    & .performance .tracker-legend {
+      display: block;
+      flex: 0 1 auto;
+      max-height: 300px;
+      min-height: 0;
+      overflow-y: auto;
+      margin: 0;
+      padding: 0;
+    }
+    & .performance .tracker-legend-cue {
+      position: absolute;
+      inset-inline: 0;
+      bottom: 0;
+      display: flex;
+      height: 40px;
+      box-sizing: border-box;
+      align-items: flex-start;
+      justify-content: center;
+      padding-block-start: 8px;
+      color: var(--muted-foreground);
+      background: linear-gradient(to bottom, transparent, var(--card) 75%);
+      line-height: 24px;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 120ms ease, visibility 120ms ease;
+    }
+    & .performance .tracker-legend-wrap[data-overflow="true"][data-at-bottom="false"] .tracker-legend-cue {
+      opacity: 1;
+      visibility: visible;
+    }
+    & .performance .tracker-legend-row {
+      width: 100%;
       justify-content: space-between;
+      height: 33px;
       padding: 6px 0;
       border-bottom: 1px solid var(--border);
     }
-    & .performance > div:nth-child(2) > div:last-child {
+    & .performance .tracker-legend-row:last-child {
       border-bottom: 0;
     }
     & .grid.sm\:grid-cols-2:has(> div:nth-child(4)) {

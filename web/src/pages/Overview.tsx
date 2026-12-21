@@ -1,12 +1,11 @@
 import { ByteTick } from "@/components/ByteTick";
-import { Button } from "@/components/ui/button";
 import { Filter } from "@/components/Filter";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatNetBytes, formatShortDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
 import { byteAxis, trackerColor } from "@/lib/tracker";
 import type { DashboardData, PeriodKey, TrackerMetric } from "@/types";
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   CartesianGrid,
   Line,
@@ -69,22 +68,11 @@ function TrackerPerformance({
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
   const { hidePublic } = useContext(TrackerContext);
-  const [hiddenTrackers, setHiddenTrackers] = useState<Set<string>>(() => {
-    try {
-      const stored = localStorage.getItem("graine-hidden-trackers");
-      const parsed: unknown = stored ? JSON.parse(stored) : [];
-      return new Set(Array.isArray(parsed) ? parsed.filter((name): name is string => typeof name === "string") : []);
-    } catch {
-      return new Set();
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem("graine-hidden-trackers", JSON.stringify([...hiddenTrackers]));
-    } catch {
-      // Storage unavailable.
-    }
-  }, [hiddenTrackers]);
+  const [trackerLegendHasOverflow, setTrackerLegendHasOverflow] = useState(false);
+  const [trackerLegendAtBottom, setTrackerLegendAtBottom] = useState(false);
+  const trackerLegendRef = useRef<HTMLDivElement>(null);
+  const [activeTracker, setActiveTracker] = useState<string | null>(null);
+  const [hiddenTrackers, setHiddenTrackers] = useState<Set<string>>(() => new Set());
   const periodData = periods[trackerPeriod] || EMPTY_PERIOD;
   const trackerNames = useMemo(
     () =>
@@ -120,15 +108,35 @@ function TrackerPerformance({
         (name.toLowerCase() === "public" || trackerData.some((point) => Number(point[name]) !== 0)),
     )
     .sort((a, b) => Number(lastPoint?.[b] ?? 0) - Number(lastPoint?.[a] ?? 0));
-  const visibleSeries = availableSeries.filter((name) => !hiddenTrackers.has(name));
-  const hasHiddenSeries = availableSeries.some((name) => hiddenTrackers.has(name));
-  const axis = byteAxis(trackerData.flatMap((point) => visibleSeries.map((name) => Number(point[name]))));
+  const shownSeries = availableSeries.filter((name) => !hiddenTrackers.has(name));
+  const hoveredTracker = activeTracker && shownSeries.includes(activeTracker) ? activeTracker : null;
+  const visibleSeries = hoveredTracker ? [hoveredTracker] : shownSeries;
+  const updateTrackerLegend = useCallback((element: HTMLDivElement) => {
+    const maxScroll = element.scrollHeight - element.clientHeight;
+    const hasOverflow = maxScroll > 1;
+    setTrackerLegendHasOverflow(hasOverflow);
+    setTrackerLegendAtBottom(
+      !hasOverflow || Math.ceil(element.scrollTop + element.clientHeight) >= element.scrollHeight - 1,
+    );
+  }, []);
+
+  useLayoutEffect(() => {
+    const element = trackerLegendRef.current;
+    if (!element) return;
+
+    updateTrackerLegend(element);
+    const observer = new ResizeObserver(() => updateTrackerLegend(element));
+    observer.observe(element);
+
+    return () => observer.disconnect();
+  }, [trackerPeriod, trackerMetric, availableSeries.length, updateTrackerLegend]);
+  const axis = byteAxis(trackerData.flatMap((point) => availableSeries.map((name) => Number(point[name]))));
 
   return (
     <section className="space-y-3">
       <h2>{t("Tracker performance")}</h2>
       <div className="filter-bar">
-        <div>
+        <div className="flex flex-wrap items-center gap-3">
           <PeriodFilter value={trackerPeriod} onChange={setTrackerPeriod} />
           <Filter
             label={t("Metric")}
@@ -144,98 +152,102 @@ function TrackerPerformance({
             <EmptyState message={t("No tracker activity recorded for this period yet.")} />
           ) : (
             <>
-              {visibleSeries.length === 0 ? (
-                <div className="grid h-[280px] place-items-center">
-                  <EmptyState message={t("All trackers hidden.")} />
-                </div>
-              ) : (
-                <div className="h-[280px] w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={trackerData} margin={{ top: 22, right: 18, left: 0, bottom: 10 }}>
-                      <CartesianGrid stroke="var(--border)" strokeDasharray="3 5" vertical={false} />
-                      <XAxis
-                        dataKey="date"
-                        tickLine={false}
-                        axisLine={false}
-                        ticks={xAxisTicks}
-                        interval="equidistantPreserveStart"
-                        minTickGap={35}
-                        tickMargin={12}
-                        height={34}
-                        tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+              <div className="tracker-chart w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={trackerData} margin={{ top: 22, right: 18, left: 0, bottom: 10 }}>
+                    <CartesianGrid stroke="var(--border)" strokeDasharray="3 5" vertical={false} />
+                    <XAxis
+                      dataKey="date"
+                      tickLine={false}
+                      axisLine={false}
+                      ticks={xAxisTicks}
+                      interval="equidistantPreserveStart"
+                      minTickGap={35}
+                      tickMargin={12}
+                      height={34}
+                      tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+                    />
+                    <YAxis
+                      ticks={axis.ticks}
+                      domain={axis.domain}
+                      tickFormatter={axis.format}
+                      tickLine={false}
+                      axisLine={false}
+                      width={axis.width}
+                      tickMargin={6}
+                      tick={<ByteTick format={axis.format} />}
+                    />
+                    <ReferenceLine y={0} stroke="var(--border)" />
+                    <Tooltip content={<TrackerTooltip metric={trackerMetric} />} wrapperStyle={{ zIndex: 20 }} />
+                    {visibleSeries.map((name) => (
+                      <Line
+                        key={name}
+                        type="monotone"
+                        name={name}
+                        dataKey={(row: Record<string, number | string>) => Number(row[name])}
+                        stroke={trackerColor(name)}
+                        strokeWidth={2}
+                        dot={false}
+                        activeDot={{ r: 4 }}
+                        animationDuration={500}
+                        animationEasing="linear"
                       />
-                      <YAxis
-                        ticks={axis.ticks}
-                        domain={axis.domain}
-                        tickFormatter={axis.format}
-                        tickLine={false}
-                        axisLine={false}
-                        width={axis.width}
-                        tickMargin={6}
-                        tick={<ByteTick format={axis.format} />}
-                      />
-                      <ReferenceLine y={0} stroke="var(--border)" />
-                      <Tooltip content={<TrackerTooltip metric={trackerMetric} />} wrapperStyle={{ zIndex: 20 }} />
-                      {visibleSeries.map((name) => (
-                        <Line
-                          key={name}
-                          type="monotone"
-                          name={name}
-                          dataKey={(row: Record<string, number | string>) => Number(row[name])}
-                          stroke={trackerColor(name)}
-                          strokeWidth={2}
-                          dot={false}
-                          activeDot={{ r: 4 }}
-                        />
-                      ))}
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
-              )}
-              <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
-                {availableSeries.map((name) => {
-                  const last = trackerData[trackerData.length - 1];
-                  const hidden = hiddenTrackers.has(name);
-                  return (
-                    <div key={name} className="flex items-center gap-2 text-xs">
-                      <button
-                        type="button"
-                        aria-pressed={!hidden}
-                        className={`group inline-flex items-center rounded-sm outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${hidden ? "opacity-40 hover:opacity-100 focus-visible:opacity-100" : ""}`}
-                        onClick={() =>
-                          setHiddenTrackers((current) => {
-                            const next = new Set(current);
-                            if (next.has(name)) next.delete(name);
-                            else next.add(name);
-                            return next;
-                          })
-                        }
-                      >
-                        <TrackerLabel
-                          name={name}
-                          focusable={false}
-                          className="transition-colors group-hover:text-foreground group-focus-visible:text-foreground"
-                        />
-                      </button>
-                      <span
-                        className={`font-mono tabular-nums ${Number(last[name]) >= 0 ? "text-primary" : "text-destructive"}`}
-                      >
-                        {formatNetBytes(Number(last[name]))}
-                      </span>
-                    </div>
-                  );
-                })}
-                {hasHiddenSeries && (
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="sm"
-                    className="h-7 px-2"
-                    onClick={() => setHiddenTrackers(new Set())}
+                    ))}
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="tracker-sidebar">
+                <div
+                  className="tracker-legend-wrap"
+                  data-overflow={trackerLegendHasOverflow}
+                  data-at-bottom={trackerLegendAtBottom}
+                >
+                  <div
+                    ref={trackerLegendRef}
+                    className="tracker-legend mt-3"
+                    onScroll={(event) => updateTrackerLegend(event.currentTarget)}
                   >
-                    {t("Show all")}
-                  </Button>
-                )}
+                    {availableSeries.map((name) => {
+                      const last = trackerData[trackerData.length - 1];
+                      return (
+                        <button
+                          key={name}
+                          type="button"
+                          aria-pressed={!hiddenTrackers.has(name)}
+                          aria-label={`${name}: ${formatNetBytes(Number(last[name]))}`}
+                          className="tracker-legend-row group flex cursor-pointer items-center gap-2 text-left text-xs outline-none"
+                          onClick={() =>
+                            setHiddenTrackers((current) => {
+                              const next = new Set(current);
+                              if (next.has(name)) next.delete(name);
+                              else next.add(name);
+                              return next;
+                            })
+                          }
+                          onPointerMove={() => setActiveTracker(name)}
+                          onPointerLeave={() => setActiveTracker(null)}
+                          onFocus={() => setActiveTracker(name)}
+                          onBlur={() => setActiveTracker(null)}
+                        >
+                          <TrackerLabel
+                            name={name}
+                            focusable={false}
+                            showTooltip={false}
+                            className={`transition-colors group-hover:text-foreground group-focus-visible:underline ${hiddenTrackers.has(name) ? "opacity-40" : ""}`}
+                          />
+                          <span
+                            className={`font-mono tabular-nums ${Number(last[name]) >= 0 ? "text-primary" : "text-destructive"} ${hiddenTrackers.has(name) ? "opacity-40" : ""}`}
+                          >
+                            {formatNetBytes(Number(last[name]))}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="tracker-legend-cue" aria-hidden="true">
+                    ⌄
+                  </div>
+                </div>
               </div>
             </>
           )}
