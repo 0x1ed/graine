@@ -36,6 +36,7 @@ export type DashboardMember = {
   hash?: string;
   name: string;
   added_on?: number;
+  last_activity?: number;
   tracker: string;
   category: string;
   is_cross_seed: boolean;
