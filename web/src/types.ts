@@ -43,7 +43,7 @@ export type DashboardMember = {
   seeding_days: number;
   inactive_days: number;
   freeleech_percent?: number | null;
-  adjusted_upload_per_day?: number;
+  inactivity_weighted_upload_bytes?: number;
 };
 
 export type DashboardCluster = {

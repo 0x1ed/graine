@@ -202,8 +202,8 @@ pub(crate) struct DashboardMember {
     pub(crate) uploaded_bytes: u64,
     pub(crate) seeding_days: f64,
     pub(crate) inactive_days: f64,
-    /// Contribution to the group's score before division by the common cost.
-    pub(crate) adjusted_upload_per_day: f64,
+    /// Inactivity-weighted lifetime upload contribution before division by the common cost.
+    pub(crate) inactivity_weighted_upload_bytes: f64,
 }
 
 #[derive(Serialize)]
