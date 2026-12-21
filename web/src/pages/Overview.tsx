@@ -6,7 +6,7 @@ import { formatNetBytes, formatShortDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
 import { byteAxis, trackerColor } from "@/lib/tracker";
 import type { DashboardData, PeriodKey, TrackerMetric } from "@/types";
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
   CartesianGrid,
   Line,
@@ -122,6 +122,9 @@ function TrackerPerformance({
     .sort((a, b) => Number(lastPoint?.[b] ?? 0) - Number(lastPoint?.[a] ?? 0));
   const visibleSeries = availableSeries.filter((name) => !hiddenTrackers.has(name));
   const hasHiddenSeries = availableSeries.some((name) => hiddenTrackers.has(name));
+  const chartStyle = {
+    "--tracker-chart-height": `${Math.max(320, availableSeries.length * 34)}px`,
+  } as CSSProperties;
   const axis = byteAxis(trackerData.flatMap((point) => visibleSeries.map((name) => Number(point[name]))));
 
   return (
@@ -157,11 +160,11 @@ function TrackerPerformance({
           ) : (
             <>
               {visibleSeries.length === 0 ? (
-                <div className="grid h-[240px] sm:h-[320px] place-items-center">
+                <div className="tracker-chart grid place-items-center" style={chartStyle}>
                   <EmptyState message={t("All trackers hidden.")} />
                 </div>
               ) : (
-                <div className="h-[240px] sm:h-[320px] w-full">
+                <div className="tracker-chart w-full" style={chartStyle}>
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={trackerData} margin={{ top: 22, right: 18, left: 0, bottom: 10 }}>
                       <CartesianGrid stroke="var(--border)" strokeDasharray="3 5" vertical={false} />
@@ -204,12 +207,12 @@ function TrackerPerformance({
                   </ResponsiveContainer>
                 </div>
               )}
-              <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+              <div className="tracker-legend mt-3">
                 {availableSeries.map((name) => {
                   const last = trackerData[trackerData.length - 1];
                   const hidden = hiddenTrackers.has(name);
                   return (
-                    <div key={name} className="flex items-center gap-2 text-xs">
+                    <div key={name} className="tracker-legend-row flex items-center gap-2 text-xs">
                       <button
                         type="button"
                         aria-pressed={!hidden}
