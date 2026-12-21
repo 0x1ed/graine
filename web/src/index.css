@@ -94,6 +94,10 @@ html {
     flex-wrap: wrap;
     gap: 8px 20px;
     min-width: 0;
+    max-height: 300px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
   }
   & .space-y-6 > :not([hidden]) ~ :not([hidden]) {
     margin-top: 18px;
@@ -107,7 +111,9 @@ html {
     }
     & .performance .tracker-sidebar {
       display: flex;
+      height: 300px;
       min-width: 0;
+      min-height: 0;
       flex-direction: column;
       justify-content: flex-end;
       border-left: 1px solid var(--border);
@@ -115,6 +121,10 @@ html {
     }
     & .performance .tracker-legend {
       display: block;
+      flex: 0 1 auto;
+      max-height: 264px;
+      min-height: 0;
+      overflow-y: auto;
       margin: 0;
       padding: 0;
     }
