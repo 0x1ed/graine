@@ -201,7 +201,7 @@ function TrackerPerformance({
                       key={name}
                       type="button"
                       aria-pressed={!hidden}
-                      className={`tracker-legend-row group flex items-center gap-2 rounded-sm text-left text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 hover:bg-muted/40 ${hidden ? "opacity-40 hover:opacity-100 focus-visible:opacity-100" : ""}`}
+                      className={`tracker-legend-row group flex items-center gap-2 text-left text-xs outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 ${hidden ? "opacity-40 hover:opacity-100 focus-visible:opacity-100" : ""}`}
                       onClick={() =>
                         setHiddenTrackers((current) => {
                           const next = new Set(current);
