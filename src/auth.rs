@@ -214,10 +214,6 @@ impl AuthRuntime {
         self.oidc.is_some()
     }
 
-    pub(crate) fn cookie_secure(&self) -> bool {
-        self.cookie_secure
-    }
-
     pub(crate) fn local_login_valid(&self, username: &str, password: &str) -> bool {
         let Some(local) = &self.local else { return false; };
         if username != local.username {

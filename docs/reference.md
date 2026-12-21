@@ -68,7 +68,7 @@ Set `auth.session_secret_file` to a persistent secret file containing at least 3
 
 Configure `[auth.local]` with a username and a password file, or configure `[auth.oidc]` with the provider issuer, client ID, client-secret file and exact callback URL. Both can be enabled together. The login page attempts OIDC with `prompt=none` first, allowing an existing identity-provider session to sign in without another prompt; when the provider has no active session, the normal login form and OIDC button are shown. OIDC uses authorization code flow with PKCE and validates the ID token signature, issuer, audience, expiry, state and nonce. RS256, ES256 and EdDSA signing keys are supported.
 
-For an OIDC provider that allows multiple users, set `allowed_subjects` to the permitted subject IDs or enforce access restrictions at the provider. An empty list trusts any account authenticated by the configured issuer. Register `redirect_url` exactly as `https://your-graine-host/auth/oidc/callback` in the provider. Pocket ID can be used as the issuer; create a dedicated OIDC client for Graine rather than reusing oauth2-proxy's client credentials.
+For an OIDC provider that allows multiple users, set `allowed_subjects` to the permitted subject IDs or enforce access restrictions at the provider. An empty list trusts any account authenticated by the configured issuer. Register `redirect_url` exactly as `https://your-graine-host/auth/oidc/callback` in the provider. Pocket ID can be used as the issuer; create a dedicated OIDC client for Graine rather than reusing oauth2-proxy's client credentials. In a NixOS module like the linked configuration, use `config.me.services.pocket-id.url` for `issuer_url` and `allowed_subjects = [ config.me.oidcSubject ]` to restrict access to that Pocket ID user.
 
 ```toml
 [auth]
@@ -226,7 +226,7 @@ tracker and management edits together. **Discard** restores the previous setting
 Saved runtime preferences survive browser reloads. Graine reads them from the
 configuration file on restart, so set `theme` and `palette` there for lasting defaults.
 **Reset settings** rereads the file and preserves the saved password and tracker groups.
-Changes to the listen address, database and frontend paths, and fixture mode require a process restart.
+Changes to the listen address, database and frontend paths, fixture mode, and `[auth]` credentials require a process restart.
 The qBittorrent password and UI-created tracker groups are persisted in SQLite;
 file-defined groups and `qbittorrent.password_file` take precedence. With `apply = false`, scheduled runs and remote webhook changes are disabled. Fixtures never modify external services. Restrict the UI and write endpoints to trusted administrators;
 changing the qBittorrent address can redirect the configured credentials.
