@@ -380,7 +380,7 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
         <colgroup>
           <col />
           <col style={{ width: "104px" }} />
-          <col style={{ width: "108px" }} />
+          <col style={{ width: "92px" }} />
           <col style={{ width: "124px" }} />
         </colgroup>
         <thead>
