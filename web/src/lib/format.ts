@@ -75,6 +75,7 @@ export function formatActivityDate(timestamp: number | null | undefined, languag
   if (language === "fr") return elapsed > 0 ? `il y a ${amount} ${unit}` : `dans ${amount} ${unit}`;
   return elapsed > 0 ? `${amount}${unit} ago` : `in ${amount}${unit}`;
 }
+
 export function formatPercent(value: number | null | undefined): string {
   return `${decimal(Number(value || 0), 1)}${french ? " %" : "%"}`;
 }
