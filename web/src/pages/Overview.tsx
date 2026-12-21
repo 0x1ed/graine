@@ -182,7 +182,7 @@ function TrackerPerformance({
                         type="monotone"
                         name={name}
                         dataKey={(row: Record<string, number | string>) => Number(row[name])}
-                        stroke={hoveredTracker && name !== hoveredTracker ? "var(--muted-foreground)" : trackerColor(name)}
+                        stroke={hoveredTracker && name !== hoveredTracker ? "color-mix(in srgb, var(--muted-foreground) 65%, black)" : trackerColor(name)}
                         strokeWidth={2}
                         dot={false}
                         activeDot={{ r: 4 }}
