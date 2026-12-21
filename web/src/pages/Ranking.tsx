@@ -369,7 +369,7 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
       allMembers.map((member, index) => [
         member,
         weighted[index] === null || total <= 0 ? null : (weighted[index]! / total) * 100,
-      ]),
+      ] as const),
     );
   }, [allMembers]);
 
