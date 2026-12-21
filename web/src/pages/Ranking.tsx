@@ -144,7 +144,7 @@ export function RankingPage({
                     onSort={sortBy}
                     className="w-full max-w-px px-3"
                   />
-                  <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} className="whitespace-nowrap px-3" />
+                  <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} numeric className="whitespace-nowrap px-3" />
                   <SortableHead
                     label={t("Last activity")}
                     field="activity"
@@ -291,10 +291,10 @@ export function RankingPage({
                             )}
                           </div>
                         </TableCell>
-                        <TableCell className="whitespace-nowrap px-3 text-sm text-muted-foreground">
+                        <TableCell className="whitespace-nowrap px-3 text-right text-sm text-muted-foreground">
                           {displayCategory(cluster.category)}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap px-3 text-sm text-muted-foreground tabular-nums">
+                        <TableCell className="whitespace-nowrap px-3 text-right text-sm text-muted-foreground tabular-nums">
                           {formatActivityDate(clusterLastActivity(cluster, hidePublic), language)}
                         </TableCell>
                         <TableCell
