@@ -1005,3 +1005,11 @@ html.dark[data-palette="plum"] .dashboard-content-layer {
 html tr[data-ranking-details] > td {
   padding-block: 14px;
 }
+
+.cluster-details-table th {
+  text-align: left;
+}
+
+.cluster-details-table th.text-right {
+  text-align: right;
+}
