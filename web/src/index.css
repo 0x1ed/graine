@@ -141,6 +141,9 @@ html {
       border-left: 1px solid var(--border);
       padding-left: 16px;
     }
+    & .performance .tracker-sidebar:not(:has(.tracker-show-all)) {
+      justify-content: center;
+    }
     & .performance .tracker-legend-wrap {
       position: relative;
       min-height: 0;
