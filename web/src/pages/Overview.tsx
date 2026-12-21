@@ -129,6 +129,7 @@ function TrackerPerformance({
                       tickLine={false}
                       axisLine={false}
                       minTickGap={35}
+                      padding={{ right: 32 }}
                       tickMargin={12}
                       height={34}
                       tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}

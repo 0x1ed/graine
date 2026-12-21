@@ -16,7 +16,7 @@ import {
   compareNumeric,
   nextSort,
 } from "@/components/sorting";
-import { TrackerContext, TrackerLabel, displayCategory, isPublic } from "@/components/trackers";
+import { CrossSeedIndicator, TrackerContext, TrackerLabel, displayCategory, isPublic } from "@/components/trackers";
 export function LeaderboardPage({
   dashboard,
   leaderPeriod,
@@ -112,7 +112,7 @@ export function LeaderboardPage({
                 />
                 <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} numeric className="whitespace-nowrap px-3" />
                 <SortableHead
-                  label={t("Last activity")}
+                  label={t("Last active")}
                   field="activity"
                   sort={sort}
                   onSort={sortBy}
@@ -157,9 +157,9 @@ export function LeaderboardPage({
                       <div className="w-full min-w-0 truncate font-medium" title={torrent.name}>
                         {torrent.name}
                       </div>
-                      <div className="mt-1 max-w-[360px] text-xs text-muted-foreground">
+                      <div className="mt-1 flex max-w-[360px] items-center text-xs text-muted-foreground">
                         <TrackerLabel name={torrent.tracker} members={[torrent]} />
-                        {torrent.is_cross_seed ? ` · ${t("Cross-seed")}` : ""}
+                        {torrent.is_cross_seed && <CrossSeedIndicator />}
                       </div>
                     </TableCell>
                     <TableCell className="whitespace-nowrap px-3 text-right text-sm text-muted-foreground">

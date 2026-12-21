@@ -17,7 +17,7 @@ import {
   compareNumeric,
   nextSort,
 } from "@/components/sorting";
-import { TrackerContext, TrackerLabel, displayCategory, isPublic } from "@/components/trackers";
+import { CrossSeedIndicator, TrackerContext, TrackerLabel, displayCategory, isPublic } from "@/components/trackers";
 export function RankingPage({
   rows,
   search,
@@ -146,7 +146,7 @@ export function RankingPage({
                   />
                   <SortableHead label={t("Category")} field="category" sort={sort} onSort={sortBy} numeric className="whitespace-nowrap px-3" />
                   <SortableHead
-                    label={t("Last activity")}
+                    label={t("Last active")}
                     field="activity"
                     sort={sort}
                     onSort={sortBy}
@@ -406,12 +406,7 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
                     </div>
                     <div className="torrent-meta mt-0.5 flex flex-wrap items-center text-muted-foreground">
                       <TrackerLabel name={member.tracker} members={allMembers} />
-                      {member.is_cross_seed && (
-                        <>
-                          <span className="cross-seed-separator" aria-hidden="true">·</span>
-                          <span>{t("Cross-seed")}</span>
-                        </>
-                      )}
+                      {member.is_cross_seed && <CrossSeedIndicator />}
                     </div>
                   </div>
                 </td>
