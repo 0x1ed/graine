@@ -86,7 +86,7 @@ html {
     padding: 10px 16px;
   }
   & .performance .tracker-chart {
-    height: 240px;
+    height: 300px;
     min-width: 0;
   }
   & .performance .tracker-legend {
@@ -102,11 +102,8 @@ html {
     & .performance {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 230px;
-      align-items: stretch;
+      align-items: center;
       column-gap: 16px;
-    }
-    & .performance .tracker-chart {
-      height: var(--tracker-chart-height);
     }
     & .performance .tracker-legend {
       display: block;
