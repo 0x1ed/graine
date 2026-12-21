@@ -62,16 +62,17 @@ Copy [`config.example.toml`](../config.example.toml) and adjust it. By default t
 
 ### Authentication
 
-Authentication is disabled when the `[auth]` section is omitted. When enabled, all dashboard API routes require a valid session. `/api/health` and the inbound `/api/webhooks/*` acquisition endpoints remain public.
+Authentication is disabled when neither `[auth.local]` nor `[auth.oidc]` is configured. Set `[auth].enabled = false` to explicitly disable it even when a method is configured (useful for local development); set it to `true` to require at least one configured method. When enabled, all dashboard API routes require a valid session. `/api/health` and the inbound `/api/webhooks/*` acquisition endpoints remain public.
 
 Set `auth.session_secret_file` to a persistent secret file containing at least 32 random bytes. Sessions are signed, HTTP-only, SameSite=Lax cookies with a 12-hour lifetime. `cookie_secure` defaults to true and should stay enabled behind HTTPS; disable it only for local HTTP development.
 
 Configure `[auth.local]` with a username and a password file, or configure `[auth.oidc]` with the provider issuer, client ID, client-secret file and exact callback URL. Both can be enabled together. The login page attempts OIDC with `prompt=none` first, allowing an existing identity-provider session to sign in without another prompt; when the provider has no active session, the normal login form and OIDC button are shown. OIDC uses authorization code flow with PKCE and validates the ID token signature, issuer, audience, expiry, state and nonce. RS256, ES256 and EdDSA signing keys are supported.
 
-For an OIDC provider that allows multiple users, set `allowed_subjects` to the permitted subject IDs or enforce access restrictions at the provider. An empty list trusts any account authenticated by the configured issuer. Register `redirect_url` exactly as `https://your-graine-host/auth/oidc/callback` in the provider. Pocket ID can be used as the issuer; create a dedicated OIDC client for Graine rather than reusing oauth2-proxy's client credentials. In a NixOS module like the linked configuration, use `config.me.services.pocket-id.url` for `issuer_url` and `allowed_subjects = [ config.me.oidcSubject ]` to restrict access to that Pocket ID user.
+For an OIDC provider that allows multiple users, set `allowed_subjects` to the permitted subject IDs or enforce access restrictions at the provider. An empty list trusts any account authenticated by the configured issuer. Register `redirect_url` exactly as `https://your-graine-host/auth/oidc/callback` in the provider. Pocket ID works as an OIDC issuer; create a dedicated client for Graine and use the issuer URL advertised by its OpenID discovery document. Do not reuse another application's client credentials.
 
 ```toml
 [auth]
+enabled = true
 session_secret_file = "/run/secrets/graine-session-secret"
 cookie_secure = true
 
@@ -103,9 +104,9 @@ Do not copy only a live `.sqlite3` file while WAL transactions may be pending. D
 
 ## Local development
 
-Copy `config.example.toml` to `config.dev.toml` if needed. Set `apply = false`, `disk_path = "./fixtures/disk"` and `database_path = "./data/dev.sqlite3"` before starting the backend.
+Copy `config.example.toml` to `config.dev.toml` if needed. Set `apply = false`, `disk_path = "./fixtures/disk"` and `database_path = "./data/dev.sqlite3"` before starting the backend. Leave the authentication section out, or set `[auth].enabled = false`, to keep local development unauthenticated even when your deployment config enables OIDC or local login.
 
-Use the Nix development shell, or install Rust, Node.js, pnpm and Watchexec yourself:
+Use the project's development shell, or install Rust, Node.js, pnpm and Watchexec yourself:
 
 ```sh
 nix develop

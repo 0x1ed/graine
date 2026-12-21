@@ -73,6 +73,11 @@ export const ConnectionContext = createContext<{
 
 export type SettingsData = {
   integrations: Record<IntegrationName, IntegrationConfig>;
+  authentication: {
+    enabled: boolean;
+    local_enabled: boolean;
+    oidc_enabled: boolean;
+  };
   webhook_address: string;
   theme: Theme;
   palette: Palette;

@@ -24,6 +24,7 @@ const PBKDF2_ITERATIONS: u32 = 310_000;
 #[derive(Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct AuthConfig {
+    pub(crate) enabled: Option<bool>,
     pub(crate) session_secret_file: Option<std::path::PathBuf>,
     pub(crate) cookie_secure: bool,
     pub(crate) local: Option<LocalAuthConfig>,
@@ -33,6 +34,7 @@ pub(crate) struct AuthConfig {
 impl Default for AuthConfig {
     fn default() -> Self {
         Self {
+            enabled: None,
             session_secret_file: None,
             cookie_secure: true,
             local: None,
@@ -61,12 +63,15 @@ pub(crate) struct OidcConfig {
 
 impl AuthConfig {
     pub(crate) fn enabled(&self) -> bool {
-        self.local.is_some() || self.oidc.is_some()
+        self.enabled.unwrap_or(self.local.is_some() || self.oidc.is_some())
     }
 
     pub(crate) fn validate(&self) -> Result<(), String> {
         if !self.enabled() {
             return Ok(());
+        }
+        if self.local.is_none() && self.oidc.is_none() {
+            return Err("auth must configure at least one of auth.local or auth.oidc".into());
         }
         if self.session_secret_file.is_none() {
             return Err("auth.session_secret_file is required when authentication is enabled".into());
@@ -563,6 +568,7 @@ mod tests {
         std::fs::write(&password, "correct horse battery staple\n").unwrap();
 
         let config = AuthConfig {
+            enabled: None,
             session_secret_file: Some(secret),
             cookie_secure: false,
             local: Some(LocalAuthConfig {
@@ -587,5 +593,29 @@ mod tests {
     #[test]
     fn no_authentication_configuration_keeps_legacy_access() {
         assert!(AuthRuntime::load(&AuthConfig::default()).unwrap().is_none());
+    }
+
+    #[test]
+    fn explicit_disable_overrides_configured_methods() {
+        let config = AuthConfig {
+            enabled: Some(false),
+            local: Some(LocalAuthConfig {
+                username: "admin".into(),
+                password_file: "/not-read-when-disabled".into(),
+            }),
+            ..AuthConfig::default()
+        };
+        assert!(!config.enabled());
+        assert!(config.validate().is_ok());
+        assert!(AuthRuntime::load(&config).unwrap().is_none());
+    }
+
+    #[test]
+    fn explicitly_enabled_auth_requires_a_method() {
+        let config = AuthConfig {
+            enabled: Some(true),
+            ..AuthConfig::default()
+        };
+        assert!(config.validate().is_err());
     }
 }

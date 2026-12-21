@@ -256,7 +256,7 @@ function SettingsForm({
   return (
     <fieldset disabled={saving} className="settings-panel min-w-0">
       <nav className="subnav">
-        {["Integrations", "Management", "Trackers", "Appearance"].map((k) => (
+        {["Integrations", "Management", "Trackers", "Appearance", "Authentication"].map((k) => (
           <button key={k} aria-pressed={panel === k} onClick={() => setPanel(k)}>
             {t(k)}
           </button>
@@ -271,6 +271,31 @@ function SettingsForm({
           {t("Reset settings")}
         </button>
       </nav>
+      <section hidden={panel !== "Authentication"}>
+        <Card className="divide-y divide-border/50 px-5">
+          <SettingRow
+            label={t("Authentication")}
+            description={t("Protect dashboard access with local credentials, OIDC, or both.")}
+          >
+            <span className="text-sm font-medium">
+              {settings.authentication.enabled ? t("Enabled") : t("Disabled")}
+            </span>
+          </SettingRow>
+          <SettingRow label={t("Local password")}>
+            <span className="text-sm text-muted-foreground">
+              {settings.authentication.local_enabled ? t("Enabled") : t("Disabled")}
+            </span>
+          </SettingRow>
+          <SettingRow label={t("OpenID Connect")}>
+            <span className="text-sm text-muted-foreground">
+              {settings.authentication.oidc_enabled ? t("Enabled") : t("Disabled")}
+            </span>
+          </SettingRow>
+        </Card>
+        <p className="px-1 text-xs text-muted-foreground">
+          {t("Configure authentication in config.toml. Changes require a restart; secret values are never shown here.")}
+        </p>
+      </section>
       <section hidden={panel !== "Appearance"}>
         <div className="appearance">
           <div className="appearance-header">

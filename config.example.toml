@@ -42,6 +42,7 @@ username = "admin"
 # Configure either or both methods. Keep secret files readable only by the Graine process.
 #
 # [auth]
+# enabled = true # Set false to disable auth locally, even when methods below are configured.
 # session_secret_file = "/run/secrets/graine-session-secret" # At least 32 random bytes.
 # cookie_secure = true # Set false only for local HTTP development.
 #

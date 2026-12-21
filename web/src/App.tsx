@@ -647,6 +647,7 @@ function AuthGate() {
   const language = initialLanguage();
   const t = (key: string) => translate(language, key);
   const [status, setStatus] = useState<AuthStatus | null>(null);
+  const [serviceError, setServiceError] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -662,14 +663,25 @@ function AuthGate() {
     let active = true;
     void fetch("/api/auth/status", { cache: "no-store" })
       .then(async (response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        if (!response.ok) {
+          if (response.status === 404) {
+            throw new Error(t("The backend is missing the authentication endpoint. Rebuild and restart it from this branch."));
+          }
+          throw new Error(`HTTP ${response.status}`);
+        }
         return (await response.json()) as AuthStatus;
       })
       .then((value) => {
         if (active) setStatus(value);
       })
-      .catch(() => {
-        if (active) setError(t("Authentication service unavailable."));
+      .catch((reason) => {
+        if (!active) return;
+        const detail = reason instanceof Error ? reason.message : String(reason);
+        setServiceError(
+          detail === "Failed to fetch"
+            ? t("Cannot reach the Graine backend. Start it and check GRAINE_API_TARGET.")
+            : detail,
+        );
       });
     return () => {
       active = false;
@@ -700,7 +712,12 @@ function AuthGate() {
   };
 
   if (!status) {
-    return <PageState title={t("Loading authentication")} detail={error || t("Checking your session…")} />;
+    return (
+      <PageState
+        title={serviceError ? t("Authentication unavailable") : t("Loading authentication")}
+        detail={serviceError || error || t("Checking your session…")}
+      />
+    );
   }
   if (!status.enabled || status.authenticated) {
     return <Dashboard showLogout={status.enabled} />;

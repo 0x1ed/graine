@@ -594,6 +594,11 @@ fn settings_json(config: &Config, database: &Database) -> Result<serde_json::Val
     Ok(json!({
         "available_categories": categories,
         "integrations": crate::integrations::settings(config, database)?,
+        "authentication": {
+            "enabled": config.auth.enabled(),
+            "local_enabled": config.auth.enabled() && config.auth.local.is_some(),
+            "oidc_enabled": config.auth.enabled() && config.auth.oidc.is_some(),
+        },
         "webhook_address": config.webhook_address,
         "apply_locked": config.fixture_path.is_some(),
         "password_locked": config.qbittorrent.password_file.is_some(),
