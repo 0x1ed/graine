@@ -394,10 +394,10 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
           {members.map((member, index) => {
             const scoreShare = scoreShares.get(member);
             return (
-            <tr
-              key={member.hash ?? `${member.tracker}-${index}`}
-              className="border-b border-border/50 last:border-0"
-            >
+              <tr
+                key={member.hash ?? `${member.tracker}-${index}`}
+                className="border-b border-border/50 last:border-0"
+              >
               <td className="px-3 py-2">
                 <div className="min-w-0">
                   <div className="truncate text-sm font-medium leading-5" title={member.name}>
@@ -418,7 +418,7 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
               <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-xs tabular-nums text-muted-foreground">
                 {scoreShare === null || scoreShare === undefined ? "—" : `${decimal(scoreShare, 1)}%`}
               </td>
-            </tr>
+              </tr>
             );
           })}
         </tbody>
