@@ -16,7 +16,7 @@ import {
   compareNumeric,
   nextSort,
 } from "@/components/sorting";
-import { CrossSeedIndicator, TrackerContext, TrackerLabel, displayCategory, isPublic } from "@/components/trackers";
+import { CrossSeedIndicator, DeletedIndicator, TrackerContext, TrackerLabel, displayCategory, isPublic } from "@/components/trackers";
 export function LeaderboardPage({
   dashboard,
   leaderPeriod,
@@ -159,6 +159,7 @@ export function LeaderboardPage({
                       </div>
                       <div className="mt-1 flex max-w-[360px] items-center text-xs text-muted-foreground">
                         <TrackerLabel name={torrent.tracker} members={[torrent]} />
+                        {torrent.is_deleted && <DeletedIndicator />}
                         {torrent.is_cross_seed && <CrossSeedIndicator />}
                       </div>
                     </TableCell>

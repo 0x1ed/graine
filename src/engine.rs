@@ -32,6 +32,17 @@ fn rank_difference(initial: &HashMap<String, i32>, current: &HashMap<String, i32
     }).collect()
 }
 
+fn mark_deleted_torrents(
+    periods: &mut HashMap<String, AnalyticsPeriod>,
+    current_hashes: &HashSet<String>,
+) {
+    for period in periods.values_mut() {
+        for torrent in &mut period.torrents {
+            torrent.is_deleted = !current_hashes.contains(&torrent.hash);
+        }
+    }
+}
+
 type Ranks = HashMap<String, i32>;
 type NewBaseline = (String, u64, Ranks);
 
@@ -109,6 +120,8 @@ pub(crate) fn run_management_cycle(
     }
 
     let torrents = get_torrents(&conn)?;
+    let mut current_hashes: HashSet<String> =
+        torrents.iter().map(|torrent| torrent.hash.clone()).collect();
     if !is_dry {
         let mut categories = crate::qbittorrent::get_categories(&conn).unwrap_or_default();
         categories.extend(torrents.iter().map(|t| t.category.clone()));
@@ -287,6 +300,9 @@ pub(crate) fn run_management_cycle(
             .flat_map(|cluster| cluster.torrents.iter().cloned())
             .collect();
         delete_torrents(&conn, &to_delete)?;
+        for torrent in &to_delete {
+            current_hashes.remove(&torrent.hash);
+        }
         // Keep the disk-history snapshot accurate, but never use the global
         // filesystem delta to report data removed by these torrents.
         disk_after = disk_usage(&cfg.disk_path)?;
@@ -350,6 +366,7 @@ pub(crate) fn run_management_cycle(
             tracker_history: Vec::new(),
         });
     }
+    mark_deleted_torrents(&mut periods, &current_hashes);
 
     let planned_torrents: usize = dropped.iter().map(|cluster| cluster.torrents.len()).sum();
     let planned_clusters = dropped.len();

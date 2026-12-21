@@ -1,7 +1,7 @@
 import { Hint } from "@/components/ui/tooltip";
 import { trackerColor } from "@/lib/tracker";
 import { translate, useLanguage } from "@/lib/i18n";
-import { GitFork } from "lucide-react";
+import { GitFork, Trash2 } from "lucide-react";
 import { createContext, useContext } from "react";
 
 export const TrackerContext = createContext<{
@@ -26,6 +26,21 @@ export function CrossSeedIndicator() {
         aria-label={label}
       >
         <GitFork className="h-3.5 w-3.5" aria-hidden="true" />
+      </span>
+    </Hint>
+  );
+}
+
+export function DeletedIndicator() {
+  const label = translate(useLanguage(), "Deleted");
+  return (
+    <Hint label={label}>
+      <span
+        tabIndex={0}
+        className="ml-1 inline-flex shrink-0 items-center text-muted-foreground/70"
+        aria-label={label}
+      >
+        <Trash2 className="h-3 w-3" aria-hidden="true" />
       </span>
     </Hint>
   );
