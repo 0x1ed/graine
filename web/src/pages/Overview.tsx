@@ -69,6 +69,7 @@ function TrackerPerformance({
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
   const { hidePublic } = useContext(TrackerContext);
+  const [trackerLegendAtBottom, setTrackerLegendAtBottom] = useState(false);
   const [hiddenTrackers, setHiddenTrackers] = useState<Set<string>>(() => {
     try {
       const stored = localStorage.getItem("graine-hidden-trackers");
@@ -193,7 +194,13 @@ function TrackerPerformance({
                 </div>
               )}
               <div className="tracker-sidebar">
-                <div className={`tracker-legend mt-3 ${availableSeries.length > 8 ? "has-overflow" : ""}`}>
+                <div className={`tracker-legend mt-3 ${availableSeries.length > 8 && !trackerLegendAtBottom ? "has-overflow" : ""}`}
+                onScroll={(event) => {
+                  const element = event.currentTarget;
+                  setTrackerLegendAtBottom(
+                    element.scrollTop + element.clientHeight >= element.scrollHeight - 1,
+                  );
+                }}>
                 {availableSeries.map((name) => {
                   const last = trackerData[trackerData.length - 1];
                   const hidden = hiddenTrackers.has(name);
