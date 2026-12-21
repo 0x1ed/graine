@@ -315,6 +315,8 @@ const french: Record<string, string> = {
   "Torrents ranked by net upload.": "Torrents classés selon l’envoi net.",
   "Leaderboard based on net upload.": "Classement établi selon l’envoi net.",
   "Last activity": "Dernière activité",
+  "Last active": "Dernière activité",
+  "Score share": "Part du score",
   "Net upload": "Envoi net",
   "No torrent activity recorded for this period yet.": "Aucune activité torrent enregistrée pour cette période.",
   "Cross-seed": "Cross-seed",
