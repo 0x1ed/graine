@@ -123,6 +123,9 @@ function TrackerPerformance({
     .sort((a, b) => Number(lastPoint?.[b] ?? 0) - Number(lastPoint?.[a] ?? 0));
   const visibleSeries = availableSeries.filter((name) => !hiddenTrackers.has(name));
   const hasHiddenSeries = availableSeries.some((name) => hiddenTrackers.has(name));
+  useEffect(() => {
+    setTrackerLegendAtBottom(false);
+  }, [trackerPeriod, trackerMetric, availableSeries.length]);
   const axis = byteAxis(trackerData.flatMap((point) => visibleSeries.map((name) => Number(point[name]))));
 
   return (
