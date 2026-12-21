@@ -291,6 +291,47 @@ async fn health() -> Json<serde_json::Value> {
     Json(json!({ "status": "ok" }))
 }
 
+// The dashboard endpoint rebuilds periods to apply current tracker labels. Keep deletion
+// markers from the last management cycle, since analytics itself retains historical torrents.
+fn preserve_deleted_flags(rebuilt: &mut serde_json::Value, saved: &serde_json::Value) {
+    let (Some(rebuilt_periods), Some(saved_periods)) =
+        (rebuilt.as_object_mut(), saved.as_object())
+    else {
+        return;
+    };
+
+    for (period_name, rebuilt_period) in rebuilt_periods {
+        let deleted_hashes: std::collections::HashSet<&str> = saved_periods
+            .get(period_name)
+            .and_then(|period| period.get("torrents"))
+            .and_then(serde_json::Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|torrent| torrent.get("is_deleted").and_then(serde_json::Value::as_bool) == Some(true))
+            .filter_map(|torrent| torrent.get("hash").and_then(serde_json::Value::as_str))
+            .collect();
+
+        if deleted_hashes.is_empty() {
+            continue;
+        }
+
+        if let Some(torrents) = rebuilt_period
+            .get_mut("torrents")
+            .and_then(serde_json::Value::as_array_mut)
+        {
+            for torrent in torrents {
+                if torrent
+                    .get("hash")
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|hash| deleted_hashes.contains(hash))
+                {
+                    torrent["is_deleted"] = json!(true);
+                }
+            }
+        }
+    }
+}
+
 async fn require_auth(
     State(state): State<AppState>,
     request: axum::http::Request<Body>,
@@ -530,7 +571,16 @@ async fn dashboard(State(state): State<AppState>) -> Response<Body> {
         if !preview && !analytics.torrents.is_empty() {
             let timestamp = payload["generated_at"].as_u64().unwrap_or_else(now_unix);
             let now = analytics.torrents.values().map(|t| t.last_seen_at).max().unwrap_or(timestamp).max(timestamp);
-            payload["periods"] = serde_json::to_value(crate::analytics::build_periods(&analytics, &events, &[], &input.acquisitions, now, &|host| display.label(host)))?;
+            let mut periods = serde_json::to_value(crate::analytics::build_periods(
+                &analytics,
+                &events,
+                &[],
+                &input.acquisitions,
+                now,
+                &|host| display.label(host),
+            ))?;
+            preserve_deleted_flags(&mut periods, &payload["periods"]);
+            payload["periods"] = periods;
         } else {
             display.periods(&mut payload);
         }
@@ -1011,6 +1061,78 @@ async fn shutdown_signal() {
     tracing::info!("shutdown signal received");
 }
 
+
+#[cfg(test)]
+mod deleted_leaderboard_tests {
+    use super::*;
+
+    #[test]
+    fn deleted_flags_survive_dashboard_period_rebuilds() {
+        let saved = json!({
+            "all": {
+                "torrents": [
+                    {"hash": "deleted", "is_deleted": true},
+                    {"hash": "present", "is_deleted": false}
+                ]
+            },
+            "week": {
+                "torrents": [
+                    {"hash": "deleted", "is_deleted": true}
+                ]
+            }
+        });
+        let mut rebuilt = json!({
+            "all": {
+                "torrents": [
+                    {"hash": "deleted", "is_deleted": false},
+                    {"hash": "present", "is_deleted": false},
+                    {"hash": "new", "is_deleted": false}
+                ]
+            },
+            "week": {
+                "torrents": [
+                    {"hash": "deleted", "is_deleted": false}
+                ]
+            },
+            "month": {
+                "torrents": [
+                    {"hash": "deleted", "is_deleted": false}
+                ]
+            }
+        });
+
+        preserve_deleted_flags(&mut rebuilt, &saved);
+
+        assert_eq!(rebuilt["all"]["torrents"][0]["is_deleted"], true);
+        assert_eq!(rebuilt["all"]["torrents"][1]["is_deleted"], false);
+        assert_eq!(rebuilt["all"]["torrents"][2]["is_deleted"], false);
+        assert_eq!(rebuilt["week"]["torrents"][0]["is_deleted"], true);
+        // A period without a saved marker must not inherit another period's status.
+        assert_eq!(rebuilt["month"]["torrents"][0]["is_deleted"], false);
+    }
+
+    #[test]
+    fn missing_legacy_deletion_flags_are_left_unchanged() {
+        let saved = json!({
+            "all": {
+                "torrents": [
+                    {"hash": "legacy"}
+                ]
+            }
+        });
+        let mut rebuilt = json!({
+            "all": {
+                "torrents": [
+                    {"hash": "legacy", "is_deleted": false}
+                ]
+            }
+        });
+
+        preserve_deleted_flags(&mut rebuilt, &saved);
+
+        assert_eq!(rebuilt["all"]["torrents"][0]["is_deleted"], false);
+    }
+}
 
 #[cfg(test)]
 mod settings_tests {
