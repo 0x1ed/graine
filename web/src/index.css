@@ -102,15 +102,26 @@ html {
     & .performance {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 230px;
-      align-items: start;
+      align-items: stretch;
       column-gap: 16px;
+    }
+    & .performance .tracker-sidebar {
+      display: flex;
+      min-width: 0;
+      flex-direction: column;
+      justify-content: flex-end;
+      border-left: 1px solid var(--border);
+      padding-left: 16px;
     }
     & .performance .tracker-legend {
       display: block;
-      align-self: end;
-      border-left: 1px solid var(--border);
       margin: 0;
-      padding-left: 16px;
+      padding: 0;
+    }
+    & .performance .tracker-show-all {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 8px;
     }
     & .performance .tracker-legend-row {
       width: 100%;
