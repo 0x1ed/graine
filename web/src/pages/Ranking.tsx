@@ -321,10 +321,10 @@ export function RankingPage({
                         </TableCell>
                       </TableRow>
                       {expandable && expanded && (
-                        <TableRow className="bg-muted/70 hover:bg-muted/70" data-ranking-details>
+                        <TableRow className="bg-muted/50 hover:bg-muted/50" data-ranking-details>
                           <TableCell
                             colSpan={7}
-                            className="pl-8 pr-8 py-1"
+                            className="pl-8 pr-8"
                             id={`cluster-details-${cluster.rank}`}
                           >
                             <ClusterDetails cluster={cluster} />
@@ -375,19 +375,19 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
 
   return members.length ? (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[520px] table-fixed border-collapse">
+      <table className="cluster-details-table w-full min-w-[540px] table-fixed border-collapse">
         <colgroup>
           <col />
-          <col style={{ width: "126px" }} />
-          <col style={{ width: "126px" }} />
-          <col style={{ width: "106px" }} />
+          <col style={{ width: "104px" }} />
+          <col style={{ width: "108px" }} />
+          <col style={{ width: "124px" }} />
         </colgroup>
         <thead>
           <tr className="border-b border-border/60 text-xs text-muted-foreground">
-            <th className="h-8 px-3 text-left font-medium">{t("Torrent")}</th>
-            <th className="h-8 px-3 text-right font-medium">{t("Last active")}</th>
-            <th className="h-8 px-3 text-right font-medium">{t("Uploaded")}</th>
-            <th className="h-8 px-3 text-right font-medium">{t("Score share")}</th>
+            <th>{t("Torrent")}</th>
+            <th className="text-right">{t("Last active")}</th>
+            <th className="text-right">{t("Uploaded")}</th>
+            <th className="text-right">{t("Score share")}</th>
           </tr>
         </thead>
         <tbody>
@@ -400,23 +400,32 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
               >
                 <td className="px-3 py-2">
                   <div className="min-w-0">
-                    <div className="truncate text-sm font-medium leading-5" title={member.name}>
+                    <div className="torrent-name truncate" title={member.name}>
                       {member.name}
                     </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                    <div className="torrent-meta mt-0.5 flex flex-wrap items-center text-muted-foreground">
                       <TrackerLabel name={member.tracker} members={allMembers} />
-                      {member.is_cross_seed && <span>{t("Cross-seed")}</span>}
+                      {member.is_cross_seed && <span className="ml-1.5">· {t("Cross-seed")}</span>}
                     </div>
                   </div>
                 </td>
-                <td className="whitespace-nowrap px-3 py-2 text-right text-xs tabular-nums text-muted-foreground">
+                <td className="metric whitespace-nowrap text-right tabular-nums text-muted-foreground">
                   {formatActivityDate(member.last_activity, language)}
                 </td>
-                <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-xs tabular-nums">
+                <td className="metric whitespace-nowrap text-right font-mono tabular-nums">
                   {formatBytes(member.uploaded_bytes)}
                 </td>
-                <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-xs tabular-nums text-muted-foreground">
-                  {scoreShare == null ? "—" : `${decimal(scoreShare, 1)}%`}
+                <td className="metric whitespace-nowrap text-right font-mono tabular-nums text-muted-foreground">
+                  {scoreShare == null ? (
+                    "—"
+                  ) : (
+                    <div className="score-share">
+                      <span className="score-share-track" aria-hidden="true">
+                        <span className="score-share-fill" style={{ width: `${Math.min(100, Math.max(0, scoreShare))}%` }} />
+                      </span>
+                      <span className="score-share-value">{decimal(scoreShare, 1)}%</span>
+                    </div>
+                  )}
                 </td>
               </tr>
             );
