@@ -193,7 +193,7 @@ function TrackerPerformance({
                 </div>
               )}
               <div className="tracker-sidebar">
-                <div className="tracker-legend mt-3">
+                <div className={`tracker-legend mt-3 ${availableSeries.length > 7 ? "has-overflow" : ""}`}>
                 {availableSeries.map((name) => {
                   const last = trackerData[trackerData.length - 1];
                   const hidden = hiddenTrackers.has(name);
