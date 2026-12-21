@@ -1,7 +1,7 @@
 import { Hint } from "@/components/ui/tooltip";
 import { trackerColor } from "@/lib/tracker";
 import { translate, useLanguage } from "@/lib/i18n";
-import { GitFork, Trash2 } from "lucide-react";
+import { Link2, Trash2 } from "lucide-react";
 import { createContext, useContext } from "react";
 
 export const TrackerContext = createContext<{
@@ -25,7 +25,7 @@ export function CrossSeedIndicator() {
         className="ml-2 inline-flex shrink-0 items-center text-muted-foreground"
         aria-label={label}
       >
-        <GitFork className="h-3.5 w-3.5" aria-hidden="true" />
+        <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
       </span>
     </Hint>
   );
