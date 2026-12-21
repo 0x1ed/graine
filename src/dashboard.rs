@@ -594,7 +594,11 @@ impl<'a> TrackerDisplay<'a> {
                             }
                         }
                         // Older dashboard snapshots only retain inactivity in days.
-                        if member.get("last_activity").and_then(serde_json::Value::as_u64).is_none() {
+                        if member
+                            .get("last_activity")
+                            .and_then(serde_json::Value::as_u64)
+                            .is_none()
+                        {
                             if let (Some(generated_at), Some(inactive_days)) = (
                                 generated_at,
                                 member.get("inactive_days").and_then(serde_json::Value::as_f64),
