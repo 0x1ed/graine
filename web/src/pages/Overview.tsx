@@ -108,9 +108,7 @@ function TrackerPerformance({
     )
     .sort((a, b) => Number(lastPoint?.[b] ?? 0) - Number(lastPoint?.[a] ?? 0));
   const hoveredTracker = activeTracker && availableSeries.includes(activeTracker) ? activeTracker : null;
-  const chartSeries = hoveredTracker
-    ? [...availableSeries.filter((name) => name !== hoveredTracker), hoveredTracker]
-    : availableSeries;
+  const visibleSeries = hoveredTracker ? [hoveredTracker] : availableSeries;
   const updateTrackerLegend = useCallback((element: HTMLDivElement) => {
     const maxScroll = element.scrollHeight - element.clientHeight;
     const hasOverflow = maxScroll > 1;
@@ -179,16 +177,18 @@ function TrackerPerformance({
                     />
                     <ReferenceLine y={0} stroke="var(--border)" />
                     <Tooltip content={<TrackerTooltip metric={trackerMetric} />} wrapperStyle={{ zIndex: 20 }} />
-                    {chartSeries.map((name) => (
+                    {visibleSeries.map((name) => (
                       <Line
                         key={name}
                         type="monotone"
                         name={name}
                         dataKey={(row: Record<string, number | string>) => Number(row[name])}
-                        stroke={hoveredTracker && name !== hoveredTracker ? "color-mix(in srgb, var(--muted-foreground) 40%, black)" : trackerColor(name)}
+                        stroke={trackerColor(name)}
                         strokeWidth={2}
                         dot={false}
                         activeDot={{ r: 4 }}
+                        animationDuration={140}
+                        animationEasing="linear"
                       />
                     ))}
                   </LineChart>
