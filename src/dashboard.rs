@@ -606,8 +606,9 @@ impl<'a> TrackerDisplay<'a> {
                                 if inactive_days.is_finite() && inactive_days >= 0.0 {
                                     let inactive_seconds =
                                         (inactive_days * crate::util::DAY_IN_SEC as f64).round() as u64;
-                                    member["last_activity"] =
-                                        serde_json::json!(generated_at.saturating_sub(inactive_seconds));
+                                    member["last_activity"] = serde_json::json!(
+                                        generated_at.saturating_sub(inactive_seconds)
+                                    );
                                 }
                             }
                         }
