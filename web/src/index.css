@@ -147,6 +147,10 @@ html {
       max-height: 300px;
       min-height: 0;
     }
+    & .performance .tracker-sidebar:has(.tracker-show-all) .tracker-legend-wrap,
+    & .performance .tracker-sidebar:has(.tracker-show-all) .tracker-legend {
+      max-height: 264px;
+    }
     & .performance .tracker-legend {
       display: block;
       flex: 0 1 auto;
@@ -177,6 +181,11 @@ html {
     & .performance .tracker-legend-wrap[data-overflow="true"][data-at-bottom="false"] .tracker-legend-cue {
       opacity: 1;
       visibility: visible;
+    }
+    & .performance .tracker-show-all {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 8px;
     }
     & .performance .tracker-legend-row {
       width: 100%;
