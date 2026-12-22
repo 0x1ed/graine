@@ -271,12 +271,9 @@ html {
   color: var(--primary);
   border-color: currentColor;
 }
-.settings-panel button:hover:not(:disabled),
-.analysis button:hover {
+.settings-panel button:hover:not(:disabled):not(.bg-primary):not(.bg-destructive),
+.analysis button:hover:not(:disabled):not(.bg-primary):not(.bg-destructive) {
   color: var(--primary);
-}
-.save-bar button:last-child:hover:not(:disabled) {
-  color: var(--primary-foreground);
 }
 .look {
   display: grid;
