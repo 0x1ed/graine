@@ -91,7 +91,7 @@ export function RankingPage({
           );
         }
         if (tagFilter === "crossseed") {
-          return cluster.cross_seed_count > 0;
+          return cluster.cross_seed_count > 0 && cluster.torrent_count > 1;
         }
         if (tagFilter === "grace") {
           return cluster.status === "GRACE";
