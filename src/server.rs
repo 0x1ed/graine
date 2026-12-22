@@ -327,7 +327,7 @@ async fn frontend_index(State(state): State<AppState>) -> Response<Body> {
             }})();
         </script>"#
     );
-    let html = index.replacen("<head>", &format!("<head>\\n{script}"), 1);
+    let html = index.replacen("<head>", &format!("<head>{script}"), 1);
     let mut response = html.into_response();
     response.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
     response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
