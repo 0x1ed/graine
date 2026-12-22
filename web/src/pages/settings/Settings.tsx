@@ -273,7 +273,7 @@ function SettingsForm({
           client_id: oidcClientId,
           client_secret: oidcClientSecret,
           redirect_url: oidcRedirectUrl,
-          allowed_subjects: oidcAllowedSubjects.split("\\n").map((value) => value.trim()).filter(Boolean),
+          allowed_subjects: oidcAllowedSubjects.split("\n").map((value) => value.trim()).filter(Boolean),
         }),
       });
       const result = await response.json().catch(() => null);
