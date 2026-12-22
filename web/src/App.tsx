@@ -20,7 +20,7 @@ import {
   Settings,
   Upload,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { TrackerContext } from "@/components/trackers";
 import {
@@ -78,7 +78,24 @@ function useSystemTheme(theme: Theme) {
   return dark;
 }
 
-export default function App() {
+function useBrowserTheme(enabled: boolean) {
+  const [dark, setDark] = useState(
+    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const update = () => setDark(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    document.documentElement.classList.toggle("dark", dark);
+    document.documentElement.style.colorScheme = dark ? "dark" : "light";
+  }, [dark, enabled]);
+}
+
+function Dashboard({ showLogout = false }: { showLogout?: boolean }) {
   const [language] = useState<Language>(initialLanguage);
   const t = (key: string) => translate(language, key);
   useEffect(() => {
@@ -593,6 +610,7 @@ export default function App() {
                         reload={async () => {
                           await Promise.all([loadTrackers(), loadDashboard(), loadSettings()]);
                         }}
+                        showLogout={showLogout}
                       />
                     </>
                   )}
@@ -619,4 +637,170 @@ function PageState({ title, detail, action }: { title: string; detail: string; a
       </div>
     </main>
   );
+}
+
+type AuthStatus = {
+  enabled: boolean;
+  authenticated: boolean;
+  local_enabled: boolean;
+  oidc_enabled: boolean;
+};
+
+function AuthGate() {
+  const language = initialLanguage();
+  const t = (key: string) => translate(language, key);
+  const [status, setStatus] = useState<AuthStatus | null>(null);
+  useBrowserTheme(!status || (status.enabled && !status.authenticated));
+  const [serviceError, setServiceError] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(
+    new URLSearchParams(window.location.search).has("auth_error")
+      ? t("Sign-in could not be completed. Try again.")
+      : "",
+  );
+  const returnedFromOidc = new URLSearchParams(window.location.search).get("login") === "1";
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    let active = true;
+    void fetch("/api/auth/status", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) {
+          if (response.status === 404) {
+            throw new Error(t("The backend is missing the authentication endpoint. Rebuild and restart it from this branch."));
+          }
+          throw new Error(`HTTP ${response.status}`);
+        }
+        const contentType = response.headers.get("content-type") ?? "";
+        if (!contentType.toLowerCase().includes("json")) {
+          throw new Error(t("The auth status endpoint did not return JSON. Check the Graine backend version and API proxy."));
+        }
+        return (await response.json()) as AuthStatus;
+      })
+      .then((value) => {
+        if (active) setStatus(value);
+      })
+      .catch((reason) => {
+        if (!active) return;
+        const detail = reason instanceof Error ? reason.message : String(reason);
+        setServiceError(
+          detail === "Failed to fetch"
+            ? t("Cannot reach the Graine backend. Start it and check GRAINE_API_TARGET.")
+            : detail,
+        );
+      });
+    return () => {
+      active = false;
+    };
+  }, [language]);
+
+  useEffect(() => {
+    if (!status?.enabled || status.authenticated || !status.oidc_enabled || returnedFromOidc) return;
+    window.location.replace("/auth/oidc/start?prompt=none");
+  }, [status, returnedFromOidc]);
+
+  const signIn = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      if (!response.ok) throw new Error(t("Invalid username or password."));
+      window.location.replace("/");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t("Sign-in failed."));
+      setBusy(false);
+    }
+  };
+
+  if (!status) {
+    return (
+      <PageState
+        title={serviceError ? t("Authentication unavailable") : t("Loading authentication")}
+        detail={serviceError || error || t("Checking your session…")}
+      />
+    );
+  }
+  if (!status.enabled || status.authenticated) {
+    return <Dashboard showLogout={status.enabled} />;
+  }
+
+  return (
+    <main className="grid min-h-screen place-items-center bg-background px-4 py-10 text-foreground">
+      <div className="w-full max-w-sm">
+        <Card className="p-6">
+          <div className="mb-6 flex items-center justify-center gap-2 text-xl font-bold tracking-tight">
+            <span className="rounded-lg bg-accent p-2 text-primary">
+              <Sprout className="h-5 w-5" />
+            </span>
+            graine
+          </div>
+          <h1 className="text-center text-xl font-semibold">{t("Sign in")}</h1>
+          <p className="mt-1 text-center text-sm text-muted-foreground">{t("Sign in to continue.")}</p>
+
+          {error && (
+            <p role="alert" className="mt-4 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+              {error}
+            </p>
+          )}
+
+          {status.local_enabled && (
+            <form className="mt-6 grid gap-3" onSubmit={(event) => void signIn(event)}>
+              <label className="grid gap-1.5 text-sm font-medium">
+                {t("Username")}
+                <input
+                  autoComplete="username"
+                  className="h-10 rounded-md border bg-background px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  required
+                />
+              </label>
+              <label className="grid gap-1.5 text-sm font-medium">
+                {t("Password")}
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  className="h-10 rounded-md border bg-background px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                />
+              </label>
+              <Button type="submit" className="w-full" disabled={busy}>
+                {busy ? t("Signing in…") : t("Sign in")}
+              </Button>
+            </form>
+          )}
+
+          {status.local_enabled && status.oidc_enabled && (
+            <div className="my-5 flex items-center gap-3 text-xs text-muted-foreground">
+              <span className="h-px flex-1 bg-border" />
+              {t("or")}
+              <span className="h-px flex-1 bg-border" />
+            </div>
+          )}
+
+          {status.oidc_enabled && (
+            <a
+              className="flex h-10 w-full items-center justify-center rounded-md border bg-background px-4 text-sm font-medium transition-colors hover:bg-accent"
+              href="/auth/oidc/start"
+            >
+              {t("Continue with OIDC")}
+            </a>
+          )}
+        </Card>
+      </div>
+    </main>
+  );
+}
+
+export default function App() {
+  return <AuthGate />;
 }

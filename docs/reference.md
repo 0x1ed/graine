@@ -45,6 +45,7 @@ Copy [`config.example.toml`](../config.example.toml) and adjust it. By default t
 | `[autobrr]`, `[sonarr]`, `[radarr]` | Optional integration addresses and API key files |
 | `database_path` | Persistent SQLite database path |
 | `listen` / `web_dir` | Axum bind address and compiled React directory |
+| `[auth]` | Dashboard authentication (enabled by default), with optional OIDC and external secret files |
 | `fixture_path` | Optional local JSON fixture; always read-only, never connects to qBittorrent |
 
 ```sh
@@ -57,6 +58,39 @@ Copy [`config.example.toml`](../config.example.toml) and adjust it. By default t
 # Preview once, with apply = false in the configuration
 ./target/release/graine --config ./config.toml --once
 ```
+
+
+### Authentication
+
+Authentication is enabled by default. On the first startup, Graine creates a local administrator account named `admin`, generates a random password, and prints the username and password in the startup log. This happens only once: the password is stored as a salted PBKDF2 hash in SQLite and is never logged again. Sign in through the normal login page and change the password in **Settings → Authentication**. The new password must be at least 12 characters.
+
+The SQLite database stores the session-signing secret when `session_secret_file` is not configured. OIDC settings saved through the GUI and the OIDC client secret are also stored in SQLite. Keep the database and its backups private; it contains the password hash, session secret and provider credentials. You can optionally set `session_secret_file` to an external persistent secret file. If `[auth.local]` is configured, its password file is imported when the local account is first created; after that, the SQLite account is authoritative.
+
+Set `enabled = false` in the `[auth]` table to disable authentication explicitly (useful for local development). Because local development may use a copy of the server database, this setting in `config.toml` is authoritative; legacy authentication Settings overrides in SQLite are discarded on startup. `/api/health` and inbound `/api/webhooks/*` acquisition endpoints remain public. All other dashboard and API routes require a valid session.
+
+Authentication policy, cookie behavior and deployment-specific secret-file paths remain in `config.toml`. Configure the OIDC provider in **Settings → Authentication**: issuer URL, client ID, client secret, callback URL and optional allowed subject IDs. The client secret is write-only and is never returned to the browser. The first save creates a SQLite override that takes precedence over `[auth.oidc]` in `config.toml`; this also lets you edit or disable OIDC without restarting Graine.
+
+Sessions use signed, HTTP-only, SameSite=Lax cookies with a 12-hour lifetime. `cookie_secure` defaults to true and should stay enabled behind HTTPS; disable it only for local HTTP development.
+
+Alternatively, an initial OIDC provider can be supplied in `[auth.oidc]` for deployments that prefer file-based bootstrap. The client secret is read from `client_secret_file`; saving the provider in Settings later creates the SQLite override described above. The login page attempts OIDC with `prompt=none` first, allowing an existing identity-provider session to sign in without another prompt; when the provider has no active session, the normal login form and OIDC button are shown. OIDC uses authorization code flow with PKCE and validates the ID token signature, issuer, audience, expiry, state and nonce. RS256, ES256 and EdDSA signing keys are supported.
+
+For an OIDC provider that allows multiple users, set `allowed_subjects` to the permitted subject IDs or enforce access restrictions at the provider. An empty list trusts any account authenticated by the configured issuer. Register `redirect_url` exactly as `https://your-graine-host/auth/oidc/callback` in the provider. Pocket ID works as an OIDC issuer; create a dedicated client for Graine and use the issuer URL advertised by its OpenID discovery document. Do not reuse another application's client credentials.
+
+```toml
+[auth]
+enabled = true
+cookie_secure = true
+# session_secret_file = "/run/secrets/graine-session-secret"
+
+[auth.oidc]
+issuer_url = "https://id.example.org"
+client_id = "graine"
+client_secret_file = "/run/secrets/graine-oidc-client-secret"
+redirect_url = "https://graine.example.org/auth/oidc/callback"
+allowed_subjects = ["your-provider-subject"]
+```
+
+Generate an optional external session secret with `openssl rand -base64 48`. Keep secret files readable only by the Graine process. With an external reverse-proxy SSO layer, the proxy can remain enabled; Graine's OIDC silent sign-in reuses the provider session.
 
 ### SQLite and backups
 
@@ -72,9 +106,9 @@ Do not copy only a live `.sqlite3` file while WAL transactions may be pending. D
 
 ## Local development
 
-Copy `config.example.toml` to `config.dev.toml` if needed. Set `apply = false`, `disk_path = "./fixtures/disk"` and `database_path = "./data/dev.sqlite3"` before starting the backend.
+Copy `config.example.toml` to `config.dev.toml` if needed. Set `apply = false`, `disk_path = "./fixtures/disk"` and `database_path = "./data/dev.sqlite3"` before starting the backend. Set `enabled = false` in the `[auth]` table in `config.dev.toml` to keep local development unauthenticated even when the copied SQLite database contains the server's authentication Settings override. This explicit file setting takes precedence over that database override; simply leaving out `[auth]` enables authentication by default.
 
-Use the Nix development shell, or install Rust, Node.js, pnpm and Watchexec yourself:
+Use the project's development shell, or install Rust, Node.js, pnpm and Watchexec yourself:
 
 ```sh
 nix develop
@@ -112,7 +146,11 @@ For deployment, the [Dockerfile](../Dockerfile) builds both the frontend and Rus
 
 | Endpoint | Function |
 | --- | --- |
-| `GET /api/health` | Health check |
+| `GET /api/health` | Public health check |
+| `GET /api/auth/status` | Authentication status |
+| `POST /api/auth/login` / `POST /api/auth/logout` | Local sign-in and sign-out |
+| `POST /api/auth/password` | Change the signed-in local account password |
+| `GET /auth/oidc/start` / `GET /auth/oidc/callback` | OIDC authorization flow |
 | `GET /api/dashboard` | Latest dashboard payload |
 | `GET /api/run/status` | Worker activity and last result |
 | `POST /api/run` | Start a manual cycle; `202` accepted or `409` if one is running |
@@ -192,7 +230,7 @@ tracker and management edits together. **Discard** restores the previous setting
 Saved runtime preferences survive browser reloads. Graine reads them from the
 configuration file on restart, so set `theme` and `palette` there for lasting defaults.
 **Reset settings** rereads the file and preserves the saved password and tracker groups.
-Changes to the listen address, database and frontend paths, and fixture mode require a process restart.
+Changes to the listen address, database and frontend paths, fixture mode, and `[auth]` credentials require a process restart.
 The qBittorrent password and UI-created tracker groups are persisted in SQLite;
 file-defined groups and `qbittorrent.password_file` take precedence. With `apply = false`, scheduled runs and remote webhook changes are disabled. Fixtures never modify external services. Restrict the UI and write endpoints to trusted administrators;
 changing the qBittorrent address can redirect the configured credentials.

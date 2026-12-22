@@ -37,3 +37,24 @@ username = "admin"
 # [[trackers]]
 # name = "C411"
 # hosts = ["c411.org", "tk.c411.tw"]
+
+# Dashboard authentication is enabled by default. Graine generates an admin password
+# on first startup and logs it once. Set enabled = false for local development.
+#
+# [auth]
+# enabled = false # Disable authentication only for trusted local development.
+# cookie_secure = true # Set false only for local HTTP development.
+# session_secret_file = "/run/secrets/graine-session-secret" # Optional; otherwise stored in SQLite.
+#
+# [auth.local]
+# username = "admin"
+# password_file = "/run/secrets/graine-password" # Imported only when the local account is first created.
+# OIDC can be configured from Settings → Authentication. This file-based setup is optional;
+# after saving OIDC settings in the GUI, the SQLite settings take precedence.
+#
+# [auth.oidc]
+# issuer_url = "https://id.example.org"
+# client_id = "graine"
+# client_secret_file = "/run/secrets/graine-oidc-client-secret"
+# redirect_url = "https://graine.example.org/auth/oidc/callback"
+# allowed_subjects = ["<OIDC subject>"] # Optional; empty accepts any user authenticated by the issuer.
