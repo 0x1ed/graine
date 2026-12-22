@@ -11,6 +11,7 @@ FROM rust:1-bookworm AS backend
 WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
 COPY src/ ./src/
+COPY deploy/autobrr-webhook.json.tmpl ./deploy/
 RUN cargo build --locked --release
 
 FROM debian:bookworm-slim
