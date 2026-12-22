@@ -509,7 +509,7 @@ async fn auth_update_oidc(
 
     let settings = if input.enabled {
         let settings = crate::auth::OidcSettings {
-            issuer_url: input.issuer_url.trim().trim_end_matches('/').to_owned(),
+            issuer_url: input.issuer_url.trim().to_owned(),
             client_id: input.client_id.trim().to_owned(),
             redirect_url: input.redirect_url.trim().to_owned(),
             allowed_subjects: input.allowed_subjects.into_iter()
