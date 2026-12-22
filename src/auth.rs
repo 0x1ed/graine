@@ -770,6 +770,45 @@ mod tests {
     }
 
     #[test]
+    fn oidc_settings_and_secret_persist_and_can_be_disabled() {
+        let dir = std::env::temp_dir().join(format!(
+            "graine-auth-oidc-{}-{}",
+            std::process::id(),
+            crate::util::now_unix()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let database = test_database(&dir);
+        let (auth, _) = AuthRuntime::load(&AuthConfig::default(), &database).unwrap();
+        let auth = auth.unwrap();
+        let settings = OidcSettings {
+            issuer_url: "https://id.example.org".into(),
+            client_id: "graine".into(),
+            redirect_url: "https://graine.example.org/auth/oidc/callback".into(),
+            allowed_subjects: vec!["subject-1".into()],
+        };
+
+        auth.configure_oidc(&database, Some(settings.clone()), Some("client-secret".into())).unwrap();
+        assert!(auth.oidc_enabled());
+        assert_eq!(auth.oidc_settings().unwrap().issuer_url, settings.issuer_url);
+        assert!(auth.oidc_secret_set());
+
+        let (reloaded, initial) = AuthRuntime::load(&AuthConfig::default(), &database).unwrap();
+        assert!(initial.is_none());
+        let reloaded = reloaded.unwrap();
+        assert!(reloaded.oidc_enabled());
+        assert_eq!(reloaded.oidc_settings().unwrap().allowed_subjects, settings.allowed_subjects);
+        assert_eq!(database.auth_oidc_client_secret().unwrap().as_deref(), Some("client-secret"));
+
+        reloaded.configure_oidc(&database, None, None).unwrap();
+        assert!(!reloaded.oidc_enabled());
+        assert!(database.auth_oidc_client_secret().unwrap().is_none());
+
+        let (reloaded, _) = AuthRuntime::load(&AuthConfig::default(), &database).unwrap();
+        assert!(!reloaded.unwrap().oidc_enabled());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn authentication_is_enabled_by_default_and_can_be_disabled() {
         assert!(AuthConfig::default().enabled());
         assert!(AuthConfig::default().validate().is_ok());
