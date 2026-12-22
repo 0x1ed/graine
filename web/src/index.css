@@ -89,8 +89,40 @@ html {
     height: var(--tracker-panel-height, 300px);
     min-width: 0;
   }
+  & .performance .tracker-legend-wrap {
+    position: relative;
+    min-width: 0;
+  }
   & .performance .tracker-legend-cue {
-    display: none;
+    position: absolute;
+    inset-inline: 0;
+    display: flex;
+    height: 36px;
+    box-sizing: border-box;
+    justify-content: center;
+    color: var(--muted-foreground);
+    line-height: 24px;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 120ms ease, visibility 120ms ease;
+  }
+  & .performance .tracker-legend-cue-top {
+    top: 0;
+    align-items: flex-start;
+    padding-block-start: 2px;
+    background: linear-gradient(to bottom, var(--card), transparent);
+  }
+  & .performance .tracker-legend-cue-bottom {
+    bottom: 0;
+    align-items: flex-end;
+    padding-block-end: 2px;
+    background: linear-gradient(to top, var(--card), transparent);
+  }
+  & .performance .tracker-legend-wrap[data-overflow="true"][data-at-top="false"] .tracker-legend-cue-top,
+  & .performance .tracker-legend-wrap[data-overflow="true"][data-at-bottom="false"] .tracker-legend-cue-bottom {
+    opacity: 1;
+    visibility: visible;
   }
   & .performance .tracker-legend {
     display: flex;
@@ -142,7 +174,6 @@ html {
       padding-left: 16px;
     }
     & .performance .tracker-legend-wrap {
-      position: relative;
       width: 100%;
       max-height: var(--tracker-panel-height, 300px);
       min-height: 0;
@@ -156,33 +187,12 @@ html {
       margin: 0;
       padding: 0;
     }
-    & .performance .tracker-legend-cue {
-      position: absolute;
-      inset-inline: 0;
-      bottom: 0;
-      display: flex;
-      height: 40px;
-      box-sizing: border-box;
-      align-items: flex-start;
-      justify-content: center;
-      padding-block-start: 8px;
-      color: var(--muted-foreground);
-      background: linear-gradient(to bottom, transparent, var(--card) 75%);
-      line-height: 24px;
-      opacity: 0;
-      visibility: hidden;
-      pointer-events: none;
-      transition: opacity 120ms ease, visibility 120ms ease;
-    }
-    & .performance .tracker-legend-wrap[data-overflow="true"][data-at-bottom="false"] .tracker-legend-cue {
-      opacity: 1;
-      visibility: visible;
-    }
+
     & .performance .tracker-legend-row {
       width: 100%;
       justify-content: space-between;
-      height: 33px;
-      padding: 6px 0;
+      height: 42px;
+      padding: 8px 0;
       border-bottom: 1px solid var(--border);
     }
     & .performance .tracker-legend-row:last-child {
@@ -191,6 +201,42 @@ html {
     & .grid.sm\:grid-cols-2:has(> div:nth-child(4)) {
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
+
+  & .performance.tracker-legend-top {
+    display: flex;
+    flex-direction: column;
+  }
+  & .performance.tracker-legend-top .tracker-sidebar {
+    order: -1;
+    display: block;
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+  }
+  & .performance.tracker-legend-top .tracker-legend-wrap {
+    max-height: none;
+  }
+  & .performance.tracker-legend-top .tracker-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    max-height: none;
+    overflow: visible;
+    margin: 0 0 16px;
+    padding: 0;
+    scrollbar-width: none;
+  }
+  & .performance.tracker-legend-top .tracker-legend-row {
+    width: auto;
+    height: auto;
+    justify-content: flex-start;
+    padding: 4px 0;
+    border: 0;
+  }
+  & .performance.tracker-legend-top .tracker-legend-cue {
+    display: none;
+  }
   }
 }
 @media (min-width: 900px) {
