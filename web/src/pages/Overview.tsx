@@ -5,7 +5,7 @@ import { formatNetBytes, formatShortDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
 import { byteAxis, trackerColor } from "@/lib/tracker";
 import type { DashboardData, PeriodKey, TrackerMetric } from "@/types";
-import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   CartesianGrid,
   Line,
@@ -69,6 +69,7 @@ function TrackerPerformance({
   const t = (key: string) => translate(language, key);
   const { hidePublic } = useContext(TrackerContext);
   const [trackerLegendHasOverflow, setTrackerLegendHasOverflow] = useState(false);
+  const [trackerLegendAtTop, setTrackerLegendAtTop] = useState(true);
   const [trackerLegendAtBottom, setTrackerLegendAtBottom] = useState(false);
   const trackerLegendRef = useRef<HTMLDivElement>(null);
   const [activeTracker, setActiveTracker] = useState<string | null>(null);
@@ -109,12 +110,15 @@ function TrackerPerformance({
     )
     .sort((a, b) => Number(lastPoint?.[b] ?? 0) - Number(lastPoint?.[a] ?? 0));
   const shownSeries = availableSeries.filter((name) => !hiddenTrackers.has(name));
+  const trackerPanelHeight = Math.min(300, Math.max(260, 84 + availableSeries.length * 42));
+  const legendAboveChart = availableSeries.length <= 4;
   const hoveredTracker = activeTracker && shownSeries.includes(activeTracker) ? activeTracker : null;
   const visibleSeries = hoveredTracker ? [hoveredTracker] : shownSeries;
   const updateTrackerLegend = useCallback((element: HTMLDivElement) => {
     const maxScroll = element.scrollHeight - element.clientHeight;
     const hasOverflow = maxScroll > 1;
     setTrackerLegendHasOverflow(hasOverflow);
+    setTrackerLegendAtTop(element.scrollTop <= 1);
     setTrackerLegendAtBottom(
       !hasOverflow || Math.ceil(element.scrollTop + element.clientHeight) >= element.scrollHeight - 1,
     );
@@ -147,7 +151,10 @@ function TrackerPerformance({
         </div>
       </div>
       <Card>
-        <CardContent className="performance pt-5">
+        <CardContent
+          className={`performance pt-5 ${legendAboveChart ? "tracker-legend-top" : ""}`}
+          style={{ "--tracker-panel-height": `${trackerPanelHeight}px` } as CSSProperties}
+        >
           {trackerData.length === 0 || availableSeries.length === 0 ? (
             <EmptyState message={t("No tracker activity recorded for this period yet.")} />
           ) : (
@@ -200,6 +207,7 @@ function TrackerPerformance({
                 <div
                   className="tracker-legend-wrap"
                   data-overflow={trackerLegendHasOverflow}
+                  data-at-top={trackerLegendAtTop}
                   data-at-bottom={trackerLegendAtBottom}
                 >
                   <div
@@ -244,7 +252,10 @@ function TrackerPerformance({
                       );
                     })}
                   </div>
-                  <div className="tracker-legend-cue" aria-hidden="true">
+                  <div className="tracker-legend-cue tracker-legend-cue-top" aria-hidden="true">
+                    ⌃
+                  </div>
+                  <div className="tracker-legend-cue tracker-legend-cue-bottom" aria-hidden="true">
                     ⌄
                   </div>
                 </div>
