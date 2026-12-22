@@ -2,6 +2,7 @@ use crate::{config::{Config, tracker_label}, db::Database, model::{AnalyticsStat
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub(crate) struct Release {
@@ -19,6 +20,8 @@ pub(crate) struct Release {
     pub(crate) leechers: Option<u64>,
     pub(crate) freeleech: bool,
     pub(crate) freeleech_percent: u8,
+    #[serde(default)]
+    pub(crate) metadata: BTreeMap<String, Value>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -140,6 +143,59 @@ mod tests {
         assert_eq!(arr_discount(&json!(["Freeleech25"])), 25);
         assert_eq!(arr_discount(&Value::Null), 0);
     }
+    #[test]
+    fn webhook_preserves_arbitrary_release_metadata() {
+        let payload = json!({
+            "hash": "0123456789012345678901234567890123456789",
+            "indexer": "Example",
+            "size": 1234,
+            "resolution": "1080p",
+            "source": "WEB-DL",
+            "codec": "H.265",
+            "hdr": "",
+            "media_type": "movie",
+            "category": "Movies",
+            "language": "English",
+            "year": 2026,
+            "seeders": 10,
+            "leechers": 2,
+            "freeleech": false,
+            "freeleech_percent": 0,
+            "metadata": {
+                "container": "mkv",
+                "audio": ["FLAC", "DTS"],
+                "artists": "Example Artist",
+                "has_cue": true
+            }
+        });
+        let webhook: AutobrrWebhook = serde_json::from_value(payload).unwrap();
+        let acquisition = from_autobrr(webhook).unwrap();
+        assert_eq!(acquisition.release.unwrap().metadata["container"], "mkv");
+    }
+
+    #[test]
+    fn old_webhooks_default_to_empty_metadata() {
+        let payload = json!({
+            "hash": "0123456789012345678901234567890123456789",
+            "indexer": "Example",
+            "size": 1234,
+            "resolution": "1080p",
+            "source": "WEB-DL",
+            "codec": "H.265",
+            "hdr": "",
+            "media_type": "movie",
+            "category": "Movies",
+            "language": "English",
+            "year": 2026,
+            "seeders": null,
+            "leechers": null,
+            "freeleech": false,
+            "freeleech_percent": 0
+        });
+        let webhook: AutobrrWebhook = serde_json::from_value(payload).unwrap();
+        assert!(from_autobrr(webhook).unwrap().release.unwrap().metadata.is_empty());
+    }
+
     #[test]
     fn webhook_rejects_missing_hash() {
         assert!(acquisition("", "autobrr", 0, None).is_err());
