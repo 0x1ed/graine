@@ -271,8 +271,8 @@ html {
   color: var(--primary);
   border-color: currentColor;
 }
-.settings-panel button:hover:not(:disabled):not(.bg-primary):not(.bg-destructive),
-.analysis button:hover:not(:disabled):not(.bg-primary):not(.bg-destructive) {
+.settings-panel button:not([data-variant]):hover:not(:disabled),
+.analysis button:not([data-variant]):hover {
   color: var(--primary);
 }
 .look {
