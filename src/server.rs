@@ -364,6 +364,7 @@ async fn auth_status(
     State(state): State<AppState>,
     headers: axum::http::HeaderMap,
 ) -> impl IntoResponse {
+    let config = state.config.lock().await.clone();
     let auth = state.auth.as_ref();
     (
         [(CACHE_CONTROL, "no-store")],
@@ -374,6 +375,8 @@ async fn auth_status(
             "local_enabled": auth.is_some_and(|auth| auth.local_enabled()),
             "oidc_enabled": auth.is_some_and(|auth| auth.oidc_enabled()),
             "oidc_auto_redirect": auth.is_some_and(|auth| auth.oidc_auto_redirect()),
+            "theme": config.theme,
+            "palette": config.palette,
         })),
     )
 }
