@@ -91,7 +91,7 @@ auto_redirect = false
 allowed_subjects = ["your-provider-subject"]
 ```
 
-Generate an optional external session secret with `openssl rand -base64 48`. Keep secret files readable only by the Graine process. With an external reverse-proxy SSO layer, the proxy can remain enabled; When automatic redirection is enabled, an existing provider session is reused by the normal OIDC authorization flow.
+Generate an optional external session secret with `openssl rand -base64 48`. Keep secret files readable only by the Graine process. An external reverse-proxy SSO layer can remain enabled; when automatic redirection is enabled, an existing provider session is reused by the normal OIDC authorization flow.
 
 ### SQLite and backups
 
