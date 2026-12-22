@@ -2,15 +2,17 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { AlertCancel, Modal } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Hint } from "@/components/ui/tooltip";
 import { formatDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
-import { Check, Film, HardDrive, LogOut, Sprout, Monitor, Moon, RadioTower, RotateCcw, Sun } from "lucide-react";
+import { Check, Film, HardDrive, Sprout, Monitor, Moon, RadioTower, RotateCcw, Sun } from "lucide-react";
 import { useEffect, useContext, useState } from "react";
 
 import {
   Appearance,
+  AuthMode,
   ConnectionContext,
   ConnectionStatus,
   INTEGRATIONS,
@@ -47,6 +49,15 @@ function connectionLabel(status: ConnectionStatus | undefined, t: (key: string) 
   return [t("Connection successful"), status.report?.callback ? webhook : ""].filter(Boolean).join(" · ");
 }
 
+export type AuthModeUpdate = {
+  enabled: boolean;
+  mode: AuthMode;
+  authenticated: boolean;
+  local_enabled: boolean;
+  oidc_enabled: boolean;
+  oidc_auto_redirect: boolean;
+};
+
 function ConnectionDot({ status }: { status?: ConnectionStatus }) {
   const color =
     status?.state === "ok"
@@ -67,7 +78,7 @@ export function SettingsPage({
   trackers,
   trackerError,
   reload,
-  showLogout,
+  onAuthModeChanged,
 }: {
   settings: SettingsData | null;
   saving: boolean;
@@ -76,7 +87,7 @@ export function SettingsPage({
   trackers: TrackerSettingsData | null;
   trackerError: string;
   reload: () => Promise<void>;
-  showLogout: boolean;
+  onAuthModeChanged: (status: AuthModeUpdate) => void;
 }) {
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
@@ -97,7 +108,7 @@ export function SettingsPage({
           trackers={trackers}
           trackerError={trackerError}
           reload={reload}
-          showLogout={showLogout}
+          onAuthModeChanged={onAuthModeChanged}
         />
       )}
     </section>
@@ -111,7 +122,7 @@ function SettingsForm({
   trackers,
   trackerError,
   reload,
-  showLogout,
+  onAuthModeChanged,
 }: {
   settings: SettingsData;
   saving: boolean;
@@ -119,7 +130,7 @@ function SettingsForm({
   trackers: TrackerSettingsData | null;
   trackerError: string;
   reload: () => Promise<void>;
-  showLogout: boolean;
+  onAuthModeChanged: (status: AuthModeUpdate) => void;
 }) {
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
@@ -144,7 +155,6 @@ function SettingsForm({
   const [authPasswordSaved, setAuthPasswordSaved] = useState(false);
 
   const oidc = settings.authentication.oidc;
-  const [oidcEnabled, setOidcEnabled] = useState(oidc.enabled);
   const [oidcIssuer, setOidcIssuer] = useState(oidc.issuer_url);
   const [oidcClientId, setOidcClientId] = useState(oidc.client_id);
   const [oidcClientSecret, setOidcClientSecret] = useState("");
@@ -154,9 +164,15 @@ function SettingsForm({
   const [savingOidc, setSavingOidc] = useState(false);
   const [oidcError, setOidcError] = useState("");
   const [oidcSaved, setOidcSaved] = useState(false);
+  const [savingAuthMode, setSavingAuthMode] = useState(false);
+  const [authModeError, setAuthModeError] = useState("");
+  const [authModeSelection, setAuthModeSelection] = useState<AuthMode>(settings.authentication.active.mode);
 
   useEffect(() => {
-    setOidcEnabled(oidc.enabled);
+    setAuthModeSelection(settings.authentication.active.mode);
+  }, [settings.authentication.active.mode]);
+
+  useEffect(() => {
     setOidcIssuer(oidc.issuer_url);
     setOidcClientId(oidc.client_id);
     setOidcRedirectUrl(oidc.redirect_url);
@@ -274,43 +290,63 @@ function SettingsForm({
       setChangingAuthPassword(false);
     }
   };
-  const saveOidc = async () => {
-    setSavingOidc(true);
-    setOidcError("");
-    setOidcSaved(false);
-    try {
-      const response = await fetch("/api/auth/oidc", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          enabled: oidcEnabled,
-          issuer_url: oidcIssuer,
-          client_id: oidcClientId,
-          client_secret: oidcClientSecret,
-          redirect_url: oidcRedirectUrl,
-          auto_redirect: oidcAutoRedirect,
-          allowed_subjects: oidcAllowedSubjects.split("\n").map((value) => value.trim()).filter(Boolean),
-        }),
-      });
-      const result = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(result?.error || t("Could not save OIDC settings."));
-      setOidcClientSecret("");
-      setOidcSaved(true);
-      await reload();
-    } catch (reason) {
-      setOidcError(reason instanceof Error ? reason.message : t("Could not save OIDC settings."));
-    } finally {
-      setSavingOidc(false);
-    }
+  const saveAuthMode = async (mode: AuthMode): Promise<AuthModeUpdate> => {
+    const response = await fetch("/api/auth/mode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode }),
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(result?.error || t("Could not change authentication method."));
+    return result as AuthModeUpdate;
   };
 
+  const saveOidc = async () => {
+    const response = await fetch("/api/auth/oidc", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        enabled: true,
+        issuer_url: oidcIssuer,
+        client_id: oidcClientId,
+        client_secret: oidcClientSecret,
+        redirect_url: oidcRedirectUrl,
+        auto_redirect: oidcAutoRedirect,
+        allowed_subjects: oidcAllowedSubjects.split("\n").map((value) => value.trim()).filter(Boolean),
+      }),
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(result?.error || t("Could not save OIDC settings."));
+    setOidcClientSecret("");
+    setOidcSaved(true);
+  };
+
+  const oidcChanged =
+    oidcIssuer.trim() !== oidc.issuer_url ||
+    oidcClientId.trim() !== oidc.client_id ||
+    oidcClientSecret.trim().length > 0 ||
+    oidcRedirectUrl.trim() !== oidc.redirect_url ||
+    oidcAutoRedirect !== oidc.auto_redirect ||
+    oidcAllowedSubjects !== oidc.allowed_subjects.join("\n");
+  const saveOidcConfig = authModeSelection === "oidc" && (!oidc.enabled || oidcChanged);
+  const authModeChanged = authModeSelection !== settings.authentication.active.mode;
+  const authDirty = settings.authentication.active.enabled && (authModeChanged || saveOidcConfig);
+  const oidcValid =
+    !!oidcIssuer.trim() &&
+    !!oidcClientId.trim() &&
+    !!oidcRedirectUrl.trim() &&
+    (oidc.client_secret_set || !!oidcClientSecret.trim());
+
   const save = async () => {
-    if (await update(patch)) {
-      if (pending) {
-        setPending(null);
-        setChanges([]);
-        await reload();
-      }
+    const preferenceChanges = Object.keys(patch).length > 0;
+    if (preferenceChanges && !(await update(patch))) return;
+
+    if (pending && preferenceChanges) {
+      setPending(null);
+      setChanges([]);
+      await reload();
+    }
+    if (preferenceChanges) {
       setPassword("");
       setDrafts(
         (previous) =>
@@ -318,6 +354,36 @@ function SettingsForm({
             INTEGRATIONS.map((name) => [name, { ...previous[name], api_key: "" }]),
           ) as Record<IntegrationName, IntegrationDraft>,
       );
+    }
+
+    if (!authDirty) return;
+
+    setAuthModeError("");
+    setOidcError("");
+    setSavingAuthMode(true);
+    setSavingOidc(saveOidcConfig);
+    let oidcConfigSaved = false;
+    try {
+      if (saveOidcConfig) {
+        await saveOidc();
+        oidcConfigSaved = true;
+      }
+      if (authModeChanged) {
+        const result = await saveAuthMode(authModeSelection);
+        onAuthModeChanged(result);
+        if (result.authenticated) await reload();
+      } else if (oidcConfigSaved) {
+        await reload();
+      }
+      setOidcSaved(saveOidcConfig);
+    } catch (reason) {
+      if (oidcConfigSaved) await reload();
+      const message = reason instanceof Error ? reason.message : t("Could not save authentication settings.");
+      if (saveOidcConfig && !oidcConfigSaved) setOidcError(message);
+      else setAuthModeError(message);
+    } finally {
+      setSavingAuthMode(false);
+      setSavingOidc(false);
     }
   };
   const inputRow = (label: string, value: string, change: (value: string) => void, description?: string) => (
@@ -331,7 +397,7 @@ function SettingsForm({
       />
     </SettingRow>
   );
-  const dirty = Object.keys(patch).length > 0;
+  const dirty = Object.keys(patch).length > 0 || authDirty;
   useEffect(() => {
     setDirty(dirty);
     if (!dirty) return;
@@ -557,181 +623,157 @@ function SettingsForm({
           </div>
         </section>
         <section hidden={panel !== "Authentication"} className="space-y-4">
-          {settings.authentication.active.enabled && settings.authentication.active.local_enabled && (
-            <Card className="p-5">
-              <div className="mb-4">
-                <h2 className="text-sm font-semibold">{t("Local password")}</h2>
-                <p className="mt-1 text-sm text-muted-foreground">{t("Change the password used to sign in to Graine.")}</p>
+          <Card className="p-5 space-y-5">
+            {settings.authentication.active.enabled && (
+              <div>
+                <SettingRow
+                  label={t("Authentication method")}
+                  description={t("Choose how users must authenticate to access Graine.")}
+                >
+                  <Select
+                    value={authModeSelection}
+                    onValueChange={(value) => {
+                      const mode = value as AuthMode;
+                      setAuthModeError("");
+                      setAuthModeSelection(mode);
+                    }}
+                    disabled={savingAuthMode || savingOidc}
+                  >
+                    <SelectTrigger aria-label={t("Authentication method")}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="local">{t("Local")}</SelectItem>
+                      <SelectItem value="oidc">{t("OpenID Connect")}</SelectItem>
+                      <SelectItem value="none">{t("None")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </SettingRow>
+                {authModeError && <p role="alert" className="mt-3 text-sm text-destructive">{authModeError}</p>}
               </div>
-              <div className="grid max-w-md gap-3">
-                <label className="grid gap-1.5 text-sm font-medium">
-                  {t("Current password")}
-                  <Input type="password" autoComplete="current-password" value={currentAuthPassword} onChange={(event) => setCurrentAuthPassword(event.target.value)} />
-                </label>
-                <label className="grid gap-1.5 text-sm font-medium">
-                  {t("New password")}
-                  <Input type="password" autoComplete="new-password" value={newAuthPassword} onChange={(event) => setNewAuthPassword(event.target.value)} />
-                  <span className="text-xs font-normal text-muted-foreground">{t("At least 12 characters.")}</span>
-                </label>
-                <label className="grid gap-1.5 text-sm font-medium">
-                  {t("Confirm new password")}
-                  <Input type="password" autoComplete="new-password" value={confirmAuthPassword} onChange={(event) => setConfirmAuthPassword(event.target.value)} />
-                </label>
-                {newAuthPassword && confirmAuthPassword && newAuthPassword !== confirmAuthPassword && (
-                  <p className="text-sm text-destructive">{t("Passwords do not match.")}</p>
-                )}
-                {authPasswordError && <p role="alert" className="text-sm text-destructive">{authPasswordError}</p>}
-                {authPasswordSaved && <p role="status" className="text-sm text-muted-foreground">{t("Password updated.")}</p>}
-                <div>
-                  <Button type="button" size="sm" disabled={changingAuthPassword || !currentAuthPassword || newAuthPassword.length < 12 || newAuthPassword !== confirmAuthPassword} onClick={() => void changeAuthPassword()}>
-                    {changingAuthPassword ? t("Saving…") : t("Change password")}
-                  </Button>
+            )}
+            {settings.authentication.active.enabled && authModeSelection === "local" && (
+              <div className="border-t pt-5">
+                <h2 className="mb-1 text-sm font-semibold">{t("Local password")}</h2>
+                <p className="mb-4 text-sm text-muted-foreground">{t("Change the password used to sign in to Graine.")}</p>
+                <div className="grid max-w-md gap-3">
+                  <label className="grid gap-1.5 text-sm font-medium">
+                    {t("Current password")}
+                    <Input type="password" autoComplete="current-password" value={currentAuthPassword} onChange={(event) => setCurrentAuthPassword(event.target.value)} />
+                  </label>
+                  <label className="grid gap-1.5 text-sm font-medium">
+                    {t("New password")}
+                    <Input type="password" autoComplete="new-password" value={newAuthPassword} onChange={(event) => setNewAuthPassword(event.target.value)} />
+                    <span className="text-xs font-normal text-muted-foreground">{t("At least 12 characters.")}</span>
+                  </label>
+                  <label className="grid gap-1.5 text-sm font-medium">
+                    {t("Confirm new password")}
+                    <Input type="password" autoComplete="new-password" value={confirmAuthPassword} onChange={(event) => setConfirmAuthPassword(event.target.value)} />
+                  </label>
+                  {newAuthPassword && confirmAuthPassword && newAuthPassword !== confirmAuthPassword && (
+                    <p className="text-sm text-destructive">{t("Passwords do not match.")}</p>
+                  )}
+                  {authPasswordError && <p role="alert" className="text-sm text-destructive">{authPasswordError}</p>}
+                  {authPasswordSaved && <p role="status" className="text-sm text-muted-foreground">{t("Password updated.")}</p>}
+                  <div>
+                    <Button type="button" size="sm" disabled={changingAuthPassword || !currentAuthPassword || newAuthPassword.length < 12 || newAuthPassword !== confirmAuthPassword} onClick={() => void changeAuthPassword()}>
+                      {changingAuthPassword ? t("Saving…") : t("Change password")}
+                    </Button>
+                  </div>
                 </div>
               </div>
-            </Card>
-          )}
-          {!settings.authentication.active.enabled && (
-            <p className="px-1 text-sm text-muted-foreground">{t("Authentication is disabled in config.toml.")}</p>
-          )}
-          <Card className="p-5">
-            <div className={`flex items-center justify-between gap-4 ${oidcEnabled ? "mb-4" : ""}`}>
-              <div>
-                <h2 className="text-sm font-semibold">{t("OpenID Connect")}</h2>
-                <p className="mt-1 text-sm text-muted-foreground">{t("Configure an external identity provider for sign-in.")}</p>
-              </div>
-              <div className="shrink-0">
-                <Toggle
-                  label={t("Enable OpenID Connect")}
-                  hideLabel
-                  checked={oidcEnabled}
-                  onChange={(value) => {
-                    setOidcEnabled(value);
-                    setOidcSaved(false);
-                    setOidcError("");
-                  }}
-                  disabled={!settings.authentication.active.enabled || savingOidc}
-                />
-              </div>
-            </div>
-            {oidcEnabled && (
-              <div className="grid max-w-xl gap-3">
-                <label className="grid gap-1.5 text-sm font-medium">
-                  {t("Issuer URL")}
-                  <Input
-                    type="url"
-                    required
-                    value={oidcIssuer}
-                    placeholder="https://id.example.org"
-                    onChange={(event) => {
-                      setOidcIssuer(event.target.value);
-                      setOidcSaved(false);
-                    }}
-                  />
-                </label>
-                <label className="grid gap-1.5 text-sm font-medium">
-                  {t("Client ID")}
-                  <Input
-                    required
-                    value={oidcClientId}
-                    onChange={(event) => {
-                      setOidcClientId(event.target.value);
-                      setOidcSaved(false);
-                    }}
-                  />
-                </label>
-                <label className="grid gap-1.5 text-sm font-medium">
-                  {t("Client secret")}
-                  <Input
-                    type="password"
-                    autoComplete="new-password"
-                    value={oidcClientSecret}
-                    placeholder={oidc.client_secret_set ? t("Leave blank to keep the saved secret.") : ""}
-                    onChange={(event) => {
-                      setOidcClientSecret(event.target.value);
-                      setOidcSaved(false);
-                    }}
-                  />
-                  {!oidc.client_secret_set && (
-                    <span className="text-xs font-normal text-muted-foreground">{t("Required for a new OIDC configuration.")}</span>
-                  )}
-                </label>
-                <label className="grid gap-1.5 text-sm font-medium">
-                  {t("Redirect URL")}
-                  <Input
-                    type="url"
-                    required
-                    value={oidcRedirectUrl}
-                    placeholder="https://graine.example.org/auth/oidc/callback"
-                    onChange={(event) => {
-                      setOidcRedirectUrl(event.target.value);
-                      setOidcSaved(false);
-                    }}
-                  />
-                </label>
-                <label className="grid gap-1.5 text-sm font-medium">
-                  {t("Allowed subjects")}
-                  <textarea
-                    className="min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    value={oidcAllowedSubjects}
-                    placeholder={t("One subject ID per line. Leave empty to allow all provider users.")}
-                    onChange={(event) => {
-                      setOidcAllowedSubjects(event.target.value);
-                      setOidcSaved(false);
-                    }}
-                  />
-                </label>
-                <SettingRow
-                  label={t("Automatically redirect to OIDC")}
-                  description={t("Skip the sign-in form and go directly to your identity provider.")}
-                >
-                  <Toggle
+            )}
+            {settings.authentication.active.enabled && authModeSelection === "oidc" && (
+            <div className="border-t pt-5">
+                <h2 className="mb-1 text-sm font-semibold">{t("OpenID Connect")}</h2>
+                <p className="mb-4 text-sm text-muted-foreground">{t("Configure an external identity provider for sign-in.")}</p>
+                <div className="grid max-w-xl gap-3">
+                  <label className="grid gap-1.5 text-sm font-medium">
+                    {t("Issuer URL")}
+                    <Input
+                      type="url"
+                      required
+                      value={oidcIssuer}
+                      placeholder="https://id.example.org"
+                      onChange={(event) => {
+                        setOidcIssuer(event.target.value);
+                        setOidcSaved(false);
+                      }}
+                    />
+                  </label>
+                  <label className="grid gap-1.5 text-sm font-medium">
+                    {t("Client ID")}
+                    <Input
+                      required
+                      value={oidcClientId}
+                      onChange={(event) => {
+                        setOidcClientId(event.target.value);
+                        setOidcSaved(false);
+                      }}
+                    />
+                  </label>
+                  <label className="grid gap-1.5 text-sm font-medium">
+                    {t("Client secret")}
+                    <Input
+                      type="password"
+                      autoComplete="new-password"
+                      value={oidcClientSecret}
+                      placeholder={oidc.client_secret_set ? t("Leave blank to keep the saved secret.") : ""}
+                      onChange={(event) => {
+                        setOidcClientSecret(event.target.value);
+                        setOidcSaved(false);
+                      }}
+                    />
+                    {!oidc.client_secret_set && (
+                      <span className="text-xs font-normal text-muted-foreground">{t("Required for a new OIDC configuration.")}</span>
+                    )}
+                  </label>
+                  <label className="grid gap-1.5 text-sm font-medium">
+                    {t("Redirect URL")}
+                    <Input
+                      type="url"
+                      required
+                      value={oidcRedirectUrl}
+                      placeholder="https://graine.example.org/auth/oidc/callback"
+                      onChange={(event) => {
+                        setOidcRedirectUrl(event.target.value);
+                        setOidcSaved(false);
+                      }}
+                    />
+                  </label>
+                  <label className="grid gap-1.5 text-sm font-medium">
+                    {t("Allowed subjects")}
+                    <textarea
+                      className="min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      value={oidcAllowedSubjects}
+                      placeholder={t("One subject ID per line. Leave empty to allow all provider users.")}
+                      onChange={(event) => {
+                        setOidcAllowedSubjects(event.target.value);
+                        setOidcSaved(false);
+                      }}
+                    />
+                  </label>
+                  <SettingRow
                     label={t("Automatically redirect to OIDC")}
-                    hideLabel
-                    checked={oidcAutoRedirect}
-                    onChange={(value) => {
-                      setOidcAutoRedirect(value);
-                      setOidcSaved(false);
-                    }}
-                    disabled={!settings.authentication.active.enabled || savingOidc}
-                  />
-                </SettingRow>
-              </div>
-            )}
-            {!settings.authentication.active.enabled && (
-              <p className="text-sm text-muted-foreground">{t("Enable authentication in config.toml before configuring OIDC.")}</p>
-            )}
-            {oidcError && <p role="alert" className="mt-3 text-sm text-destructive">{oidcError}</p>}
-            {oidcSaved && <p role="status" className="mt-3 text-sm text-muted-foreground">{t("OIDC settings saved.")}</p>}
-            {(oidcEnabled || oidc.enabled) && (
-              <div className="mt-4">
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={!settings.authentication.active.enabled || savingOidc || (oidcEnabled && (!oidcIssuer.trim() || !oidcClientId.trim() || !oidcRedirectUrl.trim() || (!oidc.client_secret_set && !oidcClientSecret.trim())))}
-                  onClick={() => void saveOidc()}
-                >
-                  {savingOidc ? t("Saving…") : t("Save OIDC settings")}
-                </Button>
-              </div>
+                    description={t("Skip the sign-in form and go directly to your identity provider.")}
+                  >
+                    <Toggle
+                      label={t("Automatically redirect to OIDC")}
+                      hideLabel
+                      checked={oidcAutoRedirect}
+                      onChange={(value) => {
+                        setOidcAutoRedirect(value);
+                        setOidcSaved(false);
+                      }}
+                      disabled={!settings.authentication.active.enabled || savingOidc}
+                    />
+                  </SettingRow>
+                </div>
+                {oidcError && <p role="alert" className="mt-3 text-sm text-destructive">{oidcError}</p>}
+                {oidcSaved && <p role="status" className="mt-3 text-sm text-muted-foreground">{t("OIDC settings saved.")}</p>}
+            </div>
             )}
           </Card>
-          {showLogout && (
-            <div className="flex justify-start">
-              <Button
-                type="button"
-                variant="ghost"
-                className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                onClick={() => {
-                  void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
-                    window.location.replace("/");
-                  });
-                }}
-              >
-                <LogOut size={16} />
-                {t("Sign out")}
-              </Button>
-            </div>
-          )}
         </section>
         <section hidden={panel !== "Management"}>
           <Card className="divide-y divide-border/50 px-5">
@@ -848,7 +890,7 @@ function SettingsForm({
           <Button type="button" variant="ghost" disabled={saving} onClick={discard}>
             {t("Discard")}
           </Button>
-          <Button disabled={!valid || saving || settings.apply_locked} onClick={() => void save()}>
+          <Button disabled={!valid || saving || savingAuthMode || savingOidc || settings.apply_locked || (authModeSelection === "oidc" && !oidcValid)} onClick={() => void save()}>
             {t("Save changes")}
           </Button>
         </div>

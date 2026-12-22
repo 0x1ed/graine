@@ -14,6 +14,7 @@ import {
   HardDrive,
   History,
   Info,
+  LogOut,
   Sprout,
   RadioTower,
   RefreshCw,
@@ -39,7 +40,7 @@ import {
 import { ExecutionHistoryPage } from "@/pages/History";
 import { LeaderboardPage } from "@/pages/Leaderboard";
 import { Overview } from "@/pages/Overview";
-import { SettingsPage } from "@/pages/settings/Settings";
+import { SettingsPage, type AuthModeUpdate } from "@/pages/settings/Settings";
 import { StoragePage } from "@/pages/Storage";
 type Page = "overview" | "storage" | "leaderboard" | "runs" | "autobrr" | "settings";
 
@@ -95,7 +96,13 @@ function useBrowserTheme(enabled: boolean) {
   }, [dark, enabled]);
 }
 
-function Dashboard({ showLogout = false }: { showLogout?: boolean }) {
+function Dashboard({
+  showLogout = false,
+  onAuthModeChanged,
+}: {
+  showLogout?: boolean;
+  onAuthModeChanged: (status: AuthModeUpdate) => void;
+}) {
   const [language] = useState<Language>(initialLanguage);
   const t = (key: string) => translate(language, key);
   useEffect(() => {
@@ -479,6 +486,21 @@ function Dashboard({ showLogout = false }: { showLogout?: boolean }) {
                       >
                         <RefreshCw className={`h-4 w-4 ${isRunning || refreshing ? "animate-spin" : ""}`} />
                       </Button>
+                      {showLogout && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          aria-label={t("Sign out")}
+                          onClick={() => {
+                            void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
+                              window.location.replace("/");
+                            });
+                          }}
+                        >
+                          <LogOut />
+                        </Button>
+                      )}
                     </div>
                   </header>
 
@@ -610,7 +632,7 @@ function Dashboard({ showLogout = false }: { showLogout?: boolean }) {
                         reload={async () => {
                           await Promise.all([loadTrackers(), loadDashboard(), loadSettings()]);
                         }}
-                        showLogout={showLogout}
+                        onAuthModeChanged={onAuthModeChanged}
                       />
                     </>
                   )}
@@ -642,6 +664,7 @@ function PageState({ title, detail, action }: { title: string; detail: string; a
 type AuthStatus = {
   enabled: boolean;
   authenticated: boolean;
+  mode: "local" | "oidc" | "none";
   local_enabled: boolean;
   oidc_enabled: boolean;
   oidc_auto_redirect: boolean;
@@ -698,7 +721,7 @@ function AuthGate() {
   }, [language]);
 
   useEffect(() => {
-    if (!status?.enabled || status.authenticated || !status.oidc_auto_redirect || returnedFromOidc) return;
+    if (!status?.enabled || status.mode !== "oidc" || status.authenticated || !status.oidc_auto_redirect || returnedFromOidc) return;
     window.location.replace("/auth/oidc/start");
   }, [status, returnedFromOidc]);
 
@@ -729,7 +752,12 @@ function AuthGate() {
     );
   }
   if (!status.enabled || status.authenticated) {
-    return <Dashboard showLogout={status.enabled} />;
+    return (
+      <Dashboard
+        showLogout={status.enabled && status.mode !== "none"}
+        onAuthModeChanged={(next) => setStatus((previous) => previous ? { ...previous, ...next } : previous)}
+      />
+    );
   }
 
   return (

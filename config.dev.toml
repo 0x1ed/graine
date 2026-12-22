@@ -7,6 +7,13 @@ managed_categories = ["autobrr", "sonarr", "radarr"]
 apply = false
 database_path = "./data/dev.sqlite3"
 
+[auth]
+enabled = true
+
+[auth.local]
+username = "admin"
+password_file = "./secrets/graine-password"
+
 [qbittorrent]
 address = "http://127.0.0.1:8282"
 password_file = "./secrets/qbittorrent-pw"

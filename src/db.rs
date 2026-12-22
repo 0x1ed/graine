@@ -681,6 +681,51 @@ impl Database {
         Ok(())
     }
 
+    pub(crate) fn auth_mode(&self) -> Result<Option<crate::auth::AuthMode>> {
+        let value: Option<String> = self.connect()?.query_row(
+            "SELECT value FROM metadata WHERE key = 'auth_mode'",
+            [],
+            |row| row.get(0),
+        ).optional()?;
+        value.map(|value| match value.as_str() {
+            "local" => Ok(crate::auth::AuthMode::Local),
+            "oidc" => Ok(crate::auth::AuthMode::Oidc),
+            "none" => Ok(crate::auth::AuthMode::None),
+            _ => anyhow::bail!("Invalid saved authentication mode"),
+        }).transpose()
+    }
+
+    pub(crate) fn save_auth_mode(&self, mode: crate::auth::AuthMode) -> Result<u64> {
+        let mut connection = self.connect()?;
+        let transaction = connection.transaction()?;
+        transaction.execute(
+            "INSERT INTO metadata(key, value) VALUES ('auth_mode', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [mode.as_str()],
+        )?;
+        transaction.execute(
+            "INSERT INTO metadata(key, value) VALUES ('auth_session_generation', '1')
+             ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1",
+            [],
+        )?;
+        let generation: String = transaction.query_row(
+            "SELECT value FROM metadata WHERE key = 'auth_session_generation'",
+            [],
+            |row| row.get(0),
+        )?;
+        transaction.commit()?;
+        Ok(generation.parse()?)
+    }
+
+    pub(crate) fn auth_session_generation(&self) -> Result<u64> {
+        let value: Option<String> = self.connect()?.query_row(
+            "SELECT value FROM metadata WHERE key = 'auth_session_generation'",
+            [],
+            |row| row.get(0),
+        ).optional()?;
+        Ok(value.map(|value| value.parse()).transpose()?.unwrap_or(0))
+    }
+
     pub(crate) fn auth_oidc_override(&self) -> Result<Option<Option<crate::auth::OidcSettings>>> {
         let connection = self.connect()?;
         let value: Option<String> = connection.query_row(

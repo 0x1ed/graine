@@ -21,6 +21,24 @@ const SESSION_TTL: u64 = 12 * 60 * 60;
 const OIDC_FLOW_TTL: u64 = 10 * 60;
 const PBKDF2_ITERATIONS: u32 = 310_000;
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum AuthMode {
+    Local,
+    Oidc,
+    None,
+}
+
+impl AuthMode {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::Oidc => "oidc",
+            Self::None => "none",
+        }
+    }
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct AuthConfig {
@@ -173,6 +191,8 @@ struct OidcRuntime {
 pub(crate) struct AuthRuntime {
     local: std::sync::RwLock<Option<LocalCredentials>>,
     oidc: std::sync::RwLock<Option<OidcRuntime>>,
+    mode: std::sync::RwLock<AuthMode>,
+    session_generation: std::sync::RwLock<u64>,
     signing_secret: Vec<u8>,
     cookie_secure: bool,
 }
@@ -195,7 +215,13 @@ struct SessionClaims {
     subject: String,
     expires_at: u64,
     token_id: String,
+    #[serde(default = "local_auth_method")]
+    auth_method: String,
+    #[serde(default)]
+    generation: u64,
 }
+
+fn local_auth_method() -> String { "local".into() }
 
 struct Discovery {
     issuer: String,
@@ -267,22 +293,56 @@ impl AuthRuntime {
             }
         };
 
-        let (local, initial_credentials) = if let Some((username, salt, hash)) = database.auth_credentials()? {
+        let saved_mode = database.auth_mode()?.unwrap_or(AuthMode::Local);
+        let mode = if saved_mode == AuthMode::Oidc && oidc.is_none() {
+            AuthMode::Local
+        } else {
+            saved_mode
+        };
+        let mode_changed = mode != saved_mode;
+        let mut session_generation = database.auth_session_generation()?;
+        if mode_changed {
+            session_generation = database.save_auth_mode(mode)?;
+        }
+
+        let stored_credentials = database.auth_credentials()?;
+        let (local, initial_credentials) = if let Some(local_config) = &config.local {
+            let password = std::fs::read_to_string(&local_config.password_file)
+                .with_context(|| format!("cannot read local authentication password file {}", local_config.password_file.display()))?;
+            let password = password.trim_end_matches(['\r', '\n']).to_owned();
+            ensure!(!password.is_empty(), "local authentication password file is empty");
+
+            let credentials = match stored_credentials {
+                Some((username, salt, hash))
+                    if username == local_config.username
+                        && pbkdf2::verify(
+                            pbkdf2::PBKDF2_HMAC_SHA256,
+                            NonZeroU32::new(PBKDF2_ITERATIONS).expect("nonzero PBKDF2 iterations"),
+                            &salt,
+                            password.as_bytes(),
+                            &hash,
+                        ).is_ok() =>
+                {
+                    LocalCredentials::from_stored(username, salt, hash)
+                }
+                _ => {
+                    let credentials = LocalCredentials::new(&local_config.username, &password)?;
+                    database.save_auth_credentials(&credentials.username, &credentials.salt, &credentials.hash)?;
+                    if !mode_changed {
+                        session_generation = database.save_auth_mode(mode)?;
+                    }
+                    credentials
+                }
+            };
+            (credentials, None)
+        } else if let Some((username, salt, hash)) = stored_credentials {
             (LocalCredentials::from_stored(username, salt, hash), None)
         } else {
-            let (username, password, generated) = if let Some(local) = &config.local {
-                let password = std::fs::read_to_string(&local.password_file)
-                    .with_context(|| format!("cannot read local authentication password file {}", local.password_file.display()))?;
-                let password = password.trim_end_matches(['\r', '\n']).to_owned();
-                ensure!(!password.is_empty(), "local authentication password file is empty");
-                (local.username.clone(), password, false)
-            } else {
-                ("admin".to_owned(), random_token()?, true)
-            };
+            let username = "admin".to_owned();
+            let password = random_token()?;
             let credentials = LocalCredentials::new(&username, &password)?;
             database.save_auth_credentials(&credentials.username, &credentials.salt, &credentials.hash)?;
-            let initial = generated.then_some((username, password));
-            (credentials, initial)
+            (credentials, Some((username, password)))
         };
 
 
@@ -290,25 +350,46 @@ impl AuthRuntime {
         Ok((Some(Self {
             local: std::sync::RwLock::new(Some(local)),
             oidc: std::sync::RwLock::new(oidc),
+            mode: std::sync::RwLock::new(mode),
+            session_generation: std::sync::RwLock::new(session_generation),
             signing_secret,
             cookie_secure: config.cookie_secure,
         }), initial_credentials))
     }
 
+    pub(crate) fn mode(&self) -> AuthMode {
+        self.mode.read().map(|mode| *mode).unwrap_or(AuthMode::Local)
+    }
+
+    pub(crate) fn set_mode(&self, database: &crate::db::Database, mode: AuthMode) -> Result<()> {
+        if mode == AuthMode::Oidc && !self.oidc_configured() {
+            bail!("OIDC must be configured before it can be selected");
+        }
+        let generation = database.save_auth_mode(mode)?;
+        *self.mode.write().map_err(|_| anyhow::anyhow!("authentication mode lock is unavailable"))? = mode;
+        *self.session_generation.write().map_err(|_| anyhow::anyhow!("authentication session lock is unavailable"))? = generation;
+        Ok(())
+    }
+
     pub(crate) fn local_enabled(&self) -> bool {
-        self.local.read().map(|local| local.is_some()).unwrap_or(false)
+        self.mode() == AuthMode::Local && self.local.read().map(|local| local.is_some()).unwrap_or(false)
     }
 
     pub(crate) fn local_username(&self) -> Option<String> {
+        if self.mode() != AuthMode::Local { return None; }
         self.local.read().ok()?.as_ref().map(|local| local.username.clone())
     }
 
-    pub(crate) fn oidc_enabled(&self) -> bool {
+    pub(crate) fn oidc_configured(&self) -> bool {
         self.oidc.read().map(|oidc| oidc.is_some()).unwrap_or(false)
     }
 
+    pub(crate) fn oidc_enabled(&self) -> bool {
+        self.mode() == AuthMode::Oidc && self.oidc_configured()
+    }
+
     pub(crate) fn oidc_auto_redirect(&self) -> bool {
-        self.oidc.read().map(|oidc| oidc.as_ref().is_some_and(|value| value.auto_redirect)).unwrap_or(false)
+        self.oidc_enabled() && self.oidc.read().map(|oidc| oidc.as_ref().is_some_and(|value| value.auto_redirect)).unwrap_or(false)
     }
 
     pub(crate) fn oidc_settings(&self) -> Option<OidcSettings> {
@@ -353,11 +434,15 @@ impl AuthRuntime {
             settings.as_ref(),
             runtime.as_ref().map(|value| value.client_secret.as_str()),
         )?;
+        if runtime.is_none() && self.mode() == AuthMode::Oidc {
+            self.set_mode(database, AuthMode::Local)?;
+        }
         *self.oidc.write().map_err(|_| anyhow::anyhow!("OIDC configuration lock is unavailable"))? = runtime;
         Ok(())
     }
 
     pub(crate) fn local_login_valid(&self, username: &str, password: &str) -> bool {
+        if self.mode() != AuthMode::Local { return false; }
         let Ok(local) = self.local.read() else { return false; };
         let Some(local) = local.as_ref() else { return false; };
         if username != local.username {
@@ -386,19 +471,33 @@ impl AuthRuntime {
     }
 
 
-    pub(crate) fn authenticated(&self, headers: &HeaderMap) -> bool {
+    pub(crate) fn session_identity(&self, headers: &HeaderMap) -> Option<(String, String)> {
+        let mode = self.mode();
+        if mode == AuthMode::None {
+            return None;
+        }
         cookie_value(headers, SESSION_COOKIE)
             .and_then(|token| self.verify_session(&token))
-            .is_some()
+            .filter(|claims| {
+                claims.auth_method == mode.as_str()
+                    && self.session_generation.read().map(|generation| claims.generation == *generation).unwrap_or(false)
+            })
+            .map(|claims| (claims.username, claims.subject))
     }
 
-    pub(crate) fn session_cookie(&self, username: &str, subject: &str) -> Result<String> {
+    pub(crate) fn authenticated(&self, headers: &HeaderMap) -> bool {
+        self.mode() == AuthMode::None || self.session_identity(headers).is_some()
+    }
+
+    pub(crate) fn session_cookie(&self, username: &str, subject: &str, mode: AuthMode) -> Result<String> {
         let token_id = random_token()?;
         let claims = SessionClaims {
             username: username.to_owned(),
             subject: subject.to_owned(),
             expires_at: crate::util::now_unix() + SESSION_TTL,
             token_id,
+            auth_method: mode.as_str().to_owned(),
+            generation: self.session_generation.read().map(|generation| *generation).unwrap_or(0),
         };
         let payload = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&claims)?);
         let key = hmac::Key::new(hmac::HMAC_SHA256, &self.signing_secret);
@@ -446,6 +545,7 @@ impl AuthRuntime {
     }
 
     pub(crate) fn begin_oidc(&self, prompt_none: bool) -> Result<(String, OidcFlow)> {
+        ensure!(self.mode() == AuthMode::Oidc, "OIDC is not the selected authentication method");
         let oidc = self.oidc.read()
             .map_err(|_| anyhow::anyhow!("OIDC configuration lock is unavailable"))?
             .clone()
@@ -748,13 +848,52 @@ mod tests {
         let auth = auth.unwrap();
         assert!(auth.local_login_valid("admin", "correct horse battery staple"));
         assert!(!auth.local_login_valid("admin", "wrong"));
-        let cookie = auth.session_cookie("admin", "admin").unwrap();
+        let cookie = auth.session_cookie("admin", "admin", AuthMode::Local).unwrap();
         let value = cookie.split(';').next().unwrap();
         let mut headers = HeaderMap::new();
         headers.insert(COOKIE, value.parse().unwrap());
         assert!(auth.authenticated(&headers));
         headers.insert(COOKIE, "graine_session=invalid".parse().unwrap());
         assert!(!auth.authenticated(&headers));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn configured_local_credentials_override_database_on_every_startup() {
+        let dir = std::env::temp_dir().join(format!(
+            "graine-auth-config-{}-{}",
+            std::process::id(),
+            crate::util::now_unix()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let database = test_database(&dir);
+        let password_file = dir.join("password");
+        std::fs::write(&password_file, "declarative password one\n").unwrap();
+
+        let config = AuthConfig {
+            enabled: None,
+            session_secret_file: None,
+            cookie_secure: false,
+            local: Some(LocalAuthConfig {
+                username: "configured-admin".into(),
+                password_file: password_file.clone(),
+            }),
+            oidc: None,
+        };
+
+        let (auth, initial) = AuthRuntime::load(&config, &database).unwrap();
+        assert!(initial.is_none());
+        let auth = auth.unwrap();
+        assert!(auth.local_login_valid("configured-admin", "declarative password one"));
+        auth.change_local_password(&database, "a password changed in the UI").unwrap();
+        assert!(auth.local_login_valid("configured-admin", "a password changed in the UI"));
+
+        std::fs::write(&password_file, "declarative password two\n").unwrap();
+        let (auth, initial) = AuthRuntime::load(&config, &database).unwrap();
+        assert!(initial.is_none());
+        let auth = auth.unwrap();
+        assert!(auth.local_login_valid("configured-admin", "declarative password two"));
+        assert!(!auth.local_login_valid("configured-admin", "a password changed in the UI"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -780,6 +919,59 @@ mod tests {
         let (auth, initial) = AuthRuntime::load(&AuthConfig::default(), &database).unwrap();
         assert!(initial.is_none());
         assert!(auth.unwrap().local_login_valid(&username, "a much longer new password"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn authentication_modes_are_exclusive_and_invalidate_old_sessions() {
+        let dir = std::env::temp_dir().join(format!(
+            "graine-auth-mode-{}-{}",
+            std::process::id(),
+            crate::util::now_unix()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let database = test_database(&dir);
+        let (auth, initial) = AuthRuntime::load(&AuthConfig::default(), &database).unwrap();
+        let (username, password) = initial.unwrap();
+        let auth = auth.unwrap();
+
+        let local_cookie = auth.session_cookie(&username, &username, AuthMode::Local).unwrap();
+        let mut local_headers = HeaderMap::new();
+        local_headers.insert(COOKIE, local_cookie.split(';').next().unwrap().parse().unwrap());
+        assert!(auth.authenticated(&local_headers));
+        let current_identity = auth.session_identity(&local_headers).unwrap();
+
+        let oidc = OidcSettings {
+            issuer_url: "https://id.example.org".into(),
+            client_id: "graine".into(),
+            redirect_url: "https://graine.example.org/auth/oidc/callback".into(),
+            auto_redirect: false,
+            allowed_subjects: vec![],
+        };
+        auth.configure_oidc(&database, Some(oidc), Some("client-secret".into())).unwrap();
+        auth.set_mode(&database, AuthMode::Oidc).unwrap();
+        assert_eq!(auth.mode(), AuthMode::Oidc);
+        assert!(!auth.local_login_valid(&username, &password));
+        assert!(!auth.authenticated(&local_headers));
+
+        let renewed_cookie = auth.session_cookie(&current_identity.0, &current_identity.1, AuthMode::Oidc).unwrap();
+        let mut renewed_headers = HeaderMap::new();
+        renewed_headers.insert(COOKIE, renewed_cookie.split(';').next().unwrap().parse().unwrap());
+        assert!(auth.authenticated(&renewed_headers));
+
+        let oidc_cookie = auth.session_cookie("oidc-user", "subject-1", AuthMode::Oidc).unwrap();
+        let mut oidc_headers = HeaderMap::new();
+        oidc_headers.insert(COOKIE, oidc_cookie.split(';').next().unwrap().parse().unwrap());
+        assert!(auth.authenticated(&oidc_headers));
+
+        let (reloaded, _) = AuthRuntime::load(&AuthConfig::default(), &database).unwrap();
+        assert_eq!(reloaded.unwrap().mode(), AuthMode::Oidc);
+
+        auth.set_mode(&database, AuthMode::None).unwrap();
+        assert!(auth.authenticated(&HeaderMap::new()));
+        auth.set_mode(&database, AuthMode::Local).unwrap();
+        assert!(!auth.authenticated(&oidc_headers));
+        assert!(!auth.authenticated(&local_headers));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -813,6 +1005,9 @@ mod tests {
 
         assert!(!auth.oidc_auto_redirect());
         auth.configure_oidc(&database, Some(settings.clone()), Some("client-secret".into())).unwrap();
+        assert!(auth.oidc_configured());
+        assert!(!auth.oidc_enabled());
+        auth.set_mode(&database, AuthMode::Oidc).unwrap();
         assert!(auth.oidc_enabled());
         assert_eq!(auth.oidc_settings().unwrap().issuer_url, settings.issuer_url);
         assert!(auth.oidc_secret_set());
@@ -826,12 +1021,16 @@ mod tests {
         assert_eq!(database.auth_oidc_client_secret().unwrap().as_deref(), Some("client-secret"));
 
         reloaded.configure_oidc(&database, None, None).unwrap();
+        assert_eq!(reloaded.mode(), AuthMode::Local);
+        assert!(!reloaded.oidc_configured());
         assert!(!reloaded.oidc_enabled());
         assert!(!reloaded.oidc_auto_redirect());
         assert!(database.auth_oidc_client_secret().unwrap().is_none());
 
         let (reloaded, _) = AuthRuntime::load(&AuthConfig::default(), &database).unwrap();
-        assert!(!reloaded.unwrap().oidc_enabled());
+        let reloaded = reloaded.unwrap();
+        assert_eq!(reloaded.mode(), AuthMode::Local);
+        assert!(!reloaded.oidc_enabled());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
