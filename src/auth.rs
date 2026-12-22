@@ -192,6 +192,7 @@ pub(crate) struct AuthRuntime {
     local: std::sync::RwLock<Option<LocalCredentials>>,
     oidc: std::sync::RwLock<Option<OidcRuntime>>,
     mode: std::sync::RwLock<AuthMode>,
+    session_generation: std::sync::RwLock<u64>,
     signing_secret: Vec<u8>,
     cookie_secure: bool,
 }
@@ -216,6 +217,8 @@ struct SessionClaims {
     token_id: String,
     #[serde(default = "local_auth_method")]
     auth_method: String,
+    #[serde(default)]
+    generation: u64,
 }
 
 fn local_auth_method() -> String { "local".into() }
@@ -296,7 +299,10 @@ impl AuthRuntime {
         } else {
             saved_mode
         };
-        database.save_auth_mode(mode)?;
+        let mut session_generation = database.auth_session_generation()?;
+        if mode != saved_mode {
+            session_generation = database.save_auth_mode(mode)?;
+        }
 
         let (local, initial_credentials) = if let Some((username, salt, hash)) = database.auth_credentials()? {
             (LocalCredentials::from_stored(username, salt, hash), None)
@@ -322,6 +328,7 @@ impl AuthRuntime {
             local: std::sync::RwLock::new(Some(local)),
             oidc: std::sync::RwLock::new(oidc),
             mode: std::sync::RwLock::new(mode),
+            session_generation: std::sync::RwLock::new(session_generation),
             signing_secret,
             cookie_secure: config.cookie_secure,
         }), initial_credentials))
@@ -335,8 +342,9 @@ impl AuthRuntime {
         if mode == AuthMode::Oidc && !self.oidc_configured() {
             bail!("OIDC must be configured before it can be selected");
         }
-        database.save_auth_mode(mode)?;
+        let generation = database.save_auth_mode(mode)?;
         *self.mode.write().map_err(|_| anyhow::anyhow!("authentication mode lock is unavailable"))? = mode;
+        *self.session_generation.write().map_err(|_| anyhow::anyhow!("authentication session lock is unavailable"))? = generation;
         Ok(())
     }
 
@@ -445,7 +453,10 @@ impl AuthRuntime {
         if mode == AuthMode::None { return true; }
         cookie_value(headers, SESSION_COOKIE)
             .and_then(|token| self.verify_session(&token))
-            .is_some_and(|claims| claims.auth_method == mode.as_str())
+            .is_some_and(|claims| {
+                claims.auth_method == mode.as_str()
+                    && self.session_generation.read().map(|generation| claims.generation == *generation).unwrap_or(false)
+            })
     }
 
     pub(crate) fn session_cookie(&self, username: &str, subject: &str, mode: AuthMode) -> Result<String> {
@@ -456,6 +467,7 @@ impl AuthRuntime {
             expires_at: crate::util::now_unix() + SESSION_TTL,
             token_id,
             auth_method: mode.as_str().to_owned(),
+            generation: self.session_generation.read().map(|generation| *generation).unwrap_or(0),
         };
         let payload = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&claims)?);
         let key = hmac::Key::new(hmac::HMAC_SHA256, &self.signing_secret);
