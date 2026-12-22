@@ -691,7 +691,7 @@ function AuthGate() {
   const t = (key: string) => translate(language, key);
   const [status, setStatus] = useState<AuthStatus | null>(null);
   useBrowserTheme(
-    Boolean(status) && status.enabled && !status.authenticated,
+    status !== null && status.enabled && !status.authenticated,
     status?.theme ?? "system",
     status?.palette ?? "ink",
   );
