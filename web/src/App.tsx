@@ -79,21 +79,31 @@ function useSystemTheme(theme: Theme) {
   return dark;
 }
 
-function useBrowserTheme(enabled: boolean) {
-  const [dark, setDark] = useState(
+function useBrowserTheme(enabled: boolean, theme: Theme, palette: Palette) {
+  const [systemDark, setSystemDark] = useState(
     () => window.matchMedia("(prefers-color-scheme: dark)").matches,
   );
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const update = () => setDark(media.matches);
+    const update = (event: MediaQueryListEvent) => setSystemDark(event.matches);
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
+  const dark = theme === "dark" || (theme === "system" && systemDark);
   useLayoutEffect(() => {
     if (!enabled) return;
     document.documentElement.classList.toggle("dark", dark);
     document.documentElement.style.colorScheme = dark ? "dark" : "light";
-  }, [dark, enabled]);
+    document.documentElement.dataset.palette = palette;
+
+    const favicon = document.getElementById("favicon") as HTMLLinkElement | null;
+    if (favicon) {
+      const variant = palette === "plum"
+        ? (dark ? "plum-dark" : "plum-light")
+        : (dark ? "ink-dark" : "ink-light");
+      favicon.href = variant === "ink-dark" ? "/favicon.svg" : `/favicon-${variant}.svg`;
+    }
+  }, [dark, enabled, palette]);
 }
 
 function Dashboard({
@@ -668,13 +678,19 @@ type AuthStatus = {
   local_enabled: boolean;
   oidc_enabled: boolean;
   oidc_auto_redirect: boolean;
+  theme: Theme;
+  palette: Palette;
 };
 
 function AuthGate() {
   const language = initialLanguage();
   const t = (key: string) => translate(language, key);
   const [status, setStatus] = useState<AuthStatus | null>(null);
-  useBrowserTheme(!status || (status.enabled && !status.authenticated));
+  useBrowserTheme(
+    !status || (status.enabled && !status.authenticated),
+    status?.theme ?? "system",
+    status?.palette ?? "ink",
+  );
   const [serviceError, setServiceError] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
