@@ -417,45 +417,25 @@ function Dashboard({ showLogout = false }: { showLogout?: boolean }) {
                                 </Button>
                               ))}
                             </nav>
-                            <div className="mt-auto">
-                              {run && (
-                                <button
-                                  className="usage"
-                                  onClick={() => {
-                                    close();
-                                    navigate("storage");
-                                  }}
-                                >
-                                  <div>
-                                    <HardDrive size={15} />
-                                    {t("Disk used")} <b>{formatPercent(run.disk_used_percent)}</b>
-                                  </div>
-                                  <i>
-                                    <em style={{ width: run.disk_used_percent + "%" }} />
-                                    <u style={{ left: run.high_watermark_percent + "%" }} />
-                                  </i>
-                                  {formatBytes(run.disk_used_bytes)} / {formatBytes(run.disk_total_bytes)}
-                                </button>
-                              )}
-                              {showLogout && (
-                                <div className="border-t pt-3">
-                                  <Button
-                                    variant="ghost"
-                                    className="w-full justify-start gap-3 text-muted-foreground hover:text-destructive"
-                                    onClick={() => {
-                                      close();
-                                      void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
-                                        window.location.replace("/");
-                                      });
-                                    }}
-                                  >
-                                    <LogOut size={16} />
-                                    {t("Sign out")}
-                                  </Button>
+                            {run && (
+                              <button
+                                className="usage"
+                                onClick={() => {
+                                  close();
+                                  navigate("storage");
+                                }}
+                              >
+                                <div>
+                                  <HardDrive size={15} />
+                                  {t("Disk used")} <b>{formatPercent(run.disk_used_percent)}</b>
                                 </div>
-                              )}
-                            </div>
-                          </>
+                                <i>
+                                  <em style={{ width: run.disk_used_percent + "%" }} />
+                                  <u style={{ left: run.high_watermark_percent + "%" }} />
+                                </i>
+                                {formatBytes(run.disk_used_bytes)} / {formatBytes(run.disk_total_bytes)}
+                              </button>
+                            )}                          </>
                         )}
                       </Sidebar>
                       <h1 className="title">{t(navigation.find(([id]) => id === page)![1])}</h1>
@@ -467,6 +447,22 @@ function Dashboard({ showLogout = false }: { showLogout?: boolean }) {
                           {run ? formatDate(run.timestamp, language) : "—"}
                         </div>
                       </div>
+                      {showLogout && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="text-muted-foreground hover:text-destructive"
+                          title={t("Sign out")}
+                          aria-label={t("Sign out")}
+                          onClick={() => {
+                            void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
+                              window.location.replace("/");
+                            });
+                          }}
+                        >
+                          <LogOut size={16} />
+                        </Button>
+                      )}
                       <Button
                         size="icon"
                         onClick={() => void triggerRun()}
