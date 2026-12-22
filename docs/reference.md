@@ -72,7 +72,7 @@ Authentication policy, cookie behavior and deployment-specific secret-file paths
 
 Sessions use signed, HTTP-only, SameSite=Lax cookies with a 12-hour lifetime. `cookie_secure` defaults to true and should stay enabled behind HTTPS; disable it only for local HTTP development.
 
-Alternatively, an initial OIDC provider can be supplied in `[auth.oidc]` for deployments that prefer file-based bootstrap. The client secret is read from `client_secret_file`; saving the provider in Settings later creates the SQLite override described above. The login page attempts OIDC with `prompt=none` first, allowing an existing identity-provider session to sign in without another prompt; when the provider has no active session, the normal login form and OIDC button are shown. OIDC uses authorization code flow with PKCE and validates the ID token signature, issuer, audience, expiry, state and nonce. RS256, ES256 and EdDSA signing keys are supported.
+Alternatively, an initial OIDC provider can be supplied in `[auth.oidc]` for deployments that prefer file-based bootstrap. The client secret is read from `client_secret_file`; saving the provider in Settings later creates the SQLite override described above. Automatic redirection to the provider is controlled by `auto_redirect` and is off by default. When enabled, Graine starts the normal interactive OIDC flow for unauthenticated visitors; otherwise, the local sign-in form and the **Continue with OIDC** button are shown. OIDC uses authorization code flow with PKCE and validates the ID token signature, issuer, audience, expiry, state and nonce. RS256, ES256 and EdDSA signing keys are supported.
 
 For an OIDC provider that allows multiple users, set `allowed_subjects` to the permitted subject IDs or enforce access restrictions at the provider. An empty list trusts any account authenticated by the configured issuer. Register `redirect_url` exactly as `https://your-graine-host/auth/oidc/callback` in the provider. Pocket ID works as an OIDC issuer; create a dedicated client for Graine and use the issuer URL advertised by its OpenID discovery document. Do not reuse another application's client credentials.
 
@@ -87,10 +87,11 @@ issuer_url = "https://id.example.org"
 client_id = "graine"
 client_secret_file = "/run/secrets/graine-oidc-client-secret"
 redirect_url = "https://graine.example.org/auth/oidc/callback"
+auto_redirect = false
 allowed_subjects = ["your-provider-subject"]
 ```
 
-Generate an optional external session secret with `openssl rand -base64 48`. Keep secret files readable only by the Graine process. With an external reverse-proxy SSO layer, the proxy can remain enabled; Graine's OIDC silent sign-in reuses the provider session.
+Generate an optional external session secret with `openssl rand -base64 48`. Keep secret files readable only by the Graine process. With an external reverse-proxy SSO layer, the proxy can remain enabled; When automatic redirection is enabled, an existing provider session is reused by the normal OIDC authorization flow.
 
 ### SQLite and backups
 
