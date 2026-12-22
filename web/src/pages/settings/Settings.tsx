@@ -50,6 +50,7 @@ function connectionLabel(status: ConnectionStatus | undefined, t: (key: string) 
 }
 
 export type AuthModeUpdate = {
+  enabled: boolean;
   mode: AuthMode;
   authenticated: boolean;
   local_enabled: boolean;
