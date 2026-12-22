@@ -448,22 +448,6 @@ function Dashboard({ showLogout = false }: { showLogout?: boolean }) {
                           {run ? formatDate(run.timestamp, language) : "—"}
                         </div>
                       </div>
-                      {showLogout && (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="text-muted-foreground hover:text-destructive"
-                          title={t("Sign out")}
-                          aria-label={t("Sign out")}
-                          onClick={() => {
-                            void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
-                              window.location.replace("/");
-                            });
-                          }}
-                        >
-                          <LogOut size={16} />
-                        </Button>
-                      )}
                       <Button
                         size="icon"
                         onClick={() => void triggerRun()}
@@ -610,6 +594,7 @@ function Dashboard({ showLogout = false }: { showLogout?: boolean }) {
                         reload={async () => {
                           await Promise.all([loadTrackers(), loadDashboard(), loadSettings()]);
                         }}
+                        showLogout={showLogout}
                       />
                     </>
                   )}
