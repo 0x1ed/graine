@@ -530,13 +530,16 @@ async fn auth_update_oidc(
     let secret = (!input.client_secret.trim().is_empty()).then(|| input.client_secret.trim().to_owned());
     let database = state.database.clone();
     match task::spawn_blocking(move || auth.configure_oidc(&database, settings, secret)).await {
-        Ok(Ok(())) => (
-            StatusCode::NO_CONTENT,
-            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
-        ).into_response(),
+        Ok(Ok(())) => {
+            state.oidc_flows.lock().await.clear();
+            (
+                StatusCode::NO_CONTENT,
+                [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            ).into_response()
+        }
         Ok(Err(error)) => {
             tracing::error!(error = ?error, "cannot save OIDC settings");
-            (StatusCode::BAD_REQUEST, Json(json!({ "error": format!("{error:#}") }))).into_response()
+            (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": "Could not save OIDC settings" }))).into_response()
         }
         Err(error) => {
             tracing::error!(error = %error, "OIDC settings task failed");
