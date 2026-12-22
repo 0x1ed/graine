@@ -66,6 +66,9 @@ export function LeaderboardPage({
         case "activity":
           result = compareNumeric(a.torrent.timestamp, b.torrent.timestamp);
           break;
+        case "added":
+          result = compareNumeric(a.torrent.added_on ?? 0, b.torrent.added_on ?? 0);
+          break;
         case "net":
           result = compareNumeric(
             a.torrent.net_bytes ?? netUpload(a.torrent.uploaded_bytes, a.torrent.downloaded_bytes),
@@ -121,6 +124,14 @@ export function LeaderboardPage({
                   className="whitespace-nowrap px-3"
                 />
                 <SortableHead
+                  label={t("Added")}
+                  field="added"
+                  sort={sort}
+                  onSort={sortBy}
+                  initialDirection="desc"
+                  className="whitespace-nowrap px-3"
+                />
+                <SortableHead
                   label={t("Net upload")}
                   field="net"
                   sort={sort}
@@ -157,7 +168,7 @@ export function LeaderboardPage({
                       <div className="w-full min-w-0 truncate font-medium" title={torrent.name}>
                         {torrent.name}
                       </div>
-                      <div className="mt-1 flex max-w-[360px] items-center text-xs text-muted-foreground">
+                      <div className="mt-1 flex max-w-[360px] flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                         <TrackerLabel name={torrent.tracker} members={[torrent]} />
                         {torrent.is_deleted && <DeletedIndicator />}
                         {torrent.is_cross_seed && <CrossSeedIndicator />}
@@ -168,6 +179,9 @@ export function LeaderboardPage({
                     </TableCell>
                     <TableCell className="whitespace-nowrap px-3 text-left text-sm text-muted-foreground tabular-nums">
                       {formatActivityDate(torrent.timestamp, language)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap px-3 text-left text-sm text-muted-foreground tabular-nums">
+                      {formatActivityDate(torrent.added_on, language)}
                     </TableCell>
                     <TableCell
                       className={`whitespace-nowrap px-3 text-left font-mono tabular-nums ${net >= 0 ? "text-primary" : "text-destructive"}`}

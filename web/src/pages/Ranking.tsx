@@ -9,6 +9,7 @@ import { ChevronDown, Gift, Hourglass, Search } from "lucide-react";
 import { Fragment, useContext, useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/EmptyState";
+import { Filter } from "@/components/Filter";
 import {
   RankingSortKey,
   SortDirection,
@@ -18,6 +19,16 @@ import {
   nextSort,
 } from "@/components/sorting";
 import { CrossSeedIndicator, TrackerContext, TrackerLabel, displayCategory, isPublic } from "@/components/trackers";
+
+type TagFilter = "all" | "freeleech" | "crossseed" | "grace";
+
+const TAG_FILTER_OPTIONS: [TagFilter, string][] = [
+  ["all", "All"],
+  ["freeleech", "Freeleech"],
+  ["crossseed", "Cross-seed"],
+  ["grace", "Grace"],
+];
+
 export function RankingPage({
   rows,
   search,
@@ -31,6 +42,7 @@ export function RankingPage({
   const t = (key: string) => translate(language, key);
   const { hidePublic } = useContext(TrackerContext);
 
+  const [tagFilter, setTagFilter] = useState<TagFilter>("all");
   const [expandedCluster, setExpandedCluster] = useState<string | null>(null);
   // Keep the same rank numbers as the original score-ordered table after changing display sort.
   const displayRanks = useMemo(
@@ -72,6 +84,20 @@ export function RankingPage({
       .filter(
         (cluster) => !hidePublic || !cluster.tracker_hosts.length || !cluster.tracker_hosts.every(isPublic),
       )
+      .filter((cluster) => {
+        if (tagFilter === "freeleech") {
+          return (cluster.members ?? []).some(
+            (member) => (member.freeleech_percent ?? 0) > 0,
+          );
+        }
+        if (tagFilter === "crossseed") {
+          return cluster.cross_seed_count > 0;
+        }
+        if (tagFilter === "grace") {
+          return cluster.status === "GRACE";
+        }
+        return true;
+      })
       .filter((cluster) =>
         [cluster.name, cluster.category, cluster.tracker_hosts.join(" "), cluster.torrent_names.join(" ")]
           .join(" ")
@@ -93,6 +119,9 @@ export function RankingPage({
         case "activity":
           result = compareNumeric(clusterLastActivity(a, hidePublic) ?? 0, clusterLastActivity(b, hidePublic) ?? 0);
           break;
+        case "added":
+          result = compareNumeric(clusterAddedDate(a) ?? 0, clusterAddedDate(b) ?? 0);
+          break;
         case "score":
           result = compareNumeric(scoreForSort(a), scoreForSort(b));
           break;
@@ -105,23 +134,29 @@ export function RankingPage({
       }
       return (effectiveSort.direction === "asc" ? result : -result) || a.rank - b.rank;
     });
-  }, [rows, search, effectiveSort.key, effectiveSort.direction, language, displayRanks, hidePublic]);
+  }, [rows, search, tagFilter, effectiveSort.key, effectiveSort.direction, language, displayRanks, hidePublic]);
 
   return (
     <section className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="inline-block text-lg font-semibold tracking-tight">{t("Ranking")}</h2>
-        </div>
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(event) => onSearch(event.target.value)}
-            placeholder={t("Search torrent, tracker or category…")}
-            aria-label={t("Search ranking")}
-            className="h-9 w-[min(320px,80vw)] rounded-md border border-input bg-background pl-9 pr-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      <div className="space-y-3">
+        <h2 className="inline-block text-lg font-semibold tracking-tight">{t("Ranking")}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Filter
+            label={t("Tag")}
+            value={tagFilter}
+            onChange={setTagFilter}
+            options={TAG_FILTER_OPTIONS.map(([value, label]) => [value, t(label)])}
           />
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(event) => onSearch(event.target.value)}
+              placeholder={t("Search torrent, tracker or category…")}
+              aria-label={t("Search ranking")}
+              className="h-9 w-[min(320px,80vw)] rounded-md border border-input bg-background pl-9 pr-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          </div>
         </div>
       </div>
 
@@ -149,6 +184,14 @@ export function RankingPage({
                   <SortableHead
                     label={t("Last active")}
                     field="activity"
+                    sort={sort}
+                    onSort={sortBy}
+                    initialDirection="desc"
+                    className="whitespace-nowrap px-3"
+                  />
+                  <SortableHead
+                    label={t("Added")}
+                    field="added"
                     sort={sort}
                     onSort={sortBy}
                     initialDirection="desc"
@@ -195,14 +238,10 @@ export function RankingPage({
                       ? t("Protected by grace period")
                       : `${t("Protected by grace period")} · ${countLabel(language, graceCount, graceDays ? "day" : "hour", graceDays ? "days" : "hours")} ${t(language === "fr" && graceCount === 1 ? "remaining singular" : "remaining")}`;
                   const expandable = cluster.torrent_count > 1;
-                  const mainMember =
-                    (cluster.members ?? []).find(
-                      (member) => member.name === cluster.name && !member.is_cross_seed,
-                    ) ??
-                    [...(cluster.members ?? [])]
-                      .filter((member) => !member.is_cross_seed)
-                      .sort((a, b) => (a.added_on ?? 0) - (b.added_on ?? 0))[0];
-                  const freeleechPercent = mainMember?.freeleech_percent ?? null;
+                  const freeleechPercent = Math.max(
+                    0,
+                    ...(cluster.members ?? []).map((m) => m.freeleech_percent ?? 0),
+                  );
                   const freeleechTooltip = freeleechPercent
                     ? `${t("Freeleech")} ${freeleechPercent}%`
                     : "";
@@ -276,7 +315,7 @@ export function RankingPage({
                                 </span>
                               </Hint>
                             )}
-                            {freeleechPercent !== null && freeleechPercent > 0 && (
+                            {freeleechPercent > 0 && (
                               <Hint label={freeleechTooltip}>
                                 <span
                                   tabIndex={0}
@@ -288,6 +327,7 @@ export function RankingPage({
                                 </span>
                               </Hint>
                             )}
+                            {!expandable && cluster.cross_seed_count > 0 && <CrossSeedIndicator />}
                           </div>
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 text-left text-sm text-muted-foreground">
@@ -295,6 +335,9 @@ export function RankingPage({
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 text-left text-sm text-muted-foreground tabular-nums">
                           {formatActivityDate(clusterLastActivity(cluster, hidePublic), language)}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap px-3 text-left text-sm text-muted-foreground tabular-nums">
+                          {formatActivityDate(clusterAddedDate(cluster), language)}
                         </TableCell>
                         <TableCell
                           className="whitespace-nowrap px-3 text-left font-mono font-medium tabular-nums"
@@ -322,7 +365,7 @@ export function RankingPage({
                       {expandable && expanded && (
                         <TableRow className="bg-muted/50 hover:bg-muted/50" data-ranking-details>
                           <TableCell
-                            colSpan={7}
+                            colSpan={8}
                             className="pl-8 pr-8"
                             id={`cluster-details-${cluster.rank}`}
                           >
@@ -350,6 +393,13 @@ function clusterLastActivity(cluster: DashboardCluster, hidePublic: boolean): nu
   return dates.length ? Math.max(...dates) : null;
 }
 
+function clusterAddedDate(cluster: DashboardCluster): number | null {
+  const dates = (cluster.members ?? [])
+    .map((member) => member.added_on)
+    .filter((timestamp): timestamp is number => typeof timestamp === "number" && timestamp > 0);
+  return dates.length ? Math.min(...dates) : null;
+}
+
 function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
@@ -374,9 +424,10 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
 
   return members.length ? (
     <div className="overflow-x-auto">
-      <table className="cluster-details-table w-full min-w-[540px] table-fixed border-collapse">
+      <table className="cluster-details-table w-full min-w-[640px] table-fixed border-collapse">
         <colgroup>
           <col />
+          <col style={{ width: "104px" }} />
           <col style={{ width: "104px" }} />
           <col style={{ width: "92px" }} />
           <col style={{ width: "124px" }} />
@@ -385,6 +436,7 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
           <tr className="border-b border-border/60 text-xs text-muted-foreground">
             <th>{t("Torrent")}</th>
             <th className="text-left">{t("Last active")}</th>
+            <th className="text-left">{t("Added")}</th>
             <th className="text-left">{t("Uploaded")}</th>
             <th className="text-left">{t("Score share")}</th>
           </tr>
@@ -402,14 +454,29 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
                     <div className="torrent-name truncate" title={member.name}>
                       {member.name}
                     </div>
-                    <div className="torrent-meta mt-0.5 flex flex-wrap items-center text-muted-foreground">
+                    <div className="torrent-meta mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
                       <TrackerLabel name={member.tracker} members={allMembers} />
                       {member.is_cross_seed && <CrossSeedIndicator />}
+                      {member.freeleech_percent != null && member.freeleech_percent > 0 && (
+                        <Hint label={`${t("Freeleech")} ${member.freeleech_percent}%`}>
+                          <span
+                            tabIndex={0}
+                            className="inline-flex shrink-0 items-center gap-1"
+                            aria-label={`${t("Freeleech")} ${member.freeleech_percent}%`}
+                          >
+                            <Gift className="h-3.5 w-3.5" />
+                            {member.freeleech_percent}%
+                          </span>
+                        </Hint>
+                      )}
                     </div>
                   </div>
                 </td>
                 <td className="metric whitespace-nowrap text-left tabular-nums text-muted-foreground">
                   {formatActivityDate(member.last_activity, language)}
+                </td>
+                <td className="metric whitespace-nowrap text-left tabular-nums text-muted-foreground">
+                  {formatActivityDate(member.added_on, language)}
                 </td>
                 <td className="metric whitespace-nowrap text-left font-mono tabular-nums">
                   {formatBytes(member.uploaded_bytes)}

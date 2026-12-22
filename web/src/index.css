@@ -1037,7 +1037,6 @@ html.dark[data-palette="plum"] .dashboard-content-layer {
 }
 
 .cluster-details-table .torrent-meta {
-  gap: 0;
   font-size: 13px;
   line-height: 18px;
 }
