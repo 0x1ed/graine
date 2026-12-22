@@ -436,26 +436,29 @@ function Dashboard({ showLogout = false }: { showLogout?: boolean }) {
                                 {formatBytes(run.disk_used_bytes)} / {formatBytes(run.disk_total_bytes)}
                               </button>
                             )}
+                            {showLogout && (
+                              <div className="mt-auto border-t pt-3">
+                                <Button
+                                  variant="ghost"
+                                  className="w-full justify-start gap-3 text-muted-foreground"
+                                  onClick={() => {
+                                    close();
+                                    void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
+                                      window.location.replace("/");
+                                    });
+                                  }}
+                                >
+                                  <LogOut size={16} />
+                                  {t("Sign out")}
+                                </Button>
+                              </div>
+                            )}
                           </>
                         )}
                       </Sidebar>
                       <h1 className="title">{t(navigation.find(([id]) => id === page)![1])}</h1>
                     </div>
                     <div className="flex flex-wrap items-center gap-3">
-                      {showLogout && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
-                              window.location.replace("/");
-                            });
-                          }}
-                        >
-                          <LogOut className="mr-1 h-4 w-4" />
-                          {t("Sign out")}
-                        </Button>
-                      )}
                       <div className="text-right text-xs text-muted-foreground">
                         <div>{t(isRunning ? "Management running" : "Last execution")}</div>
                         <div className="font-medium tabular-nums text-foreground">

@@ -66,9 +66,9 @@ Authentication is enabled by default. On the first startup, Graine creates a loc
 
 The SQLite database also stores the session-signing secret when `session_secret_file` is not configured. Keep the database and its backups private; the database contains the password hash and session secret. You can optionally set `session_secret_file` to an external persistent secret file. If `[auth.local]` is configured, its password file is imported when the local account is first created; after that, the SQLite account is authoritative.
 
-Set `enabled = false` in the `[auth]` table to disable authentication explicitly (useful for local development). `/api/health` and inbound `/api/webhooks/*` acquisition endpoints remain public. All other dashboard and API routes require a valid session.
+Set `enabled = false` in the `[auth]` table to disable authentication explicitly (useful for local development). Because local development may use a copy of the server database, this setting in `config.toml` is authoritative; legacy authentication Settings overrides in SQLite are discarded on startup. `/api/health` and inbound `/api/webhooks/*` acquisition endpoints remain public. All other dashboard and API routes require a valid session.
 
-The **Settings → Authentication** panel can disable authentication, configure session cookies, and configure optional OIDC. Settings stores non-secret OIDC configuration and secret-file paths in SQLite; the OIDC client-secret contents remain in their files. Configuration changes take effect after restarting Graine. Use **Use config.toml** to remove the SQLite override and return to file configuration. An explicit `enabled = false` in the config file always wins over a saved SQLite override, so local development can remain unauthenticated when using a copy of the server database.
+Authentication policy and OIDC provider details are configured in `config.toml`, not in Settings. This keeps file paths and deployment-specific values with the rest of the service configuration. The **Settings → Authentication** panel is only for changing the local account password.
 
 Sessions use signed, HTTP-only, SameSite=Lax cookies with a 12-hour lifetime. `cookie_secure` defaults to true and should stay enabled behind HTTPS; disable it only for local HTTP development.
 
