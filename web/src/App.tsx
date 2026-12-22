@@ -435,7 +435,8 @@ function Dashboard({ showLogout = false }: { showLogout?: boolean }) {
                                 </i>
                                 {formatBytes(run.disk_used_bytes)} / {formatBytes(run.disk_total_bytes)}
                               </button>
-                            )}                          </>
+                            )}
+                          </>
                         )}
                       </Sidebar>
                       <h1 className="title">{t(navigation.find(([id]) => id === page)![1])}</h1>
