@@ -16,12 +16,6 @@ enum Media {
     Books,
 }
 
-impl Default for Media {
-    fn default() -> Self {
-        Self::TvMovies
-    }
-}
-
 #[derive(Deserialize, Clone, Copy)]
 #[serde(rename_all = "snake_case")]
 enum Criterion {
@@ -266,12 +260,12 @@ pub(crate) fn report(cfg: &Config, db: &Database, filter: ReportFilter) -> Resul
     let mut groups = BTreeMap::<(u64, String), Vec<i64>>::new();
     let mut trackers = BTreeSet::new();
     let mut acquisitions = Vec::new();
-    let media = filter.media.unwrap_or_default();
+    let media = filter.media;
     for record in db.load_acquisitions()? {
         let (Some(tracker), Some(mut release)) = (record.tracker, record.release) else {
             continue;
         };
-        if classify_media(&release) != Some(media) {
+        if media.is_some_and(|media| classify_media(&release) != Some(media)) {
             continue;
         }
         let tracker = analytics
