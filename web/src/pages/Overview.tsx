@@ -5,7 +5,7 @@ import { formatNetBytes, formatShortDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
 import { byteAxis, trackerColor } from "@/lib/tracker";
 import type { DashboardData, PeriodKey, TrackerMetric } from "@/types";
-import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   CartesianGrid,
   Line,
@@ -109,6 +109,7 @@ function TrackerPerformance({
     )
     .sort((a, b) => Number(lastPoint?.[b] ?? 0) - Number(lastPoint?.[a] ?? 0));
   const shownSeries = availableSeries.filter((name) => !hiddenTrackers.has(name));
+  const trackerPanelHeight = Math.min(300, Math.max(180, 84 + availableSeries.length * 36));
   const hoveredTracker = activeTracker && shownSeries.includes(activeTracker) ? activeTracker : null;
   const visibleSeries = hoveredTracker ? [hoveredTracker] : shownSeries;
   const updateTrackerLegend = useCallback((element: HTMLDivElement) => {
@@ -147,7 +148,10 @@ function TrackerPerformance({
         </div>
       </div>
       <Card>
-        <CardContent className="performance pt-5">
+        <CardContent
+          className="performance pt-5"
+          style={{ "--tracker-panel-height": `${trackerPanelHeight}px` } as CSSProperties}
+        >
           {trackerData.length === 0 || availableSeries.length === 0 ? (
             <EmptyState message={t("No tracker activity recorded for this period yet.")} />
           ) : (
