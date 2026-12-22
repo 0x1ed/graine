@@ -591,12 +591,12 @@ function SettingsForm({
             <p className="px-1 text-sm text-muted-foreground">{t("Authentication is disabled in config.toml.")}</p>
           )}
           <Card className="p-5">
-            <div className="mb-4 flex items-start justify-between gap-4">
+            <div className={`flex items-center justify-between gap-4 ${oidcEnabled ? "mb-4" : ""}`}>
               <div>
                 <h2 className="text-sm font-semibold">{t("OpenID Connect")}</h2>
                 <p className="mt-1 text-sm text-muted-foreground">{t("Configure an external identity provider for sign-in.")}</p>
               </div>
-              <div className="shrink-0 pt-0.5">
+              <div className="shrink-0">
                 <Toggle
                   label={t("Enable OpenID Connect")}
                   hideLabel
