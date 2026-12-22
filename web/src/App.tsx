@@ -14,7 +14,6 @@ import {
   HardDrive,
   History,
   Info,
-  LogOut,
   Sprout,
   RadioTower,
   RefreshCw,
