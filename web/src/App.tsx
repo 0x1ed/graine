@@ -490,7 +490,8 @@ function Dashboard({
                         <Button
                           type="button"
                           variant="outline"
-                          size="sm"
+                          size="icon"
+                          aria-label={t("Sign out")}
                           onClick={() => {
                             void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
                               window.location.replace("/");
@@ -498,7 +499,6 @@ function Dashboard({
                           }}
                         >
                           <LogOut />
-                          {t("Sign out")}
                         </Button>
                       )}
                     </div>
