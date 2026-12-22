@@ -49,6 +49,8 @@ username = "admin"
 # [auth.local]
 # username = "admin"
 # password_file = "/run/secrets/graine-password" # Imported only when the local account is first created.
+# OIDC can be configured from Settings → Authentication. This file-based setup is optional;
+# after saving OIDC settings in the GUI, the SQLite settings take precedence.
 #
 # [auth.oidc]
 # issuer_url = "https://id.example.org"
