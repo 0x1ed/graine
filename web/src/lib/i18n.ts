@@ -94,6 +94,7 @@ const french: Record<string, string> = {
   "Redirect URL": "URL de redirection",
   "Allowed subjects": "Sujets autorisés",
   "Leave blank to keep the saved secret.": "Laisser vide pour conserver le secret enregistré.",
+  "Required for a new OIDC configuration.": "Obligatoire pour une nouvelle configuration OIDC.",
   "One subject ID per line. Leave empty to allow all provider users.": "Un identifiant de sujet par ligne. Laisser vide pour autoriser tous les utilisateurs du fournisseur.",
   "Enable authentication in config.toml before configuring OIDC.": "Activez l’authentification dans config.toml avant de configurer OIDC.",
   "Save OIDC settings": "Enregistrer la configuration OIDC",
