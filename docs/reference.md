@@ -151,6 +151,7 @@ For deployment, the [Dockerfile](../Dockerfile) builds both the frontend and Rus
 | `GET /api/auth/status` | Authentication status |
 | `POST /api/auth/login` / `POST /api/auth/logout` | Local sign-in and sign-out |
 | `POST /api/auth/password` | Change the signed-in local account password |
+| `POST /api/auth/mode` | Select Local, OIDC or None authentication |
 | `GET /auth/oidc/start` / `GET /auth/oidc/callback` | OIDC authorization flow |
 | `GET /api/dashboard` | Latest dashboard payload |
 | `GET /api/run/status` | Worker activity and last result |
