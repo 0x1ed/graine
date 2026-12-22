@@ -8,7 +8,7 @@ pub(crate) struct ReportFilter {
     media: Option<Media>,
 }
 
-#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 enum Media {
     TvMovies,
