@@ -818,7 +818,7 @@ mod tests {
         let auth = auth.unwrap();
         assert!(auth.local_login_valid("admin", "correct horse battery staple"));
         assert!(!auth.local_login_valid("admin", "wrong"));
-        let cookie = auth.session_cookie("admin", "admin").unwrap();
+        let cookie = auth.session_cookie("admin", "admin", AuthMode::Local).unwrap();
         let value = cookie.split(';').next().unwrap();
         let mut headers = HeaderMap::new();
         headers.insert(COOKIE, value.parse().unwrap());
@@ -850,6 +850,53 @@ mod tests {
         let (auth, initial) = AuthRuntime::load(&AuthConfig::default(), &database).unwrap();
         assert!(initial.is_none());
         assert!(auth.unwrap().local_login_valid(&username, "a much longer new password"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn authentication_modes_are_exclusive_and_invalidate_old_sessions() {
+        let dir = std::env::temp_dir().join(format!(
+            "graine-auth-mode-{}-{}",
+            std::process::id(),
+            crate::util::now_unix()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let database = test_database(&dir);
+        let (auth, initial) = AuthRuntime::load(&AuthConfig::default(), &database).unwrap();
+        let (username, password) = initial.unwrap();
+        let auth = auth.unwrap();
+
+        let local_cookie = auth.session_cookie(&username, &username, AuthMode::Local).unwrap();
+        let mut local_headers = HeaderMap::new();
+        local_headers.insert(COOKIE, local_cookie.split(';').next().unwrap().parse().unwrap());
+        assert!(auth.authenticated(&local_headers));
+
+        let oidc = OidcSettings {
+            issuer_url: "https://id.example.org".into(),
+            client_id: "graine".into(),
+            redirect_url: "https://graine.example.org/auth/oidc/callback".into(),
+            auto_redirect: false,
+            allowed_subjects: vec![],
+        };
+        auth.configure_oidc(&database, Some(oidc), Some("client-secret".into())).unwrap();
+        auth.set_mode(&database, AuthMode::Oidc).unwrap();
+        assert_eq!(auth.mode(), AuthMode::Oidc);
+        assert!(!auth.local_login_valid(&username, &password));
+        assert!(!auth.authenticated(&local_headers));
+
+        let oidc_cookie = auth.session_cookie("oidc-user", "subject-1", AuthMode::Oidc).unwrap();
+        let mut oidc_headers = HeaderMap::new();
+        oidc_headers.insert(COOKIE, oidc_cookie.split(';').next().unwrap().parse().unwrap());
+        assert!(auth.authenticated(&oidc_headers));
+
+        let (reloaded, _) = AuthRuntime::load(&AuthConfig::default(), &database).unwrap();
+        assert_eq!(reloaded.unwrap().mode(), AuthMode::Oidc);
+
+        auth.set_mode(&database, AuthMode::None).unwrap();
+        assert!(auth.authenticated(&HeaderMap::new()));
+        auth.set_mode(&database, AuthMode::Local).unwrap();
+        assert!(!auth.authenticated(&oidc_headers));
+        assert!(!auth.authenticated(&local_headers));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
