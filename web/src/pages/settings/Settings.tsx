@@ -49,6 +49,14 @@ function connectionLabel(status: ConnectionStatus | undefined, t: (key: string) 
   return [t("Connection successful"), status.report?.callback ? webhook : ""].filter(Boolean).join(" · ");
 }
 
+export type AuthModeUpdate = {
+  mode: AuthMode;
+  authenticated: boolean;
+  local_enabled: boolean;
+  oidc_enabled: boolean;
+  oidc_auto_redirect: boolean;
+};
+
 function ConnectionDot({ status }: { status?: ConnectionStatus }) {
   const color =
     status?.state === "ok"
@@ -70,6 +78,7 @@ export function SettingsPage({
   trackerError,
   reload,
   showLogout,
+  onAuthModeChanged,
 }: {
   settings: SettingsData | null;
   saving: boolean;
@@ -79,6 +88,7 @@ export function SettingsPage({
   trackerError: string;
   reload: () => Promise<void>;
   showLogout: boolean;
+  onAuthModeChanged: (status: AuthModeUpdate) => void;
 }) {
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
@@ -100,6 +110,7 @@ export function SettingsPage({
           trackerError={trackerError}
           reload={reload}
           showLogout={showLogout}
+          onAuthModeChanged={onAuthModeChanged}
         />
       )}
     </section>
@@ -114,6 +125,7 @@ function SettingsForm({
   trackerError,
   reload,
   showLogout,
+  onAuthModeChanged,
 }: {
   settings: SettingsData;
   saving: boolean;
@@ -122,6 +134,7 @@ function SettingsForm({
   trackerError: string;
   reload: () => Promise<void>;
   showLogout: boolean;
+  onAuthModeChanged: (status: AuthModeUpdate) => void;
 }) {
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
@@ -282,74 +295,63 @@ function SettingsForm({
       setChangingAuthPassword(false);
     }
   };
-  const changeAuthMode = async (mode: AuthMode) => {
-    setSavingAuthMode(true);
-    setAuthModeError("");
-    try {
-      const response = await fetch("/api/auth/mode", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode }),
-      });
-      const result = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(result?.error || t("Could not change authentication method."));
-      window.location.replace("/");
-    } catch (reason) {
-      setAuthModeSelection(settings.authentication.active.mode);
-      setAuthModeError(reason instanceof Error ? reason.message : t("Could not change authentication method."));
-    } finally {
-      setSavingAuthMode(false);
-    }
+  const saveAuthMode = async (mode: AuthMode): Promise<AuthModeUpdate> => {
+    const response = await fetch("/api/auth/mode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode }),
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(result?.error || t("Could not change authentication method."));
+    return result as AuthModeUpdate;
   };
 
   const saveOidc = async () => {
-    setSavingOidc(true);
-    setOidcError("");
-    setOidcSaved(false);
-    try {
-      const response = await fetch("/api/auth/oidc", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          enabled: true,
-          issuer_url: oidcIssuer,
-          client_id: oidcClientId,
-          client_secret: oidcClientSecret,
-          redirect_url: oidcRedirectUrl,
-          auto_redirect: oidcAutoRedirect,
-          allowed_subjects: oidcAllowedSubjects.split("\n").map((value) => value.trim()).filter(Boolean),
-        }),
-      });
-      const result = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(result?.error || t("Could not save OIDC settings."));
-      setOidcClientSecret("");
-      setOidcSaved(true);
-      if (authModeSelection === "oidc" && settings.authentication.active.mode !== "oidc") {
-        const modeResponse = await fetch("/api/auth/mode", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mode: "oidc" }),
-        });
-        const modeResult = await modeResponse.json().catch(() => null);
-        if (!modeResponse.ok) throw new Error(modeResult?.error || t("Could not change authentication method."));
-        window.location.replace("/");
-        return;
-      }
-      await reload();
-    } catch (reason) {
-      setOidcError(reason instanceof Error ? reason.message : t("Could not save OIDC settings."));
-    } finally {
-      setSavingOidc(false);
-    }
+    const response = await fetch("/api/auth/oidc", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        enabled: true,
+        issuer_url: oidcIssuer,
+        client_id: oidcClientId,
+        client_secret: oidcClientSecret,
+        redirect_url: oidcRedirectUrl,
+        auto_redirect: oidcAutoRedirect,
+        allowed_subjects: oidcAllowedSubjects.split("\n").map((value) => value.trim()).filter(Boolean),
+      }),
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(result?.error || t("Could not save OIDC settings."));
+    setOidcClientSecret("");
+    setOidcSaved(true);
   };
 
+  const oidcChanged =
+    oidcIssuer.trim() !== oidc.issuer_url ||
+    oidcClientId.trim() !== oidc.client_id ||
+    oidcClientSecret.trim().length > 0 ||
+    oidcRedirectUrl.trim() !== oidc.redirect_url ||
+    oidcAutoRedirect !== oidc.auto_redirect ||
+    oidcAllowedSubjects !== oidc.allowed_subjects.join("\n");
+  const saveOidcConfig = authModeSelection === "oidc" && (!oidc.enabled || oidcChanged);
+  const authModeChanged = authModeSelection !== settings.authentication.active.mode;
+  const authDirty = settings.authentication.active.enabled && (authModeChanged || saveOidcConfig);
+  const oidcValid =
+    !!oidcIssuer.trim() &&
+    !!oidcClientId.trim() &&
+    !!oidcRedirectUrl.trim() &&
+    (oidc.client_secret_set || !!oidcClientSecret.trim());
+
   const save = async () => {
-    if (await update(patch)) {
-      if (pending) {
-        setPending(null);
-        setChanges([]);
-        await reload();
-      }
+    const preferenceChanges = Object.keys(patch).length > 0;
+    if (preferenceChanges && !(await update(patch))) return;
+
+    if (pending && preferenceChanges) {
+      setPending(null);
+      setChanges([]);
+      await reload();
+    }
+    if (preferenceChanges) {
       setPassword("");
       setDrafts(
         (previous) =>
@@ -357,6 +359,31 @@ function SettingsForm({
             INTEGRATIONS.map((name) => [name, { ...previous[name], api_key: "" }]),
           ) as Record<IntegrationName, IntegrationDraft>,
       );
+    }
+
+    if (!authDirty) return;
+
+    setAuthModeError("");
+    setOidcError("");
+    setSavingAuthMode(true);
+    setSavingOidc(saveOidcConfig);
+    try {
+      if (saveOidcConfig) await saveOidc();
+      if (authModeChanged) {
+        const result = await saveAuthMode(authModeSelection);
+        onAuthModeChanged(result);
+        if (result.authenticated) await reload();
+      } else {
+        await reload();
+      }
+      setOidcSaved(saveOidcConfig);
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : t("Could not save authentication settings.");
+      if (saveOidcConfig && !oidc.enabled) setOidcError(message);
+      else setAuthModeError(message);
+    } finally {
+      setSavingAuthMode(false);
+      setSavingOidc(false);
     }
   };
   const inputRow = (label: string, value: string, change: (value: string) => void, description?: string) => (
@@ -370,7 +397,7 @@ function SettingsForm({
       />
     </SettingRow>
   );
-  const dirty = Object.keys(patch).length > 0;
+  const dirty = Object.keys(patch).length > 0 || authDirty;
   useEffect(() => {
     setDirty(dirty);
     if (!dirty) return;
@@ -609,15 +636,9 @@ function SettingsForm({
                       const mode = value as AuthMode;
                       setAuthModeError("");
                       setAuthModeSelection(mode);
-                      if (mode === "none") {
-                        setConfirmNoAuth(true);
-                      } else if (mode === "oidc" && !oidc.enabled) {
-                        setOidcError("");
-                      } else if (mode !== settings.authentication.active.mode) {
-                        void changeAuthMode(mode);
-                      }
+                      if (mode === "none") setConfirmNoAuth(true);
                     }}
-                    disabled={savingAuthMode}
+                    disabled={savingAuthMode || savingOidc}
                   >
                     <SelectTrigger aria-label={t("Authentication method")}>
                       <SelectValue />
@@ -751,16 +772,6 @@ function SettingsForm({
                 </div>
                 {oidcError && <p role="alert" className="mt-3 text-sm text-destructive">{oidcError}</p>}
                 {oidcSaved && <p role="status" className="mt-3 text-sm text-muted-foreground">{t("OIDC settings saved.")}</p>}
-                <div className="mt-4">
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={!settings.authentication.active.enabled || savingOidc || !oidcIssuer.trim() || !oidcClientId.trim() || !oidcRedirectUrl.trim() || (!oidc.client_secret_set && !oidcClientSecret.trim())}
-                    onClick={() => void saveOidc()}
-                  >
-                    {savingOidc ? t("Saving…") : t("Save OIDC settings")}
-                  </Button>
-                </div>
             </div>
             )}
           </Card>
@@ -781,10 +792,7 @@ function SettingsForm({
               <Button
                 variant="destructive"
                 disabled={savingAuthMode}
-                onClick={() => {
-                  setConfirmNoAuth(false);
-                  void changeAuthMode("none");
-                }}
+                onClick={() => setConfirmNoAuth(false)}
               >
                 {t("Disable authentication")}
               </Button>
@@ -923,7 +931,7 @@ function SettingsForm({
           <Button type="button" variant="ghost" disabled={saving} onClick={discard}>
             {t("Discard")}
           </Button>
-          <Button disabled={!valid || saving || settings.apply_locked} onClick={() => void save()}>
+          <Button disabled={!valid || saving || savingAuthMode || savingOidc || settings.apply_locked || (authModeSelection === "oidc" && !oidcValid)} onClick={() => void save()}>
             {t("Save changes")}
           </Button>
         </div>
