@@ -20,7 +20,7 @@ import {
   Settings,
   Upload,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { TrackerContext } from "@/components/trackers";
 import {
@@ -76,6 +76,23 @@ function useSystemTheme(theme: Theme) {
     document.documentElement.style.colorScheme = dark ? "dark" : "light";
   }, [dark]);
   return dark;
+}
+
+function useBrowserTheme(enabled: boolean) {
+  const [dark, setDark] = useState(
+    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const update = () => setDark(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    document.documentElement.classList.toggle("dark", dark);
+    document.documentElement.style.colorScheme = dark ? "dark" : "light";
+  }, [dark, enabled]);
 }
 
 function Dashboard({ showLogout = false }: { showLogout?: boolean }) {
@@ -633,6 +650,7 @@ function AuthGate() {
   const language = initialLanguage();
   const t = (key: string) => translate(language, key);
   const [status, setStatus] = useState<AuthStatus | null>(null);
+  useBrowserTheme(!status || (status.enabled && !status.authenticated));
   const [serviceError, setServiceError] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
