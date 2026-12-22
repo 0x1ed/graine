@@ -699,7 +699,7 @@ function AuthGate() {
   }, [language]);
 
   useEffect(() => {
-    if (!status?.enabled || status.authenticated || !status.oidc_auto_redirect || returnedFromOidc) return;
+    if (!status?.enabled || status.mode !== "oidc" || status.authenticated || !status.oidc_auto_redirect || returnedFromOidc) return;
     window.location.replace("/auth/oidc/start");
   }, [status, returnedFromOidc]);
 
