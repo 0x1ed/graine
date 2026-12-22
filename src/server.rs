@@ -438,6 +438,7 @@ async fn auth_update_mode(
 
     let authenticated = input.mode == crate::auth::AuthMode::None || current_identity.is_some();
     let mut response = Json(json!({
+        "enabled": input.mode != crate::auth::AuthMode::None,
         "mode": auth.mode().as_str(),
         "authenticated": authenticated,
         "local_enabled": auth.local_enabled(),
