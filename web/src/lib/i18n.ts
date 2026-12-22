@@ -88,6 +88,8 @@ const french: Record<string, string> = {
   "OpenID Connect": "OpenID Connect",
   "Configure an external identity provider for sign-in.": "Configurer un fournisseur d’identité externe pour la connexion.",
   "Enable OpenID Connect": "Activer OpenID Connect",
+  "Automatically redirect to OIDC": "Rediriger automatiquement vers OIDC",
+  "Skip the sign-in form and go directly to your identity provider.": "Ignorer le formulaire de connexion et accéder directement à votre fournisseur d’identité.",
   "Issuer URL": "URL de l’émetteur",
   "Client ID": "Identifiant client",
   "Client secret": "Secret client",
