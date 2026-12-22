@@ -642,6 +642,7 @@ function PageState({ title, detail, action }: { title: string; detail: string; a
 type AuthStatus = {
   enabled: boolean;
   authenticated: boolean;
+  mode: "local" | "oidc" | "none";
   local_enabled: boolean;
   oidc_enabled: boolean;
   oidc_auto_redirect: boolean;
