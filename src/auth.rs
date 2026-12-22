@@ -785,6 +785,15 @@ mod tests {
 
     #[test]
     fn oidc_settings_and_secret_persist_and_can_be_disabled() {
+        let legacy = serde_json::json!({
+            "issuer_url": "https://id.example.org",
+            "client_id": "graine",
+            "redirect_url": "https://graine.example.org/auth/oidc/callback",
+            "allowed_subjects": []
+        });
+        let legacy: OidcSettings = serde_json::from_value(legacy).unwrap();
+        assert!(!legacy.auto_redirect);
+
         let dir = std::env::temp_dir().join(format!(
             "graine-auth-oidc-{}-{}",
             std::process::id(),
@@ -818,6 +827,7 @@ mod tests {
 
         reloaded.configure_oidc(&database, None, None).unwrap();
         assert!(!reloaded.oidc_enabled());
+        assert!(!reloaded.oidc_auto_redirect());
         assert!(database.auth_oidc_client_secret().unwrap().is_none());
 
         let (reloaded, _) = AuthRuntime::load(&AuthConfig::default(), &database).unwrap();
