@@ -39,7 +39,7 @@ import {
 import { ExecutionHistoryPage } from "@/pages/History";
 import { LeaderboardPage } from "@/pages/Leaderboard";
 import { Overview } from "@/pages/Overview";
-import { SettingsPage } from "@/pages/settings/Settings";
+import { SettingsPage, type AuthModeUpdate } from "@/pages/settings/Settings";
 import { StoragePage } from "@/pages/Storage";
 type Page = "overview" | "storage" | "leaderboard" | "runs" | "autobrr" | "settings";
 
@@ -95,7 +95,13 @@ function useBrowserTheme(enabled: boolean) {
   }, [dark, enabled]);
 }
 
-function Dashboard({ showLogout = false }: { showLogout?: boolean }) {
+function Dashboard({
+  showLogout = false,
+  onAuthModeChanged,
+}: {
+  showLogout?: boolean;
+  onAuthModeChanged: (status: AuthModeUpdate) => void;
+}) {
   const [language] = useState<Language>(initialLanguage);
   const t = (key: string) => translate(language, key);
   useEffect(() => {
@@ -611,6 +617,7 @@ function Dashboard({ showLogout = false }: { showLogout?: boolean }) {
                           await Promise.all([loadTrackers(), loadDashboard(), loadSettings()]);
                         }}
                         showLogout={showLogout}
+                        onAuthModeChanged={onAuthModeChanged}
                       />
                     </>
                   )}
@@ -730,7 +737,12 @@ function AuthGate() {
     );
   }
   if (!status.enabled || status.authenticated) {
-    return <Dashboard showLogout={status.enabled} />;
+    return (
+      <Dashboard
+        showLogout={status.enabled && status.mode !== "none"}
+        onAuthModeChanged={(next) => setStatus((previous) => previous ? { ...previous, ...next } : previous)}
+      />
+    );
   }
 
   return (
