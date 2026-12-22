@@ -71,8 +71,9 @@ export const ConnectionContext = createContext<{
   invalidate: (name: ServiceName) => void;
 }>({ statuses: {}, check: async () => false, invalidate: () => {} });
 
+export type AuthMode = "local" | "oidc" | "none";
 export type AuthSettingsStatus = {
-  active: { enabled: boolean; local_enabled: boolean; oidc_enabled: boolean };
+  active: { enabled: boolean; mode: AuthMode; local_enabled: boolean; oidc_enabled: boolean };
   oidc: {
     enabled: boolean;
     issuer_url: string;
