@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::{collections::BTreeSet, time::Duration};
 
 const NAME: &str = "Graine";
-const TEMPLATE: &str = include_str!("autobrr-webhook.json.tmpl");
+const TEMPLATE: &str = include_str!("../deploy/autobrr-webhook.json.tmpl");
 pub(crate) const SERVICES: [&str; 3] = ["autobrr", "sonarr", "radarr"];
 
 pub(crate) fn service<'a>(cfg: &'a Config, name: &str) -> Option<&'a IntegrationConfig> {
