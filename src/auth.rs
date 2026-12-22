@@ -225,8 +225,10 @@ impl AuthRuntime {
         let oidc_override = database.auth_oidc_override()?;
         let oidc = match oidc_override {
             Some(Some(settings)) => {
+                settings.validate().map_err(anyhow::Error::msg)?;
                 let client_secret = database.auth_oidc_client_secret()?
                     .context("OIDC settings are saved but the client secret is missing")?;
+                ensure!(!client_secret.trim().is_empty(), "saved OIDC client secret is empty");
                 Some(OidcRuntime {
                     issuer_url: settings.issuer_url,
                     client_id: settings.client_id,
