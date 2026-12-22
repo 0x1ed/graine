@@ -6,7 +6,7 @@ import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Hint } from "@/components/ui/tooltip";
 import { formatDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
-import { Check, Film, HardDrive, Sprout, Monitor, Moon, RadioTower, RotateCcw, Sun } from "lucide-react";
+import { Check, Film, HardDrive, LogOut, Sprout, Monitor, Moon, RadioTower, RotateCcw, Sun } from "lucide-react";
 import { useEffect, useContext, useState } from "react";
 
 import {
@@ -67,6 +67,7 @@ export function SettingsPage({
   trackers,
   trackerError,
   reload,
+  showLogout,
 }: {
   settings: SettingsData | null;
   saving: boolean;
@@ -75,6 +76,7 @@ export function SettingsPage({
   trackers: TrackerSettingsData | null;
   trackerError: string;
   reload: () => Promise<void>;
+  showLogout: boolean;
 }) {
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
@@ -95,6 +97,7 @@ export function SettingsPage({
           trackers={trackers}
           trackerError={trackerError}
           reload={reload}
+          showLogout={showLogout}
         />
       )}
     </section>
@@ -108,6 +111,7 @@ function SettingsForm({
   trackers,
   trackerError,
   reload,
+  showLogout,
 }: {
   settings: SettingsData;
   saving: boolean;
@@ -115,6 +119,7 @@ function SettingsForm({
   trackers: TrackerSettingsData | null;
   trackerError: string;
   reload: () => Promise<void>;
+  showLogout: boolean;
 }) {
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
@@ -590,19 +595,17 @@ function SettingsForm({
               <h2 className="text-sm font-semibold">{t("OpenID Connect")}</h2>
               <p className="mt-1 text-sm text-muted-foreground">{t("Configure an external identity provider for sign-in.")}</p>
             </div>
-            <div className="mb-4 flex items-center gap-2 text-sm">
-              <input
-                id="oidc-enabled"
-                type="checkbox"
-                className="size-4 accent-primary"
+            <div className="mb-4 max-w-xl">
+              <Toggle
+                label={t("Enable OpenID Connect")}
                 checked={oidcEnabled}
-                onChange={(event) => {
-                  setOidcEnabled(event.target.checked);
+                onChange={(value) => {
+                  setOidcEnabled(value);
                   setOidcSaved(false);
+                  setOidcError("");
                 }}
                 disabled={!settings.authentication.active.enabled || savingOidc}
               />
-              <label htmlFor="oidc-enabled">{t("Enable OpenID Connect")}</label>
             </div>
             {oidcEnabled && (
               <div className="grid max-w-xl gap-3">
@@ -678,17 +681,36 @@ function SettingsForm({
             )}
             {oidcError && <p role="alert" className="mt-3 text-sm text-destructive">{oidcError}</p>}
             {oidcSaved && <p role="status" className="mt-3 text-sm text-muted-foreground">{t("OIDC settings saved.")}</p>}
-            <div className="mt-4">
+            {(oidcEnabled || oidc.enabled) && (
+              <div className="mt-4">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!settings.authentication.active.enabled || savingOidc || (oidcEnabled && (!oidcIssuer.trim() || !oidcClientId.trim() || !oidcRedirectUrl.trim() || (!oidc.client_secret_set && !oidcClientSecret.trim())))}
+                  onClick={() => void saveOidc()}
+                >
+                  {savingOidc ? t("Saving…") : t("Save OIDC settings")}
+                </Button>
+              </div>
+            )}
+          </Card>
+          {showLogout && (
+            <div className="flex justify-end border-t pt-4">
               <Button
                 type="button"
-                size="sm"
-                disabled={!settings.authentication.active.enabled || savingOidc || (oidcEnabled && (!oidcIssuer.trim() || !oidcClientId.trim() || !oidcRedirectUrl.trim() || (!oidc.client_secret_set && !oidcClientSecret.trim())))}
-                onClick={() => void saveOidc()}
+                variant="ghost"
+                className="text-muted-foreground hover:!text-destructive"
+                onClick={() => {
+                  void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
+                    window.location.replace("/");
+                  });
+                }}
               >
-                {savingOidc ? t("Saving…") : t("Save OIDC settings")}
+                <LogOut size={16} />
+                {t("Sign out")}
               </Button>
             </div>
-          </Card>
+          )}
         </section>
         <section hidden={panel !== "Management"}>
           <Card className="divide-y divide-border/50 px-5">
