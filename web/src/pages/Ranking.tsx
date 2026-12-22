@@ -227,14 +227,10 @@ export function RankingPage({
                       ? t("Protected by grace period")
                       : `${t("Protected by grace period")} · ${countLabel(language, graceCount, graceDays ? "day" : "hour", graceDays ? "days" : "hours")} ${t(language === "fr" && graceCount === 1 ? "remaining singular" : "remaining")}`;
                   const expandable = cluster.torrent_count > 1;
-                  const mainMember =
-                    (cluster.members ?? []).find(
-                      (member) => member.name === cluster.name && !member.is_cross_seed,
-                    ) ??
-                    [...(cluster.members ?? [])]
-                      .filter((member) => !member.is_cross_seed)
-                      .sort((a, b) => (a.added_on ?? 0) - (b.added_on ?? 0))[0];
-                  const freeleechPercent = mainMember?.freeleech_percent ?? null;
+                  const freeleechPercent = Math.max(
+                    0,
+                    ...(cluster.members ?? []).map((m) => m.freeleech_percent ?? 0),
+                  );
                   const freeleechTooltip = freeleechPercent
                     ? `${t("Freeleech")} ${freeleechPercent}%`
                     : "";
@@ -308,7 +304,7 @@ export function RankingPage({
                                 </span>
                               </Hint>
                             )}
-                            {freeleechPercent !== null && freeleechPercent > 0 && (
+                            {freeleechPercent > 0 && (
                               <Hint label={freeleechTooltip}>
                                 <span
                                   tabIndex={0}
