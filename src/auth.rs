@@ -939,6 +939,7 @@ mod tests {
         let mut local_headers = HeaderMap::new();
         local_headers.insert(COOKIE, local_cookie.split(';').next().unwrap().parse().unwrap());
         assert!(auth.authenticated(&local_headers));
+        let current_identity = auth.session_identity(&local_headers).unwrap();
 
         let oidc = OidcSettings {
             issuer_url: "https://id.example.org".into(),
@@ -952,6 +953,11 @@ mod tests {
         assert_eq!(auth.mode(), AuthMode::Oidc);
         assert!(!auth.local_login_valid(&username, &password));
         assert!(!auth.authenticated(&local_headers));
+
+        let renewed_cookie = auth.session_cookie(&current_identity.0, &current_identity.1, AuthMode::Oidc).unwrap();
+        let mut renewed_headers = HeaderMap::new();
+        renewed_headers.insert(COOKIE, renewed_cookie.split(';').next().unwrap().parse().unwrap());
+        assert!(auth.authenticated(&renewed_headers));
 
         let oidc_cookie = auth.session_cookie("oidc-user", "subject-1", AuthMode::Oidc).unwrap();
         let mut oidc_headers = HeaderMap::new();
