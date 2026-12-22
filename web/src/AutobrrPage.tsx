@@ -46,7 +46,15 @@ type Result = {
 type Report = { trackers: string[]; rows: Result[] };
 const MIN_SAMPLE = 5;
 
-const icons = {
+type Media = "tv_movies" | "music" | "books";
+type Criterion =
+  | "size" | "resolution" | "source" | "codec" | "hdr" | "media_type" | "language"
+  | "freeleech" | "category" | "year" | "seeders" | "leechers" | "container"
+  | "bonus" | "other" | "region" | "group" | "proper" | "repack" | "artists"
+  | "audio" | "audio_format" | "audio_channels" | "bitrate" | "record_label"
+  | "log_score" | "has_cue" | "has_log" | "release_tags" | "tags" | "categories";
+
+const icons: Record<Criterion, typeof HardDrive> = {
   size: HardDrive,
   resolution: Monitor,
   source: Disc,
@@ -59,8 +67,45 @@ const icons = {
   year: Calendar,
   seeders: ArrowUpFromLine,
   leechers: ArrowDownToLine,
+  container: HardDrive,
+  bonus: Gift,
+  other: Folder,
+  region: Languages,
+  group: Clapperboard,
+  proper: Sun,
+  repack: Disc,
+  artists: Clapperboard,
+  audio: Disc,
+  audio_format: Disc,
+  audio_channels: Languages,
+  bitrate: ArrowUpFromLine,
+  record_label: Folder,
+  log_score: Calendar,
+  has_cue: Gift,
+  has_log: Gift,
+  release_tags: Folder,
+  tags: Folder,
+  categories: Folder,
 };
-const CRITERIA = {
+
+const CRITERIA: Record<Media, Criterion[]> = {
+  tv_movies: [
+    "size", "resolution", "source", "codec", "hdr", "container", "media_type",
+    "language", "category", "year", "freeleech", "seeders", "leechers",
+    "group", "proper", "repack", "region", "bonus",
+  ],
+  music: [
+    "size", "audio", "audio_format", "audio_channels", "bitrate", "artists",
+    "record_label", "log_score", "has_cue", "has_log", "container", "category",
+    "language", "year", "freeleech", "seeders", "leechers", "release_tags",
+  ],
+  books: [
+    "size", "media_type", "category", "language", "year", "container", "source",
+    "freeleech", "seeders", "leechers", "tags", "release_tags", "other",
+  ],
+};
+
+const CRITERION_LABELS: Record<Criterion, string> = {
   size: "Size",
   resolution: "Resolution",
   source: "Source",
@@ -73,8 +118,26 @@ const CRITERIA = {
   year: "Release year",
   seeders: "Seeders",
   leechers: "Leechers",
-} as const;
-type Criterion = keyof typeof CRITERIA;
+  container: "Container",
+  bonus: "Bonus",
+  other: "Other attributes",
+  region: "Region",
+  group: "Release group",
+  proper: "Proper",
+  repack: "Repack",
+  artists: "Artists",
+  audio: "Audio",
+  audio_format: "Audio format",
+  audio_channels: "Audio channels",
+  bitrate: "Bitrate",
+  record_label: "Record label",
+  log_score: "Log score",
+  has_cue: "CUE file",
+  has_log: "Log file",
+  release_tags: "Release tags",
+  tags: "Tags",
+  categories: "Categories",
+};
 
 function netColor(value: number) {
   return value > 0 ? "text-primary" : value < 0 ? "text-destructive" : "text-muted-foreground";
@@ -261,7 +324,7 @@ function Spread({ rows, criterion, vertical }: { rows: Result[]; criterion: Crit
       ) : (
         <div className="hbox">
           <div>
-            <span>{translate(language, CRITERIA[criterion])}</span>
+            <span>{translate(language, CRITERION_LABELS[criterion])}</span>
             <div className="range-scale">
               <i />
               <span>{fmt(-limit)}</span>
@@ -312,6 +375,7 @@ export default function AutobrrPage() {
   };
 
   const [tracker, setTracker] = useState("*");
+  const [media, setMedia] = useState<Media>("tv_movies");
   const [criterion, setCriterion] = useState<Criterion>("codec");
   const [boxes, setBoxes] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -331,10 +395,10 @@ export default function AutobrrPage() {
     const left = active.getBoundingClientRect().left - nav.getBoundingClientRect().left;
     if (left < 0 || left + active.offsetWidth > nav.clientWidth)
       nav.scrollLeft += left - (nav.clientWidth - active.offsetWidth) / 2;
-  }, [criterion, hasReport]);
+  }, [criterion, hasReport, media]);
   useEffect(() => {
     const controller = new AbortController();
-    const params = new URLSearchParams({ criterion });
+    const params = new URLSearchParams({ criterion, media });
     if (tracker !== "*") params.set("tracker", tracker);
     setLoading(true);
     setError("");
@@ -366,12 +430,13 @@ export default function AutobrrPage() {
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [criterion, tracker]);
+  }, [criterion, tracker, media]);
   const trackers = report?.trackers ?? [];
   const rows = report?.rows ?? [];
   const best = rows.filter(qualified).sort((a, b) => b.trimmed - a.trimmed)[0];
   const numeric =
-    criterion === "size" || criterion === "year" || criterion === "seeders" || criterion === "leechers";
+    criterion === "size" || criterion === "year" || criterion === "seeders" ||
+    criterion === "leechers" || criterion === "log_score" || criterion === "bitrate";
 
   return (
     <section className="space-y-5 pt-5">
@@ -382,6 +447,22 @@ export default function AutobrrPage() {
         </div>
         <div className="filter-bar">
           <div>
+            <Filter
+              label={t("Media")}
+              value={media}
+              onChange={(v) => {
+                const next = v as Media;
+                setMedia(next);
+                setTracker("*");
+                setReport(null);
+                setCriterion(next === "music" ? "audio_format" : next === "books" ? "category" : "codec");
+              }}
+              options={[
+                ["tv_movies", t("TV & Movies")],
+                ["music", t("Music")],
+                ["books", t("Books")],
+              ]}
+            />
             {report && (
               <Filter
                 label={t("Tracker")}
@@ -422,12 +503,12 @@ export default function AutobrrPage() {
                 <ChevronLeft size={16} />
               </button>
               <nav ref={strip} onScroll={measure} aria-label={t("Criterion")}>
-                {(Object.keys(CRITERIA) as Criterion[]).map((key: Criterion) => {
+                {CRITERIA[media].map((key: Criterion) => {
                   const Icon = icons[key];
                   return (
                     <button key={key} aria-pressed={criterion === key} onClick={() => setCriterion(key)}>
                       <Icon size={15} />
-                      {t(CRITERIA[key])}
+                      {t(CRITERION_LABELS[key])}
                     </button>
                   );
                 })}
