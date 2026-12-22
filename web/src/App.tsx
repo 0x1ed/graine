@@ -109,9 +109,13 @@ function useBrowserTheme(enabled: boolean, theme: Theme, palette: Palette) {
 function Dashboard({
   showLogout = false,
   onAuthModeChanged,
+  initialTheme,
+  initialPalette,
 }: {
   showLogout?: boolean;
   onAuthModeChanged: (status: AuthModeUpdate) => void;
+  initialTheme: Theme;
+  initialPalette: Palette;
 }) {
   const [language] = useState<Language>(initialLanguage);
   const t = (key: string) => translate(language, key);
@@ -202,8 +206,8 @@ function Dashboard({
   const [panel, setPanel] = useState("Integrations");
   const [draftPalette, setPalette] = useState<Palette>();
   const [draftTheme, setTheme] = useState<Theme>();
-  const palette = draftPalette ?? settings?.palette ?? "ink";
-  const theme = draftTheme ?? settings?.theme ?? "system";
+  const palette = draftPalette ?? settings?.palette ?? initialPalette;
+  const theme = draftTheme ?? settings?.theme ?? initialTheme;
   const [dirty, setDirty] = useState(false);
   const [destination, setDestination] = useState<Page>();
   const discard = () => {
@@ -687,7 +691,7 @@ function AuthGate() {
   const t = (key: string) => translate(language, key);
   const [status, setStatus] = useState<AuthStatus | null>(null);
   useBrowserTheme(
-    !status || (status.enabled && !status.authenticated),
+    status !== null && status.enabled && !status.authenticated,
     status?.theme ?? "system",
     status?.palette ?? "ink",
   );
@@ -771,6 +775,8 @@ function AuthGate() {
     return (
       <Dashboard
         showLogout={status.enabled && status.mode !== "none"}
+        initialTheme={status.theme}
+        initialPalette={status.palette}
         onAuthModeChanged={(next) => setStatus((previous) => previous ? { ...previous, ...next } : previous)}
       />
     );

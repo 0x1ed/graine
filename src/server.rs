@@ -110,6 +110,7 @@ pub(crate) async fn run(config: Config, config_path: PathBuf, database: Database
         .route("/auth/oidc/callback", get(oidc_callback))
         .route("/api/webhooks/autobrr", post(autobrr_hook))
         .route("/api/webhooks/{origin}", post(arr_hook))
+        .route("/", get(frontend_index))
         .with_state(state.clone());
 
     let api = public_api.merge(protected_api);
@@ -299,6 +300,38 @@ async fn run_history(
             (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": "execution history task failed" }))).into_response()
         }
     }
+}
+
+async fn frontend_index(State(state): State<AppState>) -> Response<Body> {
+    let config = state.config.lock().await.clone();
+    let index_path = config.web_dir.join("index.html");
+    let index = match std::fs::read_to_string(&index_path) {
+        Ok(index) => index,
+        Err(error) => {
+            tracing::error!(path = %index_path.display(), error = %error, "cannot read frontend index");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    };
+    let theme = serde_json::to_string(&config.theme).expect("theme is serializable");
+    let palette = serde_json::to_string(&config.palette).expect("palette is serializable");
+    let script = format!(
+        r#"<script>
+            (() => {{
+                const theme = {theme};
+                const palette = {palette};
+                const dark = theme === "dark" ||
+                    (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+                const root = document.documentElement;
+                root.classList.toggle("dark", dark);
+                root.dataset.palette = palette;
+            }})();
+        </script>"#
+    );
+    let html = index.replacen("<head>", &format!("<head>{script}"), 1);
+    let mut response = html.into_response();
+    response.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
+    response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 async fn health() -> Json<serde_json::Value> {
