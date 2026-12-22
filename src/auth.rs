@@ -55,10 +55,36 @@ pub(crate) struct LocalAuthConfig {
 pub(crate) struct OidcConfig {
     pub(crate) issuer_url: String,
     pub(crate) client_id: String,
-    pub(crate) client_secret_file: std::path::PathBuf,
+    #[serde(default)]
+    pub(crate) client_secret_file: Option<std::path::PathBuf>,
     pub(crate) redirect_url: String,
     #[serde(default)]
     pub(crate) allowed_subjects: Vec<String>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct OidcSettings {
+    pub(crate) issuer_url: String,
+    pub(crate) client_id: String,
+    pub(crate) redirect_url: String,
+    #[serde(default)]
+    pub(crate) allowed_subjects: Vec<String>,
+}
+
+impl OidcSettings {
+    pub(crate) fn validate(&self) -> Result<(), String> {
+        if self.client_id.trim().is_empty() {
+            return Err("OIDC client ID cannot be empty".into());
+        }
+        if !is_http_url(&self.issuer_url) || !is_http_url(&self.redirect_url) {
+            return Err("OIDC issuer and redirect URL must be absolute HTTP(S) URLs".into());
+        }
+        if self.allowed_subjects.iter().any(|subject| subject.trim().is_empty()) {
+            return Err("Allowed subjects cannot contain empty values".into());
+        }
+        Ok(())
+    }
 }
 
 impl AuthConfig {
@@ -85,15 +111,15 @@ impl AuthConfig {
             if oidc.client_id.trim().is_empty() {
                 return Err("auth.oidc.client_id cannot be empty".into());
             }
-            if oidc.client_secret_file.as_os_str().is_empty() {
+            if oidc.client_secret_file.as_ref().is_some_and(|path| path.as_os_str().is_empty()) {
                 return Err("auth.oidc.client_secret_file cannot be empty".into());
             }
-            if !is_http_url(&oidc.issuer_url) || !is_http_url(&oidc.redirect_url) {
-                return Err("OIDC issuer_url and redirect_url must be absolute HTTP(S) URLs".into());
-            }
-            if oidc.allowed_subjects.iter().any(|subject| subject.trim().is_empty()) {
-                return Err("auth.oidc.allowed_subjects cannot contain empty subjects".into());
-            }
+            OidcSettings {
+                issuer_url: oidc.issuer_url.clone(),
+                client_id: oidc.client_id.clone(),
+                redirect_url: oidc.redirect_url.clone(),
+                allowed_subjects: oidc.allowed_subjects.clone(),
+            }.validate()?;
         }
         Ok(())
     }
@@ -140,7 +166,7 @@ struct OidcRuntime {
 
 pub(crate) struct AuthRuntime {
     local: std::sync::RwLock<Option<LocalCredentials>>,
-    oidc: Option<OidcRuntime>,
+    oidc: std::sync::RwLock<Option<OidcRuntime>>,
     signing_secret: Vec<u8>,
     cookie_secure: bool,
 }
@@ -196,20 +222,39 @@ impl AuthRuntime {
             database.get_or_create_auth_session_secret(&generated)?
         };
 
-        let oidc = if let Some(oidc) = &config.oidc {
-            let client_secret = std::fs::read_to_string(&oidc.client_secret_file)
-                .with_context(|| format!("cannot read OIDC client secret file {}", oidc.client_secret_file.display()))?;
-            let client_secret = client_secret.trim().to_owned();
-            ensure!(!client_secret.is_empty(), "OIDC client secret file is empty");
-            Some(OidcRuntime {
-                issuer_url: oidc.issuer_url.clone(),
-                client_id: oidc.client_id.clone(),
-                client_secret,
-                redirect_url: oidc.redirect_url.clone(),
-                allowed_subjects: oidc.allowed_subjects.clone(),
-            })
-        } else {
-            None
+        let oidc_override = database.auth_oidc_override()?;
+        let oidc = match oidc_override {
+            Some(Some(settings)) => {
+                let client_secret = database.auth_oidc_client_secret()?
+                    .context("OIDC settings are saved but the client secret is missing")?;
+                Some(OidcRuntime {
+                    issuer_url: settings.issuer_url,
+                    client_id: settings.client_id,
+                    client_secret,
+                    redirect_url: settings.redirect_url,
+                    allowed_subjects: settings.allowed_subjects,
+                })
+            }
+            Some(None) => None,
+            None => {
+                if let Some(oidc) = &config.oidc {
+                    let secret_path = oidc.client_secret_file.as_ref()
+                        .context("auth.oidc.client_secret_file is required when OIDC is configured in config.toml")?;
+                    let client_secret = std::fs::read_to_string(secret_path)
+                        .with_context(|| format!("cannot read OIDC client secret file {}", secret_path.display()))?;
+                    let client_secret = client_secret.trim().to_owned();
+                    ensure!(!client_secret.is_empty(), "OIDC client secret file is empty");
+                    Some(OidcRuntime {
+                        issuer_url: oidc.issuer_url.clone(),
+                        client_id: oidc.client_id.clone(),
+                        client_secret,
+                        redirect_url: oidc.redirect_url.clone(),
+                        allowed_subjects: oidc.allowed_subjects.clone(),
+                    })
+                } else {
+                    None
+                }
+            }
         };
 
         let (local, initial_credentials) = if let Some((username, salt, hash)) = database.auth_credentials()? {
@@ -234,7 +279,7 @@ impl AuthRuntime {
 
         Ok((Some(Self {
             local: std::sync::RwLock::new(Some(local)),
-            oidc,
+            oidc: std::sync::RwLock::new(oidc),
             signing_secret,
             cookie_secure: config.cookie_secure,
         }), initial_credentials))
@@ -249,7 +294,51 @@ impl AuthRuntime {
     }
 
     pub(crate) fn oidc_enabled(&self) -> bool {
-        self.oidc.is_some()
+        self.oidc.read().map(|oidc| oidc.is_some()).unwrap_or(false)
+    }
+
+    pub(crate) fn oidc_settings(&self) -> Option<OidcSettings> {
+        self.oidc.read().ok()?.as_ref().map(|oidc| OidcSettings {
+            issuer_url: oidc.issuer_url.clone(),
+            client_id: oidc.client_id.clone(),
+            redirect_url: oidc.redirect_url.clone(),
+            allowed_subjects: oidc.allowed_subjects.clone(),
+        })
+    }
+
+    pub(crate) fn oidc_secret_set(&self) -> bool {
+        self.oidc.read().map(|oidc| oidc.as_ref().is_some_and(|value| !value.client_secret.is_empty())).unwrap_or(false)
+    }
+
+    pub(crate) fn configure_oidc(
+        &self,
+        database: &crate::db::Database,
+        settings: Option<OidcSettings>,
+        new_secret: Option<String>,
+    ) -> Result<()> {
+        let runtime = if let Some(settings) = &settings {
+            settings.validate().map_err(anyhow::Error::msg)?;
+            let secret = new_secret
+                .filter(|value| !value.trim().is_empty())
+                .or_else(|| self.oidc.read().ok()?.as_ref().map(|value| value.client_secret.clone()))
+                .context("OIDC client secret is required")?;
+            Some(OidcRuntime {
+                issuer_url: settings.issuer_url.clone(),
+                client_id: settings.client_id.clone(),
+                client_secret: secret.trim().to_owned(),
+                redirect_url: settings.redirect_url.clone(),
+                allowed_subjects: settings.allowed_subjects.clone(),
+            })
+        } else {
+            None
+        };
+
+        database.save_auth_oidc_override(
+            settings.as_ref(),
+            runtime.as_ref().map(|value| value.client_secret.as_str()),
+        )?;
+        *self.oidc.write().map_err(|_| anyhow::anyhow!("OIDC configuration lock is unavailable"))? = runtime;
+        Ok(())
     }
 
     pub(crate) fn local_login_valid(&self, username: &str, password: &str) -> bool {
@@ -341,8 +430,11 @@ impl AuthRuntime {
     }
 
     pub(crate) fn begin_oidc(&self, prompt_none: bool) -> Result<(String, OidcFlow)> {
-        let oidc = self.oidc.as_ref().context("OIDC is not configured")?;
-        let discovery = self.discover(oidc)?;
+        let oidc = self.oidc.read()
+            .map_err(|_| anyhow::anyhow!("OIDC configuration lock is unavailable"))?
+            .clone()
+            .context("OIDC is not configured")?;
+        let discovery = self.discover(&oidc)?;
         let state = random_token()?;
         let nonce = random_token()?;
         let verifier = random_token()?;
@@ -377,12 +469,15 @@ impl AuthRuntime {
     }
 
     pub(crate) fn complete_oidc(&self, flow: OidcFlow, code: &str) -> Result<(String, String)> {
-        let oidc = self.oidc.as_ref().context("OIDC is not configured")?;
+        let oidc = self.oidc.read()
+            .map_err(|_| anyhow::anyhow!("OIDC configuration lock is unavailable"))?
+            .clone()
+            .context("OIDC is not configured")?;
         ensure!(
             crate::util::now_unix().saturating_sub(flow.created_at) <= OIDC_FLOW_TTL,
             "OIDC login session expired"
         );
-        let discovery = self.discover(oidc)?;
+        let discovery = self.discover(&oidc)?;
         let agent = http_agent();
         let body = [
             ("grant_type", "authorization_code"),
@@ -406,7 +501,7 @@ impl AuthRuntime {
             .context("invalid OIDC token response")?;
         let id_token = token_response["id_token"].as_str()
             .context("OIDC token response did not contain an ID token")?;
-        let claims = self.validate_id_token(oidc, &discovery, &flow, id_token)?;
+        let claims = self.validate_id_token(&oidc, &discovery, &flow, id_token)?;
         let subject = claims["sub"].as_str().context("OIDC subject is missing")?.to_owned();
         if !oidc.allowed_subjects.is_empty() && !oidc.allowed_subjects.iter().any(|allowed| allowed == &subject) {
             bail!("OIDC user is not allowed");
