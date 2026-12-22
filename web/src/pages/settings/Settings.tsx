@@ -88,7 +88,7 @@ export function SettingsPage({
       {!settings && !error && <p className="text-sm text-muted-foreground">{t("Loading…")}</p>}
       {settings && (
         <SettingsForm
-          key={JSON.stringify([settings.management, settings.password_set, settings.password_locked, settings.authentication])}
+          key={JSON.stringify([settings.management, settings.password_set, settings.password_locked])}
           settings={settings}
           saving={saving}
           update={update}
@@ -148,6 +148,14 @@ function SettingsForm({
   const [savingOidc, setSavingOidc] = useState(false);
   const [oidcError, setOidcError] = useState("");
   const [oidcSaved, setOidcSaved] = useState(false);
+
+  useEffect(() => {
+    setOidcEnabled(oidc.enabled);
+    setOidcIssuer(oidc.issuer_url);
+    setOidcClientId(oidc.client_id);
+    setOidcRedirectUrl(oidc.redirect_url);
+    setOidcAllowedSubjects(oidc.allowed_subjects.join("\n"));
+  }, [oidc]);
 
   const [address, setAddress] = useState(policy.qbittorrent_address);
   const [username, setUsername] = useState(policy.username);
@@ -671,7 +679,7 @@ function SettingsForm({
               <Button
                 type="button"
                 size="sm"
-                disabled={!settings.authentication.active.enabled || savingOidc || (oidcEnabled && (!oidcIssuer.trim() || !oidcClientId.trim() || !oidcRedirectUrl.trim()))}
+                disabled={!settings.authentication.active.enabled || savingOidc || (oidcEnabled && (!oidcIssuer.trim() || !oidcClientId.trim() || !oidcRedirectUrl.trim() || (!oidc.client_secret_set && !oidcClientSecret.trim())))}
                 onClick={() => void saveOidc()}
               >
                 {savingOidc ? t("Saving…") : t("Save OIDC settings")}
