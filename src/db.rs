@@ -681,6 +681,29 @@ impl Database {
         Ok(())
     }
 
+    pub(crate) fn auth_mode(&self) -> Result<Option<crate::auth::AuthMode>> {
+        let value: Option<String> = self.connect()?.query_row(
+            "SELECT value FROM metadata WHERE key = 'auth_mode'",
+            [],
+            |row| row.get(0),
+        ).optional()?;
+        value.map(|value| match value.as_str() {
+            "local" => Ok(crate::auth::AuthMode::Local),
+            "oidc" => Ok(crate::auth::AuthMode::Oidc),
+            "none" => Ok(crate::auth::AuthMode::None),
+            _ => anyhow::bail!("Invalid saved authentication mode"),
+        }).transpose()
+    }
+
+    pub(crate) fn save_auth_mode(&self, mode: crate::auth::AuthMode) -> Result<()> {
+        self.connect()?.execute(
+            "INSERT INTO metadata(key, value) VALUES ('auth_mode', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [mode.as_str()],
+        )?;
+        Ok(())
+    }
+
     pub(crate) fn auth_oidc_override(&self) -> Result<Option<Option<crate::auth::OidcSettings>>> {
         let connection = self.connect()?;
         let value: Option<String> = connection.query_row(
