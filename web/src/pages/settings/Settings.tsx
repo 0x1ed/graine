@@ -7,8 +7,8 @@ import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Hint } from "@/components/ui/tooltip";
 import { formatDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
-import { Check, Film, HardDrive, LogOut, Sprout, Monitor, Moon, RadioTower, RotateCcw, Sun } from "lucide-react";
-import { useEffect, useContext, useRef, useState } from "react";
+import { Check, Film, HardDrive, Sprout, Monitor, Moon, RadioTower, RotateCcw, Sun } from "lucide-react";
+import { useEffect, useContext, useState } from "react";
 
 import {
   Appearance,
@@ -78,7 +78,6 @@ export function SettingsPage({
   trackers,
   trackerError,
   reload,
-  showLogout,
   onAuthModeChanged,
 }: {
   settings: SettingsData | null;
@@ -88,7 +87,6 @@ export function SettingsPage({
   trackers: TrackerSettingsData | null;
   trackerError: string;
   reload: () => Promise<void>;
-  showLogout: boolean;
   onAuthModeChanged: (status: AuthModeUpdate) => void;
 }) {
   const language = useLanguage();
@@ -110,7 +108,6 @@ export function SettingsPage({
           trackers={trackers}
           trackerError={trackerError}
           reload={reload}
-          showLogout={showLogout}
           onAuthModeChanged={onAuthModeChanged}
         />
       )}
@@ -171,8 +168,6 @@ function SettingsForm({
   const [oidcSaved, setOidcSaved] = useState(false);
   const [savingAuthMode, setSavingAuthMode] = useState(false);
   const [authModeError, setAuthModeError] = useState("");
-  const [confirmNoAuth, setConfirmNoAuth] = useState(false);
-  const keepNoAuthSelection = useRef(false);
   const [authModeSelection, setAuthModeSelection] = useState<AuthMode>(settings.authentication.active.mode);
 
   useEffect(() => {
@@ -643,7 +638,6 @@ function SettingsForm({
                       const mode = value as AuthMode;
                       setAuthModeError("");
                       setAuthModeSelection(mode);
-                      if (mode === "none") setConfirmNoAuth(true);
                     }}
                     disabled={savingAuthMode || savingOidc}
                   >
@@ -782,52 +776,6 @@ function SettingsForm({
             </div>
             )}
           </Card>
-          <Modal
-            alert
-            open={confirmNoAuth}
-            onClose={() => {
-              setConfirmNoAuth(false);
-              if (!keepNoAuthSelection.current) {
-                setAuthModeSelection(settings.authentication.active.mode);
-              }
-              keepNoAuthSelection.current = false;
-            }}
-            title={t("Disable authentication?")}
-            description={t("Anyone who can reach Graine will be able to access the dashboard, change settings and trigger torrent deletions.")}
-          >
-            <div className="flex justify-end gap-2">
-              <AlertCancel asChild>
-                <Button variant="outline">{t("Cancel")}</Button>
-              </AlertCancel>
-              <Button
-                variant="destructive"
-                disabled={savingAuthMode}
-                onClick={() => {
-                  keepNoAuthSelection.current = true;
-                  setConfirmNoAuth(false);
-                }}
-              >
-                {t("Disable authentication")}
-              </Button>
-            </div>
-          </Modal>
-          {showLogout && (
-            <div className="flex justify-start">
-              <Button
-                type="button"
-                variant="ghost"
-                className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                onClick={() => {
-                  void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
-                    window.location.replace("/");
-                  });
-                }}
-              >
-                <LogOut size={16} />
-                {t("Sign out")}
-              </Button>
-            </div>
-          )}
         </section>
         <section hidden={panel !== "Management"}>
           <Card className="divide-y divide-border/50 px-5">
