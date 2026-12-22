@@ -1,5 +1,5 @@
 import { Hint } from "@/components/ui/tooltip";
-import { decimal, formatActivityDate, formatBytes } from "@/lib/format";
+import { decimal, formatActivityDate, formatBytes, formatDate } from "@/lib/format";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
@@ -119,6 +119,9 @@ export function RankingPage({
         case "activity":
           result = compareNumeric(clusterLastActivity(a, hidePublic) ?? 0, clusterLastActivity(b, hidePublic) ?? 0);
           break;
+        case "added":
+          result = compareNumeric(clusterAddedDate(a) ?? 0, clusterAddedDate(b) ?? 0);
+          break;
         case "score":
           result = compareNumeric(scoreForSort(a), scoreForSort(b));
           break;
@@ -181,6 +184,14 @@ export function RankingPage({
                   <SortableHead
                     label={t("Last active")}
                     field="activity"
+                    sort={sort}
+                    onSort={sortBy}
+                    initialDirection="desc"
+                    className="whitespace-nowrap px-3"
+                  />
+                  <SortableHead
+                    label={t("Added")}
+                    field="added"
                     sort={sort}
                     onSort={sortBy}
                     initialDirection="desc"
@@ -325,6 +336,9 @@ export function RankingPage({
                         <TableCell className="whitespace-nowrap px-3 text-left text-sm text-muted-foreground tabular-nums">
                           {formatActivityDate(clusterLastActivity(cluster, hidePublic), language)}
                         </TableCell>
+                        <TableCell className="whitespace-nowrap px-3 text-left text-sm text-muted-foreground tabular-nums">
+                          {formatDate(clusterAddedDate(cluster), language)}
+                        </TableCell>
                         <TableCell
                           className="whitespace-nowrap px-3 text-left font-mono font-medium tabular-nums"
                           style={
@@ -351,7 +365,7 @@ export function RankingPage({
                       {expandable && expanded && (
                         <TableRow className="bg-muted/50 hover:bg-muted/50" data-ranking-details>
                           <TableCell
-                            colSpan={7}
+                            colSpan={8}
                             className="pl-8 pr-8"
                             id={`cluster-details-${cluster.rank}`}
                           >
@@ -377,6 +391,13 @@ function clusterLastActivity(cluster: DashboardCluster, hidePublic: boolean): nu
     .map((member) => member.last_activity)
     .filter((timestamp): timestamp is number => typeof timestamp === "number" && timestamp > 0);
   return dates.length ? Math.max(...dates) : null;
+}
+
+function clusterAddedDate(cluster: DashboardCluster): number | null {
+  const dates = (cluster.members ?? [])
+    .map((member) => member.added_on)
+    .filter((timestamp): timestamp is number => typeof timestamp === "number" && timestamp > 0);
+  return dates.length ? Math.min(...dates) : null;
 }
 
 function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
