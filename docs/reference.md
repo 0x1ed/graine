@@ -184,6 +184,25 @@ into the webhook body. Set the content type to `application/json`. Do not add it
 cross-seed filters. Check an actual acquisition to ensure Autobrr supplies a
 nonempty torrent hash; missing hashes are rejected, not inferred from names.
 
+The template also sends a broad set of non-sensitive release attributes under
+`metadata`, including audio details, artists, record labels, log/CUE availability,
+container, categories, tags, release identifiers, filter name and parsed title.
+Graine stores this metadata with each acquisition even when no current report uses it.
+Credentials and potentially secret-bearing URLs, cookies, raw torrent bytes and
+temporary file paths are deliberately excluded.
+
+The Autobrr report has separate **TV & Movies**, **Music** and **Books** views.
+Each view exposes criteria relevant to that type. Releases are classified from
+their Autobrr category, filter name and media-specific metadata; unrelated or
+unclassifiable releases are not mixed into those views. Each report measures net
+upload during the first seven days after qBittorrent adds the torrent, and only
+appears once that observation is available.
+
+When adding new Autobrr filters, make sure they have a qBittorrent action and are
+selected in Settings → Integrations. Reconnect them so Graine's webhook action is
+installed or updated with the current template. Metadata collection is prospective:
+older acquisitions cannot be enriched after the fact.
+
 ### Sonarr and Radarr (manual setup)
 
 In Settings → Connect, create a Webhook with only On Grab enabled. Use
