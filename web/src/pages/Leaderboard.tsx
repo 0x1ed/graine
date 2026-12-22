@@ -157,7 +157,7 @@ export function LeaderboardPage({
                       <div className="w-full min-w-0 truncate font-medium" title={torrent.name}>
                         {torrent.name}
                       </div>
-                      <div className="mt-1 flex max-w-[360px] items-center text-xs text-muted-foreground">
+                      <div className="mt-1 flex max-w-[360px] flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                         <TrackerLabel name={torrent.tracker} members={[torrent]} />
                         {torrent.is_deleted && <DeletedIndicator />}
                         {torrent.is_cross_seed && <CrossSeedIndicator />}

@@ -435,7 +435,7 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
                     <div className="torrent-name truncate" title={member.name}>
                       {member.name}
                     </div>
-                    <div className="torrent-meta mt-0.5 flex flex-wrap items-center text-muted-foreground">
+                    <div className="torrent-meta mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
                       <TrackerLabel name={member.tracker} members={allMembers} />
                       {member.is_cross_seed && <CrossSeedIndicator />}
                     </div>
