@@ -471,15 +471,22 @@ impl AuthRuntime {
     }
 
 
-    pub(crate) fn authenticated(&self, headers: &HeaderMap) -> bool {
+    pub(crate) fn session_identity(&self, headers: &HeaderMap) -> Option<(String, String)> {
         let mode = self.mode();
-        if mode == AuthMode::None { return true; }
+        if mode == AuthMode::None {
+            return None;
+        }
         cookie_value(headers, SESSION_COOKIE)
             .and_then(|token| self.verify_session(&token))
-            .is_some_and(|claims| {
+            .filter(|claims| {
                 claims.auth_method == mode.as_str()
                     && self.session_generation.read().map(|generation| claims.generation == *generation).unwrap_or(false)
             })
+            .map(|claims| (claims.username, claims.subject))
+    }
+
+    pub(crate) fn authenticated(&self, headers: &HeaderMap) -> bool {
+        self.mode() == AuthMode::None || self.session_identity(headers).is_some()
     }
 
     pub(crate) fn session_cookie(&self, username: &str, subject: &str, mode: AuthMode) -> Result<String> {
