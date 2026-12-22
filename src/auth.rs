@@ -21,6 +21,24 @@ const SESSION_TTL: u64 = 12 * 60 * 60;
 const OIDC_FLOW_TTL: u64 = 10 * 60;
 const PBKDF2_ITERATIONS: u32 = 310_000;
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum AuthMode {
+    Local,
+    Oidc,
+    None,
+}
+
+impl AuthMode {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::Oidc => "oidc",
+            Self::None => "none",
+        }
+    }
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct AuthConfig {
@@ -173,6 +191,7 @@ struct OidcRuntime {
 pub(crate) struct AuthRuntime {
     local: std::sync::RwLock<Option<LocalCredentials>>,
     oidc: std::sync::RwLock<Option<OidcRuntime>>,
+    mode: std::sync::RwLock<AuthMode>,
     signing_secret: Vec<u8>,
     cookie_secure: bool,
 }
@@ -195,7 +214,11 @@ struct SessionClaims {
     subject: String,
     expires_at: u64,
     token_id: String,
+    #[serde(default = "local_auth_method")]
+    auth_method: String,
 }
+
+fn local_auth_method() -> String { "local".into() }
 
 struct Discovery {
     issuer: String,
@@ -267,6 +290,14 @@ impl AuthRuntime {
             }
         };
 
+        let saved_mode = database.auth_mode()?.unwrap_or(AuthMode::Local);
+        let mode = if saved_mode == AuthMode::Oidc && oidc.is_none() {
+            AuthMode::Local
+        } else {
+            saved_mode
+        };
+        database.save_auth_mode(mode)?;
+
         let (local, initial_credentials) = if let Some((username, salt, hash)) = database.auth_credentials()? {
             (LocalCredentials::from_stored(username, salt, hash), None)
         } else {
@@ -290,25 +321,44 @@ impl AuthRuntime {
         Ok((Some(Self {
             local: std::sync::RwLock::new(Some(local)),
             oidc: std::sync::RwLock::new(oidc),
+            mode: std::sync::RwLock::new(mode),
             signing_secret,
             cookie_secure: config.cookie_secure,
         }), initial_credentials))
     }
 
+    pub(crate) fn mode(&self) -> AuthMode {
+        self.mode.read().map(|mode| *mode).unwrap_or(AuthMode::Local)
+    }
+
+    pub(crate) fn set_mode(&self, database: &crate::db::Database, mode: AuthMode) -> Result<()> {
+        if mode == AuthMode::Oidc && !self.oidc_configured() {
+            bail!("OIDC must be configured before it can be selected");
+        }
+        database.save_auth_mode(mode)?;
+        *self.mode.write().map_err(|_| anyhow::anyhow!("authentication mode lock is unavailable"))? = mode;
+        Ok(())
+    }
+
     pub(crate) fn local_enabled(&self) -> bool {
-        self.local.read().map(|local| local.is_some()).unwrap_or(false)
+        self.mode() == AuthMode::Local && self.local.read().map(|local| local.is_some()).unwrap_or(false)
     }
 
     pub(crate) fn local_username(&self) -> Option<String> {
+        if self.mode() != AuthMode::Local { return None; }
         self.local.read().ok()?.as_ref().map(|local| local.username.clone())
     }
 
-    pub(crate) fn oidc_enabled(&self) -> bool {
+    pub(crate) fn oidc_configured(&self) -> bool {
         self.oidc.read().map(|oidc| oidc.is_some()).unwrap_or(false)
     }
 
+    pub(crate) fn oidc_enabled(&self) -> bool {
+        self.mode() == AuthMode::Oidc && self.oidc_configured()
+    }
+
     pub(crate) fn oidc_auto_redirect(&self) -> bool {
-        self.oidc.read().map(|oidc| oidc.as_ref().is_some_and(|value| value.auto_redirect)).unwrap_or(false)
+        self.oidc_enabled() && self.oidc.read().map(|oidc| oidc.as_ref().is_some_and(|value| value.auto_redirect)).unwrap_or(false)
     }
 
     pub(crate) fn oidc_settings(&self) -> Option<OidcSettings> {
@@ -353,11 +403,15 @@ impl AuthRuntime {
             settings.as_ref(),
             runtime.as_ref().map(|value| value.client_secret.as_str()),
         )?;
+        if runtime.is_none() && self.mode() == AuthMode::Oidc {
+            self.set_mode(database, AuthMode::Local)?;
+        }
         *self.oidc.write().map_err(|_| anyhow::anyhow!("OIDC configuration lock is unavailable"))? = runtime;
         Ok(())
     }
 
     pub(crate) fn local_login_valid(&self, username: &str, password: &str) -> bool {
+        if self.mode() != AuthMode::Local { return false; }
         let Ok(local) = self.local.read() else { return false; };
         let Some(local) = local.as_ref() else { return false; };
         if username != local.username {
@@ -387,18 +441,21 @@ impl AuthRuntime {
 
 
     pub(crate) fn authenticated(&self, headers: &HeaderMap) -> bool {
+        let mode = self.mode();
+        if mode == AuthMode::None { return true; }
         cookie_value(headers, SESSION_COOKIE)
             .and_then(|token| self.verify_session(&token))
-            .is_some()
+            .is_some_and(|claims| claims.auth_method == mode.as_str())
     }
 
-    pub(crate) fn session_cookie(&self, username: &str, subject: &str) -> Result<String> {
+    pub(crate) fn session_cookie(&self, username: &str, subject: &str, mode: AuthMode) -> Result<String> {
         let token_id = random_token()?;
         let claims = SessionClaims {
             username: username.to_owned(),
             subject: subject.to_owned(),
             expires_at: crate::util::now_unix() + SESSION_TTL,
             token_id,
+            auth_method: mode.as_str().to_owned(),
         };
         let payload = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&claims)?);
         let key = hmac::Key::new(hmac::HMAC_SHA256, &self.signing_secret);
@@ -446,6 +503,7 @@ impl AuthRuntime {
     }
 
     pub(crate) fn begin_oidc(&self, prompt_none: bool) -> Result<(String, OidcFlow)> {
+        ensure!(self.mode() == AuthMode::Oidc, "OIDC is not the selected authentication method");
         let oidc = self.oidc.read()
             .map_err(|_| anyhow::anyhow!("OIDC configuration lock is unavailable"))?
             .clone()
