@@ -72,6 +72,8 @@ function TrackerPerformance({
   const [trackerLegendAtTop, setTrackerLegendAtTop] = useState(true);
   const [trackerLegendAtBottom, setTrackerLegendAtBottom] = useState(false);
   const trackerLegendRef = useRef<HTMLDivElement>(null);
+  const trackerChartRef = useRef<HTMLDivElement>(null);
+  const [trackerLegendIndent, setTrackerLegendIndent] = useState(0);
   const [activeTracker, setActiveTracker] = useState<string | null>(null);
   const [hiddenTrackers, setHiddenTrackers] = useState<Set<string>>(() => new Set());
   const periodData = periods[trackerPeriod] || EMPTY_PERIOD;
@@ -134,6 +136,43 @@ function TrackerPerformance({
 
     return () => observer.disconnect();
   }, [trackerPeriod, trackerMetric, availableSeries.length, updateTrackerLegend]);
+
+  useLayoutEffect(() => {
+    const chart = trackerChartRef.current;
+    if (!chart || !legendAboveChart) {
+      setTrackerLegendIndent(0);
+      return;
+    }
+    let frame = 0;
+    const updateIndent = () => {
+      const chartLeft = chart.getBoundingClientRect().left;
+      let labelTop = Number.POSITIVE_INFINITY;
+      let labelLeft = chartLeft;
+      chart.querySelectorAll(".recharts-yAxis text").forEach((tick) => {
+        const rect = tick.getBoundingClientRect();
+        if (rect.top < labelTop) {
+          labelTop = rect.top;
+          labelLeft = rect.left;
+        }
+      });
+      setTrackerLegendIndent(Math.max(0, Math.round(labelLeft - chartLeft)));
+    };
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(updateIndent);
+    };
+    schedule();
+    const observer = new ResizeObserver(schedule);
+    observer.observe(chart);
+    const mutations = new MutationObserver(schedule);
+    mutations.observe(chart, { childList: true, subtree: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      mutations.disconnect();
+    };
+  }, [legendAboveChart, trackerPeriod, trackerMetric, trackerData, availableSeries.length]);
+
   const axis = byteAxis(trackerData.flatMap((point) => availableSeries.map((name) => Number(point[name]))));
 
   return (
@@ -159,7 +198,7 @@ function TrackerPerformance({
             <EmptyState message={t("No tracker activity recorded for this period yet.")} />
           ) : (
             <>
-              <div className="tracker-chart w-full">
+              <div className="tracker-chart w-full" ref={trackerChartRef}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={trackerData} margin={{ top: 22, right: 18, left: 0, bottom: 10 }}>
                     <CartesianGrid stroke="var(--border)" strokeDasharray="3 5" vertical={false} />
@@ -213,6 +252,7 @@ function TrackerPerformance({
                   <div
                     ref={trackerLegendRef}
                     className="tracker-legend mt-3"
+                    style={legendAboveChart ? { paddingLeft: trackerLegendIndent } : undefined}
                     onScroll={(event) => updateTrackerLegend(event.currentTarget)}
                   >
                     {availableSeries.map((name) => {

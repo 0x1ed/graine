@@ -225,7 +225,7 @@ html {
     gap: 12px 24px;
     max-height: none;
     overflow: visible;
-    margin: 0 0 16px;
+    margin: 0;
     padding: 0;
     scrollbar-width: none;
   }
