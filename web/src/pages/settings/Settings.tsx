@@ -579,175 +579,175 @@ function SettingsForm({
           </div>
         </section>
         <section hidden={panel !== "Authentication"} className="space-y-4">
-          {settings.authentication.active.enabled && (
-            <Card className="p-5">
-              <SettingRow
-                label={t("Authentication method")}
-                description={t("Choose how users must authenticate to access Graine.")}
-              >
-                <Select
-                  value={settings.authentication.active.mode}
-                  onValueChange={(value) => {
-                    setAuthModeError("");
-                    if (value === "none") setConfirmNoAuth(true);
-                    else void changeAuthMode(value as AuthMode);
-                  }}
-                  disabled={savingAuthMode}
+          <Card className="p-5 space-y-5">
+            {settings.authentication.active.enabled && (
+              <div>
+                <SettingRow
+                  label={t("Authentication method")}
+                  description={t("Choose how users must authenticate to access Graine.")}
                 >
-                  <SelectTrigger aria-label={t("Authentication method")}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="local">{t("Local")}</SelectItem>
-                    <SelectItem value="oidc" disabled={!oidc.enabled}>{t("OpenID Connect")}</SelectItem>
-                    <SelectItem value="none">{t("None")}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </SettingRow>
-              {!oidc.enabled && (
-                <p className="mt-2 text-xs text-muted-foreground">{t("Configure and save OIDC below before selecting it.")}</p>
-              )}
-              {authModeError && <p role="alert" className="mt-3 text-sm text-destructive">{authModeError}</p>}
-            </Card>
-          )}
-          {settings.authentication.active.enabled && settings.authentication.active.local_enabled && (
-            <Card className="p-5">
-              <div className="mb-4">
-                <h2 className="text-sm font-semibold">{t("Local password")}</h2>
-                <p className="mt-1 text-sm text-muted-foreground">{t("Change the password used to sign in to Graine.")}</p>
-              </div>
-              <div className="grid max-w-md gap-3">
-                <label className="grid gap-1.5 text-sm font-medium">
-                  {t("Current password")}
-                  <Input type="password" autoComplete="current-password" value={currentAuthPassword} onChange={(event) => setCurrentAuthPassword(event.target.value)} />
-                </label>
-                <label className="grid gap-1.5 text-sm font-medium">
-                  {t("New password")}
-                  <Input type="password" autoComplete="new-password" value={newAuthPassword} onChange={(event) => setNewAuthPassword(event.target.value)} />
-                  <span className="text-xs font-normal text-muted-foreground">{t("At least 12 characters.")}</span>
-                </label>
-                <label className="grid gap-1.5 text-sm font-medium">
-                  {t("Confirm new password")}
-                  <Input type="password" autoComplete="new-password" value={confirmAuthPassword} onChange={(event) => setConfirmAuthPassword(event.target.value)} />
-                </label>
-                {newAuthPassword && confirmAuthPassword && newAuthPassword !== confirmAuthPassword && (
-                  <p className="text-sm text-destructive">{t("Passwords do not match.")}</p>
+                  <Select
+                    value={settings.authentication.active.mode}
+                    onValueChange={(value) => {
+                      setAuthModeError("");
+                      if (value === "none") setConfirmNoAuth(true);
+                      else void changeAuthMode(value as AuthMode);
+                    }}
+                    disabled={savingAuthMode}
+                  >
+                    <SelectTrigger aria-label={t("Authentication method")}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="local">{t("Local")}</SelectItem>
+                      <SelectItem value="oidc" disabled={!oidc.enabled}>{t("OpenID Connect")}</SelectItem>
+                      <SelectItem value="none">{t("None")}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </SettingRow>
+                {!oidc.enabled && (
+                  <p className="mt-2 text-xs text-muted-foreground">{t("Configure and save OIDC below before selecting it.")}</p>
                 )}
-                {authPasswordError && <p role="alert" className="text-sm text-destructive">{authPasswordError}</p>}
-                {authPasswordSaved && <p role="status" className="text-sm text-muted-foreground">{t("Password updated.")}</p>}
-                <div>
-                  <Button type="button" size="sm" disabled={changingAuthPassword || !currentAuthPassword || newAuthPassword.length < 12 || newAuthPassword !== confirmAuthPassword} onClick={() => void changeAuthPassword()}>
-                    {changingAuthPassword ? t("Saving…") : t("Change password")}
+                {authModeError && <p role="alert" className="mt-3 text-sm text-destructive">{authModeError}</p>}
+              </div>
+            )}
+            {settings.authentication.active.enabled && settings.authentication.active.local_enabled && (
+              <div className="border-t pt-5">
+                <h2 className="mb-1 text-sm font-semibold">{t("Local password")}</h2>
+                <p className="mb-4 text-sm text-muted-foreground">{t("Change the password used to sign in to Graine.")}</p>
+                <div className="grid max-w-md gap-3">
+                  <label className="grid gap-1.5 text-sm font-medium">
+                    {t("Current password")}
+                    <Input type="password" autoComplete="current-password" value={currentAuthPassword} onChange={(event) => setCurrentAuthPassword(event.target.value)} />
+                  </label>
+                  <label className="grid gap-1.5 text-sm font-medium">
+                    {t("New password")}
+                    <Input type="password" autoComplete="new-password" value={newAuthPassword} onChange={(event) => setNewAuthPassword(event.target.value)} />
+                    <span className="text-xs font-normal text-muted-foreground">{t("At least 12 characters.")}</span>
+                  </label>
+                  <label className="grid gap-1.5 text-sm font-medium">
+                    {t("Confirm new password")}
+                    <Input type="password" autoComplete="new-password" value={confirmAuthPassword} onChange={(event) => setConfirmAuthPassword(event.target.value)} />
+                  </label>
+                  {newAuthPassword && confirmAuthPassword && newAuthPassword !== confirmAuthPassword && (
+                    <p className="text-sm text-destructive">{t("Passwords do not match.")}</p>
+                  )}
+                  {authPasswordError && <p role="alert" className="text-sm text-destructive">{authPasswordError}</p>}
+                  {authPasswordSaved && <p role="status" className="text-sm text-muted-foreground">{t("Password updated.")}</p>}
+                  <div>
+                    <Button type="button" size="sm" disabled={changingAuthPassword || !currentAuthPassword || newAuthPassword.length < 12 || newAuthPassword !== confirmAuthPassword} onClick={() => void changeAuthPassword()}>
+                      {changingAuthPassword ? t("Saving…") : t("Change password")}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
+            {!settings.authentication.active.enabled && (
+              <p className="text-sm text-muted-foreground">{t("Authentication is disabled in config.toml.")}</p>
+            )}
+            {settings.authentication.active.mode === "oidc" || !oidc.enabled ? (
+              <div className="border-t pt-5">
+                <h2 className="mb-1 text-sm font-semibold">{t("OpenID Connect")}</h2>
+                <p className="mb-4 text-sm text-muted-foreground">{t("Configure an external identity provider for sign-in.")}</p>
+                <div className="grid max-w-xl gap-3">
+                  <label className="grid gap-1.5 text-sm font-medium">
+                    {t("Issuer URL")}
+                    <Input
+                      type="url"
+                      required
+                      value={oidcIssuer}
+                      placeholder="https://id.example.org"
+                      onChange={(event) => {
+                        setOidcIssuer(event.target.value);
+                        setOidcSaved(false);
+                      }}
+                    />
+                  </label>
+                  <label className="grid gap-1.5 text-sm font-medium">
+                    {t("Client ID")}
+                    <Input
+                      required
+                      value={oidcClientId}
+                      onChange={(event) => {
+                        setOidcClientId(event.target.value);
+                        setOidcSaved(false);
+                      }}
+                    />
+                  </label>
+                  <label className="grid gap-1.5 text-sm font-medium">
+                    {t("Client secret")}
+                    <Input
+                      type="password"
+                      autoComplete="new-password"
+                      value={oidcClientSecret}
+                      placeholder={oidc.client_secret_set ? t("Leave blank to keep the saved secret.") : ""}
+                      onChange={(event) => {
+                        setOidcClientSecret(event.target.value);
+                        setOidcSaved(false);
+                      }}
+                    />
+                    {!oidc.client_secret_set && (
+                      <span className="text-xs font-normal text-muted-foreground">{t("Required for a new OIDC configuration.")}</span>
+                    )}
+                  </label>
+                  <label className="grid gap-1.5 text-sm font-medium">
+                    {t("Redirect URL")}
+                    <Input
+                      type="url"
+                      required
+                      value={oidcRedirectUrl}
+                      placeholder="https://graine.example.org/auth/oidc/callback"
+                      onChange={(event) => {
+                        setOidcRedirectUrl(event.target.value);
+                        setOidcSaved(false);
+                      }}
+                    />
+                  </label>
+                  <label className="grid gap-1.5 text-sm font-medium">
+                    {t("Allowed subjects")}
+                    <textarea
+                      className="min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      value={oidcAllowedSubjects}
+                      placeholder={t("One subject ID per line. Leave empty to allow all provider users.")}
+                      onChange={(event) => {
+                        setOidcAllowedSubjects(event.target.value);
+                        setOidcSaved(false);
+                      }}
+                    />
+                  </label>
+                  <SettingRow
+                    label={t("Automatically redirect to OIDC")}
+                    description={t("Skip the sign-in form and go directly to your identity provider.")}
+                  >
+                    <Toggle
+                      label={t("Automatically redirect to OIDC")}
+                      hideLabel
+                      checked={oidcAutoRedirect}
+                      onChange={(value) => {
+                        setOidcAutoRedirect(value);
+                        setOidcSaved(false);
+                      }}
+                      disabled={!settings.authentication.active.enabled || savingOidc}
+                    />
+                  </SettingRow>
+                </div>
+                {!settings.authentication.active.enabled && (
+                  <p className="mt-3 text-sm text-muted-foreground">{t("Enable authentication in config.toml before configuring OIDC.")}</p>
+                )}
+                {oidcError && <p role="alert" className="mt-3 text-sm text-destructive">{oidcError}</p>}
+                {oidcSaved && <p role="status" className="mt-3 text-sm text-muted-foreground">{t("OIDC settings saved.")}</p>}
+                <div className="mt-4">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!settings.authentication.active.enabled || savingOidc || !oidcIssuer.trim() || !oidcClientId.trim() || !oidcRedirectUrl.trim() || (!oidc.client_secret_set && !oidcClientSecret.trim())}
+                    onClick={() => void saveOidc()}
+                  >
+                    {savingOidc ? t("Saving…") : t("Save OIDC settings")}
                   </Button>
                 </div>
               </div>
-            </Card>
-          )}
-          {!settings.authentication.active.enabled && (
-            <p className="px-1 text-sm text-muted-foreground">{t("Authentication is disabled in config.toml.")}</p>
-          )}
-          <Card className="p-5">
-            <div className="mb-4">
-              <h2 className="text-sm font-semibold">{t("OpenID Connect")}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">{t("Configure an external identity provider for sign-in.")}</p>
-            </div>
-            <div className="grid max-w-xl gap-3">
-                <label className="grid gap-1.5 text-sm font-medium">
-                  {t("Issuer URL")}
-                  <Input
-                    type="url"
-                    required
-                    value={oidcIssuer}
-                    placeholder="https://id.example.org"
-                    onChange={(event) => {
-                      setOidcIssuer(event.target.value);
-                      setOidcSaved(false);
-                    }}
-                  />
-                </label>
-                <label className="grid gap-1.5 text-sm font-medium">
-                  {t("Client ID")}
-                  <Input
-                    required
-                    value={oidcClientId}
-                    onChange={(event) => {
-                      setOidcClientId(event.target.value);
-                      setOidcSaved(false);
-                    }}
-                  />
-                </label>
-                <label className="grid gap-1.5 text-sm font-medium">
-                  {t("Client secret")}
-                  <Input
-                    type="password"
-                    autoComplete="new-password"
-                    value={oidcClientSecret}
-                    placeholder={oidc.client_secret_set ? t("Leave blank to keep the saved secret.") : ""}
-                    onChange={(event) => {
-                      setOidcClientSecret(event.target.value);
-                      setOidcSaved(false);
-                    }}
-                  />
-                  {!oidc.client_secret_set && (
-                    <span className="text-xs font-normal text-muted-foreground">{t("Required for a new OIDC configuration.")}</span>
-                  )}
-                </label>
-                <label className="grid gap-1.5 text-sm font-medium">
-                  {t("Redirect URL")}
-                  <Input
-                    type="url"
-                    required
-                    value={oidcRedirectUrl}
-                    placeholder="https://graine.example.org/auth/oidc/callback"
-                    onChange={(event) => {
-                      setOidcRedirectUrl(event.target.value);
-                      setOidcSaved(false);
-                    }}
-                  />
-                </label>
-                <label className="grid gap-1.5 text-sm font-medium">
-                  {t("Allowed subjects")}
-                  <textarea
-                    className="min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    value={oidcAllowedSubjects}
-                    placeholder={t("One subject ID per line. Leave empty to allow all provider users.")}
-                    onChange={(event) => {
-                      setOidcAllowedSubjects(event.target.value);
-                      setOidcSaved(false);
-                    }}
-                  />
-                </label>
-                <SettingRow
-                  label={t("Automatically redirect to OIDC")}
-                  description={t("Skip the sign-in form and go directly to your identity provider.")}
-                >
-                  <Toggle
-                    label={t("Automatically redirect to OIDC")}
-                    hideLabel
-                    checked={oidcAutoRedirect}
-                    onChange={(value) => {
-                      setOidcAutoRedirect(value);
-                      setOidcSaved(false);
-                    }}
-                    disabled={!settings.authentication.active.enabled || savingOidc}
-                  />
-                </SettingRow>
-            </div>
-            {!settings.authentication.active.enabled && (
-              <p className="text-sm text-muted-foreground">{t("Enable authentication in config.toml before configuring OIDC.")}</p>
-            )}
-            {oidcError && <p role="alert" className="mt-3 text-sm text-destructive">{oidcError}</p>}
-            {oidcSaved && <p role="status" className="mt-3 text-sm text-muted-foreground">{t("OIDC settings saved.")}</p>}
-            <div className="mt-4">
-              <Button
-                type="button"
-                size="sm"
-                disabled={!settings.authentication.active.enabled || savingOidc || !oidcIssuer.trim() || !oidcClientId.trim() || !oidcRedirectUrl.trim() || (!oidc.client_secret_set && !oidcClientSecret.trim())}
-                onClick={() => void saveOidc()}
-              >
-                {savingOidc ? t("Saving…") : t("Save OIDC settings")}
-              </Button>
-            </div>
+            ) : null}
           </Card>
           <Modal
             alert
