@@ -644,6 +644,7 @@ type AuthStatus = {
   authenticated: boolean;
   local_enabled: boolean;
   oidc_enabled: boolean;
+  oidc_auto_redirect: boolean;
 };
 
 function AuthGate() {
@@ -697,8 +698,8 @@ function AuthGate() {
   }, [language]);
 
   useEffect(() => {
-    if (!status?.enabled || status.authenticated || !status.oidc_enabled || returnedFromOidc) return;
-    window.location.replace("/auth/oidc/start?prompt=none");
+    if (!status?.enabled || status.authenticated || !status.oidc_auto_redirect || returnedFromOidc) return;
+    window.location.replace("/auth/oidc/start");
   }, [status, returnedFromOidc]);
 
   const signIn = async (event: FormEvent<HTMLFormElement>) => {
