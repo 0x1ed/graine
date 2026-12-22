@@ -579,6 +579,37 @@ function SettingsForm({
           </div>
         </section>
         <section hidden={panel !== "Authentication"} className="space-y-4">
+          {settings.authentication.active.enabled && (
+            <Card className="p-5">
+              <SettingRow
+                label={t("Authentication method")}
+                description={t("Choose how users must authenticate to access Graine.")}
+              >
+                <Select
+                  value={settings.authentication.active.mode}
+                  onValueChange={(value) => {
+                    setAuthModeError("");
+                    if (value === "none") setConfirmNoAuth(true);
+                    else void changeAuthMode(value as AuthMode);
+                  }}
+                  disabled={savingAuthMode}
+                >
+                  <SelectTrigger aria-label={t("Authentication method")}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="local">{t("Local")}</SelectItem>
+                    <SelectItem value="oidc" disabled={!oidc.enabled}>{t("OpenID Connect")}</SelectItem>
+                    <SelectItem value="none">{t("None")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </SettingRow>
+              {!oidc.enabled && (
+                <p className="mt-2 text-xs text-muted-foreground">{t("Configure and save OIDC below before selecting it.")}</p>
+              )}
+              {authModeError && <p role="alert" className="mt-3 text-sm text-destructive">{authModeError}</p>}
+            </Card>
+          )}
           {settings.authentication.active.enabled && settings.authentication.active.local_enabled && (
             <Card className="p-5">
               <div className="mb-4">
@@ -718,6 +749,29 @@ function SettingsForm({
               </Button>
             </div>
           </Card>
+          <Modal
+            alert
+            open={confirmNoAuth}
+            onClose={() => setConfirmNoAuth(false)}
+            title={t("Disable authentication?")}
+            description={t("Anyone who can reach Graine will be able to access the dashboard, change settings and trigger torrent deletions.")}
+          >
+            <div className="flex justify-end gap-2">
+              <AlertCancel asChild>
+                <Button variant="outline">{t("Cancel")}</Button>
+              </AlertCancel>
+              <Button
+                variant="destructive"
+                disabled={savingAuthMode}
+                onClick={() => {
+                  setConfirmNoAuth(false);
+                  void changeAuthMode("none");
+                }}
+              >
+                {t("Disable authentication")}
+              </Button>
+            </div>
+          </Modal>
           {showLogout && (
             <div className="flex justify-start">
               <Button
