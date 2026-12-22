@@ -5,6 +5,21 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) struct ReportFilter {
     criterion: Option<Criterion>,
     tracker: Option<String>,
+    media: Option<Media>,
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum Media {
+    TvMovies,
+    Music,
+    Books,
+}
+
+impl Default for Media {
+    fn default() -> Self {
+        Self::TvMovies
+    }
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -22,6 +37,99 @@ enum Criterion {
     Year,
     Seeders,
     Leechers,
+    Container,
+    Bonus,
+    Other,
+    Region,
+    Group,
+    Proper,
+    Repack,
+    Artists,
+    Audio,
+    AudioFormat,
+    AudioChannels,
+    Bitrate,
+    RecordLabel,
+    LogScore,
+    HasCue,
+    HasLog,
+    ReleaseTags,
+    Tags,
+    Categories,
+}
+
+fn metadata_label(release: &Release, key: &str) -> Option<String> {
+    let value = release.metadata.get(key)?;
+    let value = match value {
+        Value::Null => return None,
+        Value::String(value) => value.clone(),
+        Value::Number(value) => value.to_string(),
+        Value::Bool(value) => if *value { "Yes".into() } else { "No".into() },
+        Value::Array(values) => values.iter().filter_map(|value| match value {
+            Value::String(value) if !value.trim().is_empty() => Some(value.trim().to_owned()),
+            Value::Number(value) => Some(value.to_string()),
+            _ => None,
+        }).collect::<Vec<_>>().join(" / "),
+        Value::Object(_) => return None,
+    };
+    let value = value.trim().to_owned();
+    (!value.is_empty() && value != "—").then_some(value)
+}
+
+fn metadata_number(release: &Release, key: &str) -> Option<u64> {
+    let value = release.metadata.get(key)?;
+    value.as_u64().or_else(|| {
+        value.as_str().and_then(|value| {
+            value.trim().chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse().ok()
+        })
+    })
+}
+
+fn metadata_true(release: &Release, key: &str) -> bool {
+    release.metadata.get(key).and_then(Value::as_bool) == Some(true)
+}
+
+fn classify_media(release: &Release) -> Option<Media> {
+    let category = metadata_label(release, "categories").unwrap_or_default();
+    let filter_name = metadata_label(release, "filter_name").unwrap_or_default();
+    let tags = metadata_label(release, "tags").unwrap_or_default();
+    let release_tags = metadata_label(release, "release_tags").unwrap_or_default();
+    let descriptors = format!(
+        "{} {} {} {} {}",
+        release.category, release.media_type, category, filter_name, tags
+    ).to_ascii_lowercase();
+
+    if ["book", "ebook", "e-book", "audiobook", "audio book", "readarr", "light novel"]
+        .iter().any(|term| descriptors.contains(term))
+    {
+        return Some(Media::Books);
+    }
+
+    let music_metadata = ["artists", "record_label", "log_score"]
+        .iter().any(|key| metadata_label(release, key).is_some())
+        || metadata_true(release, "has_cue")
+        || metadata_true(release, "has_log");
+    if descriptors.contains("music")
+        || descriptors.contains("lidarr")
+        || music_metadata
+        || release_tags.to_ascii_lowercase().contains("music")
+    {
+        return Some(Media::Music);
+    }
+
+    let video_metadata = [
+        !release.resolution.trim().is_empty(),
+        !release.source.trim().is_empty(),
+        !release.codec.trim().is_empty(),
+        !release.hdr.trim().is_empty(),
+        !release.media_type.trim().is_empty(),
+        metadata_label(release, "meta_imdb").is_some(),
+        metadata_label(release, "meta_tmdb").is_some(),
+        metadata_label(release, "meta_tvdb").is_some(),
+    ].into_iter().any(|present| present);
+    let video_category = ["movie", "movies", "film", "television", "tv", "episode", "season", "series", "anime"]
+        .iter().any(|term| descriptors.contains(term));
+    (video_metadata || video_category).then_some(Media::TvMovies)
 }
 
 fn bucket(n: u64, edges: [u64; 3], unit: &str) -> String {
@@ -52,6 +160,8 @@ impl Criterion {
                 };
                 PEER_EDGES.partition_point(|edge| *edge <= count.unwrap_or_default()) as u64
             }
+            Self::LogScore => metadata_number(release, "log_score").unwrap_or_default(),
+            Self::Bitrate => metadata_number(release, "bitrate").unwrap_or_default(),
             _ => 0,
         }
     }
@@ -83,6 +193,25 @@ impl Criterion {
             MediaType => &release.media_type,
             Language => &release.language,
             Category => &release.category,
+            Container => return metadata_label(release, "container"),
+            Bonus => return metadata_label(release, "bonus"),
+            Other => return metadata_label(release, "other"),
+            Region => return metadata_label(release, "region"),
+            Group => return metadata_label(release, "group"),
+            Proper => return metadata_label(release, "proper"),
+            Repack => return metadata_label(release, "repack"),
+            Artists => return metadata_label(release, "artists"),
+            Audio => return metadata_label(release, "audio"),
+            AudioFormat => return metadata_label(release, "audio_format"),
+            AudioChannels => return metadata_label(release, "audio_channels"),
+            Bitrate => return metadata_label(release, "bitrate"),
+            RecordLabel => return metadata_label(release, "record_label"),
+            LogScore => return metadata_label(release, "log_score"),
+            HasCue => return metadata_label(release, "has_cue"),
+            HasLog => return metadata_label(release, "has_log"),
+            ReleaseTags => return metadata_label(release, "release_tags"),
+            Tags => return metadata_label(release, "tags"),
+            Categories => return metadata_label(release, "categories"),
         }
         .trim();
         (!text.is_empty() && text != "—").then(|| text.to_owned())
@@ -135,10 +264,14 @@ pub(crate) fn report(cfg: &Config, db: &Database, filter: ReportFilter) -> Resul
     let mut groups = BTreeMap::<(u64, String), Vec<i64>>::new();
     let mut trackers = BTreeSet::new();
     let mut acquisitions = Vec::new();
+    let media = filter.media.unwrap_or_default();
     for record in db.load_acquisitions()? {
         let (Some(tracker), Some(mut release)) = (record.tracker, record.release) else {
             continue;
         };
+        if classify_media(&release) != Some(media) {
+            continue;
+        }
         let tracker = analytics
             .torrents
             .get(&record.hash)
@@ -183,7 +316,7 @@ pub(crate) fn report(cfg: &Config, db: &Database, filter: ReportFilter) -> Resul
         .collect();
     if !matches!(
         filter.criterion,
-        Some(Criterion::Size | Criterion::Seeders | Criterion::Leechers | Criterion::Year)
+        Some(Criterion::Size | Criterion::Seeders | Criterion::Leechers | Criterion::Year | Criterion::LogScore | Criterion::Bitrate)
     ) {
         rows.sort_by(|a, b| b.trimmed.total_cmp(&a.trimmed).then(b.count.cmp(&a.count)));
     }
@@ -193,6 +326,35 @@ pub(crate) fn report(cfg: &Config, db: &Database, filter: ReportFilter) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn classifies_books_music_and_video_releases() {
+        let mut release = Release::default();
+        release.category = "Movies".into();
+        release.resolution = "1080p".into();
+        assert_eq!(classify_media(&release), Some(Media::TvMovies));
+
+        release.category = "eBook".into();
+        release.resolution.clear();
+        assert_eq!(classify_media(&release), Some(Media::Books));
+
+        release.category = "Music".into();
+        assert_eq!(classify_media(&release), Some(Media::Music));
+
+        release.category = "AudioBook".into();
+        assert_eq!(classify_media(&release), Some(Media::Books));
+    }
+
+    #[test]
+    fn metadata_criteria_read_values_without_typed_fields() {
+        let mut release = Release::default();
+        release.metadata.insert("container".into(), json!("mkv"));
+        release.metadata.insert("audio".into(), json!(["FLAC", "DTS"]));
+        release.metadata.insert("has_cue".into(), json!(false));
+        assert_eq!(Criterion::Container.label(&release).as_deref(), Some("mkv"));
+        assert_eq!(Criterion::Audio.label(&release).as_deref(), Some("FLAC / DTS"));
+        assert_eq!(Criterion::HasCue.label(&release).as_deref(), Some("No"));
+    }
+
     #[test]
     fn trims_both_tails_but_retains_range() {
         let mut v = vec![5; 18];
