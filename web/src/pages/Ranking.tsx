@@ -91,7 +91,7 @@ export function RankingPage({
           );
         }
         if (tagFilter === "crossseed") {
-          return cluster.cross_seed_count > 0 && cluster.torrent_count > 1;
+          return cluster.cross_seed_count > 0;
         }
         if (tagFilter === "grace") {
           return cluster.status === "GRACE";
@@ -137,7 +137,7 @@ export function RankingPage({
     <section className="space-y-3">
       <div className="space-y-3">
         <h2 className="inline-block text-lg font-semibold tracking-tight">{t("Ranking")}</h2>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <Filter
             label={t("Tag")}
             value={tagFilter}
@@ -320,6 +320,7 @@ export function RankingPage({
                                 </span>
                               </Hint>
                             )}
+                            {!expandable && cluster.cross_seed_count > 0 && <CrossSeedIndicator />}
                           </div>
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 text-left text-sm text-muted-foreground">
