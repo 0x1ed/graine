@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 export type SortDirection = "asc" | "desc";
 export type SortState<Key extends string> = { key: Key; direction: SortDirection; stage: 1 | 2 };
 export type RankingSortKey = "rank" | "name" | "category" | "activity" | "added" | "score" | "cost" | "uploaded";
-export type LeaderboardSortKey = "rank" | "name" | "category" | "activity" | "net";
+export type LeaderboardSortKey = "rank" | "name" | "category" | "activity" | "added" | "net";
 
 // Avoid subtracting infinities when comparing clusters with zero removable cost.
 export function compareNumeric(a: number, b: number): number {

@@ -424,9 +424,10 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
 
   return members.length ? (
     <div className="overflow-x-auto">
-      <table className="cluster-details-table w-full min-w-[540px] table-fixed border-collapse">
+      <table className="cluster-details-table w-full min-w-[640px] table-fixed border-collapse">
         <colgroup>
           <col />
+          <col style={{ width: "104px" }} />
           <col style={{ width: "104px" }} />
           <col style={{ width: "92px" }} />
           <col style={{ width: "124px" }} />
@@ -435,6 +436,7 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
           <tr className="border-b border-border/60 text-xs text-muted-foreground">
             <th>{t("Torrent")}</th>
             <th className="text-left">{t("Last active")}</th>
+            <th className="text-left">{t("Added")}</th>
             <th className="text-left">{t("Uploaded")}</th>
             <th className="text-left">{t("Score share")}</th>
           </tr>
@@ -472,6 +474,9 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
                 </td>
                 <td className="metric whitespace-nowrap text-left tabular-nums text-muted-foreground">
                   {formatActivityDate(member.last_activity, language)}
+                </td>
+                <td className="metric whitespace-nowrap text-left tabular-nums text-muted-foreground">
+                  {formatActivityDate(member.added_on, language)}
                 </td>
                 <td className="metric whitespace-nowrap text-left font-mono tabular-nums">
                   {formatBytes(member.uploaded_bytes)}

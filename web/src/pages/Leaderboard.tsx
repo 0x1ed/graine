@@ -66,6 +66,9 @@ export function LeaderboardPage({
         case "activity":
           result = compareNumeric(a.torrent.timestamp, b.torrent.timestamp);
           break;
+        case "added":
+          result = compareNumeric(a.torrent.added_on ?? 0, b.torrent.added_on ?? 0);
+          break;
         case "net":
           result = compareNumeric(
             a.torrent.net_bytes ?? netUpload(a.torrent.uploaded_bytes, a.torrent.downloaded_bytes),
@@ -121,6 +124,14 @@ export function LeaderboardPage({
                   className="whitespace-nowrap px-3"
                 />
                 <SortableHead
+                  label={t("Added")}
+                  field="added"
+                  sort={sort}
+                  onSort={sortBy}
+                  initialDirection="desc"
+                  className="whitespace-nowrap px-3"
+                />
+                <SortableHead
                   label={t("Net upload")}
                   field="net"
                   sort={sort}
@@ -168,6 +179,9 @@ export function LeaderboardPage({
                     </TableCell>
                     <TableCell className="whitespace-nowrap px-3 text-left text-sm text-muted-foreground tabular-nums">
                       {formatActivityDate(torrent.timestamp, language)}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap px-3 text-left text-sm text-muted-foreground tabular-nums">
+                      {formatActivityDate(torrent.added_on, language)}
                     </TableCell>
                     <TableCell
                       className={`whitespace-nowrap px-3 text-left font-mono tabular-nums ${net >= 0 ? "text-primary" : "text-destructive"}`}

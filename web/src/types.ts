@@ -73,6 +73,7 @@ export type LeaderboardEntry = {
   category: string;
   is_cross_seed: boolean;
   is_deleted?: boolean;
+  added_on?: number;
   uploaded_bytes: number;
   downloaded_bytes: number;
   net_bytes?: number;
