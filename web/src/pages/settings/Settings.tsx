@@ -8,7 +8,7 @@ import { Hint } from "@/components/ui/tooltip";
 import { formatDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
 import { Check, Film, HardDrive, LogOut, Sprout, Monitor, Moon, RadioTower, RotateCcw, Sun } from "lucide-react";
-import { useEffect, useContext, useState } from "react";
+import { useEffect, useContext, useRef, useState } from "react";
 
 import {
   Appearance,
@@ -171,6 +171,7 @@ function SettingsForm({
   const [savingAuthMode, setSavingAuthMode] = useState(false);
   const [authModeError, setAuthModeError] = useState("");
   const [confirmNoAuth, setConfirmNoAuth] = useState(false);
+  const keepNoAuthSelection = useRef(false);
   const [authModeSelection, setAuthModeSelection] = useState<AuthMode>(settings.authentication.active.mode);
 
   useEffect(() => {
@@ -367,19 +368,24 @@ function SettingsForm({
     setOidcError("");
     setSavingAuthMode(true);
     setSavingOidc(saveOidcConfig);
+    let oidcConfigSaved = false;
     try {
-      if (saveOidcConfig) await saveOidc();
+      if (saveOidcConfig) {
+        await saveOidc();
+        oidcConfigSaved = true;
+      }
       if (authModeChanged) {
         const result = await saveAuthMode(authModeSelection);
         onAuthModeChanged(result);
         if (result.authenticated) await reload();
-      } else {
+      } else if (oidcConfigSaved) {
         await reload();
       }
       setOidcSaved(saveOidcConfig);
     } catch (reason) {
+      if (oidcConfigSaved) await reload();
       const message = reason instanceof Error ? reason.message : t("Could not save authentication settings.");
-      if (saveOidcConfig && !oidc.enabled) setOidcError(message);
+      if (saveOidcConfig && !oidcConfigSaved) setOidcError(message);
       else setAuthModeError(message);
     } finally {
       setSavingAuthMode(false);
@@ -780,7 +786,10 @@ function SettingsForm({
             open={confirmNoAuth}
             onClose={() => {
               setConfirmNoAuth(false);
-              setAuthModeSelection(settings.authentication.active.mode);
+              if (!keepNoAuthSelection.current) {
+                setAuthModeSelection(settings.authentication.active.mode);
+              }
+              keepNoAuthSelection.current = false;
             }}
             title={t("Disable authentication?")}
             description={t("Anyone who can reach Graine will be able to access the dashboard, change settings and trigger torrent deletions.")}
@@ -792,7 +801,10 @@ function SettingsForm({
               <Button
                 variant="destructive"
                 disabled={savingAuthMode}
-                onClick={() => setConfirmNoAuth(false)}
+                onClick={() => {
+                  keepNoAuthSelection.current = true;
+                  setConfirmNoAuth(false);
+                }}
               >
                 {t("Disable authentication")}
               </Button>
