@@ -417,42 +417,44 @@ function Dashboard({ showLogout = false }: { showLogout?: boolean }) {
                                 </Button>
                               ))}
                             </nav>
-                            {run && (
-                              <button
-                                className="usage"
-                                onClick={() => {
-                                  close();
-                                  navigate("storage");
-                                }}
-                              >
-                                <div>
-                                  <HardDrive size={15} />
-                                  {t("Disk used")} <b>{formatPercent(run.disk_used_percent)}</b>
-                                </div>
-                                <i>
-                                  <em style={{ width: run.disk_used_percent + "%" }} />
-                                  <u style={{ left: run.high_watermark_percent + "%" }} />
-                                </i>
-                                {formatBytes(run.disk_used_bytes)} / {formatBytes(run.disk_total_bytes)}
-                              </button>
-                            )}
-                            {showLogout && (
-                              <div className="mt-auto border-t pt-3">
-                                <Button
-                                  variant="ghost"
-                                  className="w-full justify-start gap-3 text-muted-foreground"
+                            <div className="mt-auto">
+                              {run && (
+                                <button
+                                  className="usage"
                                   onClick={() => {
                                     close();
-                                    void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
-                                      window.location.replace("/");
-                                    });
+                                    navigate("storage");
                                   }}
                                 >
-                                  <LogOut size={16} />
-                                  {t("Sign out")}
-                                </Button>
-                              </div>
-                            )}
+                                  <div>
+                                    <HardDrive size={15} />
+                                    {t("Disk used")} <b>{formatPercent(run.disk_used_percent)}</b>
+                                  </div>
+                                  <i>
+                                    <em style={{ width: run.disk_used_percent + "%" }} />
+                                    <u style={{ left: run.high_watermark_percent + "%" }} />
+                                  </i>
+                                  {formatBytes(run.disk_used_bytes)} / {formatBytes(run.disk_total_bytes)}
+                                </button>
+                              )}
+                              {showLogout && (
+                                <div className="border-t pt-3">
+                                  <Button
+                                    variant="ghost"
+                                    className="w-full justify-start gap-3 text-muted-foreground hover:text-destructive"
+                                    onClick={() => {
+                                      close();
+                                      void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
+                                        window.location.replace("/");
+                                      });
+                                    }}
+                                  >
+                                    <LogOut size={16} />
+                                    {t("Sign out")}
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
                           </>
                         )}
                       </Sidebar>
