@@ -95,8 +95,8 @@ fn classify_media(release: &Release) -> Option<Media> {
     let tags = metadata_label(release, "tags").unwrap_or_default();
     let release_tags = metadata_label(release, "release_tags").unwrap_or_default();
     let descriptors = format!(
-        "{} {} {} {} {}",
-        release.category, release.media_type, category, filter_name, tags
+        "{} {} {} {} {} {}",
+        release.category, release.media_type, category, filter_name, tags, release_tags
     ).to_ascii_lowercase();
 
     if ["book", "ebook", "e-book", "audiobook", "audio book", "readarr", "light novel"]
@@ -111,6 +111,8 @@ fn classify_media(release: &Release) -> Option<Media> {
         || metadata_true(release, "has_log");
     if descriptors.contains("music")
         || descriptors.contains("lidarr")
+        || descriptors.contains("audio")
+        || descriptors.contains("album")
         || music_metadata
         || release_tags.to_ascii_lowercase().contains("music")
     {
