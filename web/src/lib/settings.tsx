@@ -78,6 +78,7 @@ export type AuthSettingsStatus = {
     issuer_url: string;
     client_id: string;
     redirect_url: string;
+    auto_redirect: boolean;
     allowed_subjects: string[];
     client_secret_set: boolean;
   };
