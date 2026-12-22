@@ -135,10 +135,8 @@ export function RankingPage({
 
   return (
     <section className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="inline-block text-lg font-semibold tracking-tight">{t("Ranking")}</h2>
-        </div>
+      <div className="space-y-3">
+        <h2 className="inline-block text-lg font-semibold tracking-tight">{t("Ranking")}</h2>
         <div className="flex flex-wrap items-center gap-3">
           <Filter
             label={t("Tag")}
