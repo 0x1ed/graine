@@ -930,6 +930,9 @@ mod tests {
 
         assert!(!auth.oidc_auto_redirect());
         auth.configure_oidc(&database, Some(settings.clone()), Some("client-secret".into())).unwrap();
+        assert!(auth.oidc_configured());
+        assert!(!auth.oidc_enabled());
+        auth.set_mode(&database, AuthMode::Oidc).unwrap();
         assert!(auth.oidc_enabled());
         assert_eq!(auth.oidc_settings().unwrap().issuer_url, settings.issuer_url);
         assert!(auth.oidc_secret_set());
@@ -943,12 +946,16 @@ mod tests {
         assert_eq!(database.auth_oidc_client_secret().unwrap().as_deref(), Some("client-secret"));
 
         reloaded.configure_oidc(&database, None, None).unwrap();
+        assert_eq!(reloaded.mode(), AuthMode::Local);
+        assert!(!reloaded.oidc_configured());
         assert!(!reloaded.oidc_enabled());
         assert!(!reloaded.oidc_auto_redirect());
         assert!(database.auth_oidc_client_secret().unwrap().is_none());
 
         let (reloaded, _) = AuthRuntime::load(&AuthConfig::default(), &database).unwrap();
-        assert!(!reloaded.unwrap().oidc_enabled());
+        let reloaded = reloaded.unwrap();
+        assert_eq!(reloaded.mode(), AuthMode::Local);
+        assert!(!reloaded.oidc_enabled());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
