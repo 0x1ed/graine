@@ -645,8 +645,7 @@ function SettingsForm({
             {!settings.authentication.active.enabled && (
               <p className="text-sm text-muted-foreground">{t("Authentication is disabled in config.toml.")}</p>
             )}
-            {settings.authentication.active.mode === "oidc" || !oidc.enabled ? (
-              <div className="border-t pt-5">
+            <div className="border-t pt-5">
                 <h2 className="mb-1 text-sm font-semibold">{t("OpenID Connect")}</h2>
                 <p className="mb-4 text-sm text-muted-foreground">{t("Configure an external identity provider for sign-in.")}</p>
                 <div className="grid max-w-xl gap-3">
@@ -746,8 +745,7 @@ function SettingsForm({
                     {savingOidc ? t("Saving…") : t("Save OIDC settings")}
                   </Button>
                 </div>
-              </div>
-            ) : null}
+            </div>
           </Card>
           <Modal
             alert
