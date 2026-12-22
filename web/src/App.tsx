@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Sidebar } from "@/components/ui/sidebar";
 import { Modal, AlertCancel } from "@/components/ui/dialog";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { formatBytes, formatDate, formatPercent } from "@/lib/format";
+import { formatActivityDate, formatBytes, formatPercent } from "@/lib/format";
 import { LanguageContext, initialLanguage, translate, type Language } from "@/lib/i18n";
 import type { DashboardData, PeriodKey, TrackerMetric } from "@/types";
 import {
@@ -401,7 +401,7 @@ function Dashboard({
             ),
           }
         : null;
-  const lastRun = run ? `${t("Last execution")} ${formatDate(run.timestamp, language)}` : t("No runs yet");
+  const lastRun = run ? `${t("Last execution")} ${formatActivityDate(run.timestamp, language)}` : t("No runs yet");
 
   return (
     <LanguageContext.Provider value={language}>
@@ -478,7 +478,7 @@ function Dashboard({
                       <div className="text-right text-xs text-muted-foreground">
                         <div>{t(isRunning ? "Management running" : "Last execution")}</div>
                         <div className="font-medium tabular-nums text-foreground">
-                          {run ? formatDate(run.timestamp, language) : "—"}
+                          {run ? formatActivityDate(run.timestamp, language) : "—"}
                         </div>
                       </div>
                       <Button
