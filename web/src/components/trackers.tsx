@@ -22,7 +22,7 @@ export function CrossSeedIndicator() {
     <Hint label={label}>
       <span
         tabIndex={0}
-        className="ml-2 inline-flex shrink-0 items-center text-muted-foreground"
+        className="inline-flex shrink-0 items-center text-muted-foreground"
         aria-label={label}
       >
         <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -37,7 +37,7 @@ export function DeletedIndicator() {
     <Hint label={label}>
       <span
         tabIndex={0}
-        className="ml-2 inline-flex shrink-0 items-center text-muted-foreground"
+        className="inline-flex shrink-0 items-center text-muted-foreground"
         aria-label={label}
       >
         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
