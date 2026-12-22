@@ -122,7 +122,6 @@ function SettingsForm({
   trackers,
   trackerError,
   reload,
-  showLogout,
   onAuthModeChanged,
 }: {
   settings: SettingsData;
@@ -131,7 +130,6 @@ function SettingsForm({
   trackers: TrackerSettingsData | null;
   trackerError: string;
   reload: () => Promise<void>;
-  showLogout: boolean;
   onAuthModeChanged: (status: AuthModeUpdate) => void;
 }) {
   const language = useLanguage();
