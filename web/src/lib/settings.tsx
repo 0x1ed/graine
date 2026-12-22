@@ -73,7 +73,14 @@ export const ConnectionContext = createContext<{
 
 export type AuthSettingsStatus = {
   active: { enabled: boolean; local_enabled: boolean; oidc_enabled: boolean };
-  oidc_configured: boolean;
+  oidc: {
+    enabled: boolean;
+    issuer_url: string;
+    client_id: string;
+    redirect_url: string;
+    allowed_subjects: string[];
+    client_secret_set: boolean;
+  };
 };
 export type SettingsData = {
   integrations: Record<IntegrationName, IntegrationConfig>;
