@@ -9,6 +9,7 @@ import { ChevronDown, Gift, Hourglass, Search } from "lucide-react";
 import { Fragment, useContext, useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/EmptyState";
+import { Filter } from "@/components/Filter";
 import {
   RankingSortKey,
   SortDirection,
@@ -18,6 +19,16 @@ import {
   nextSort,
 } from "@/components/sorting";
 import { CrossSeedIndicator, TrackerContext, TrackerLabel, displayCategory, isPublic } from "@/components/trackers";
+
+type TagFilter = "all" | "freeleech" | "crossseed" | "grace";
+
+const TAG_FILTER_OPTIONS: [TagFilter, string][] = [
+  ["all", "All"],
+  ["freeleech", "Freeleech"],
+  ["crossseed", "Cross-seed"],
+  ["grace", "Grace"],
+];
+
 export function RankingPage({
   rows,
   search,
@@ -31,6 +42,7 @@ export function RankingPage({
   const t = (key: string) => translate(language, key);
   const { hidePublic } = useContext(TrackerContext);
 
+  const [tagFilter, setTagFilter] = useState<TagFilter>("all");
   const [expandedCluster, setExpandedCluster] = useState<string | null>(null);
   // Keep the same rank numbers as the original score-ordered table after changing display sort.
   const displayRanks = useMemo(
@@ -72,6 +84,20 @@ export function RankingPage({
       .filter(
         (cluster) => !hidePublic || !cluster.tracker_hosts.length || !cluster.tracker_hosts.every(isPublic),
       )
+      .filter((cluster) => {
+        if (tagFilter === "freeleech") {
+          return (cluster.members ?? []).some(
+            (member) => (member.freeleech_percent ?? 0) > 0,
+          );
+        }
+        if (tagFilter === "crossseed") {
+          return cluster.cross_seed_count > 0;
+        }
+        if (tagFilter === "grace") {
+          return cluster.status === "GRACE";
+        }
+        return true;
+      })
       .filter((cluster) =>
         [cluster.name, cluster.category, cluster.tracker_hosts.join(" "), cluster.torrent_names.join(" ")]
           .join(" ")
@@ -105,7 +131,7 @@ export function RankingPage({
       }
       return (effectiveSort.direction === "asc" ? result : -result) || a.rank - b.rank;
     });
-  }, [rows, search, effectiveSort.key, effectiveSort.direction, language, displayRanks, hidePublic]);
+  }, [rows, search, tagFilter, effectiveSort.key, effectiveSort.direction, language, displayRanks, hidePublic]);
 
   return (
     <section className="space-y-3">
@@ -113,15 +139,23 @@ export function RankingPage({
         <div>
           <h2 className="inline-block text-lg font-semibold tracking-tight">{t("Ranking")}</h2>
         </div>
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(event) => onSearch(event.target.value)}
-            placeholder={t("Search torrent, tracker or category…")}
-            aria-label={t("Search ranking")}
-            className="h-9 w-[min(320px,80vw)] rounded-md border border-input bg-background pl-9 pr-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        <div className="flex flex-wrap items-center gap-3">
+          <Filter
+            label={t("Tag")}
+            value={tagFilter}
+            onChange={setTagFilter}
+            options={TAG_FILTER_OPTIONS.map(([value, label]) => [value, t(label)])}
           />
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(event) => onSearch(event.target.value)}
+              placeholder={t("Search torrent, tracker or category…")}
+              aria-label={t("Search ranking")}
+              className="h-9 w-[min(320px,80vw)] rounded-md border border-input bg-background pl-9 pr-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          </div>
         </div>
       </div>
 

@@ -282,6 +282,7 @@ const french: Record<string, string> = {
   "Clusters ranked by score.": "Classement des groupes établi selon leur score.",
   "Search torrent, tracker or category…": "Rechercher un torrent, un tracker ou une catégorie…",
   "Search ranking": "Rechercher dans le classement",
+  "Tag": "Tag",
   "No matching clusters.": "Aucun groupe correspondant.",
   "Cluster / torrents": "Groupe / torrents",
   "Category": "Catégorie",
