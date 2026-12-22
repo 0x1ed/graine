@@ -202,6 +202,8 @@ html {
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 
+  }
+
   & .performance.tracker-legend-top {
     display: flex;
     flex-direction: column;
@@ -236,7 +238,6 @@ html {
   }
   & .performance.tracker-legend-top .tracker-legend-cue {
     display: none;
-  }
   }
 }
 @media (min-width: 900px) {
