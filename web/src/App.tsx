@@ -14,6 +14,7 @@ import {
   HardDrive,
   History,
   Info,
+  LogOut,
   Sprout,
   RadioTower,
   RefreshCw,
@@ -485,6 +486,21 @@ function Dashboard({
                       >
                         <RefreshCw className={`h-4 w-4 ${isRunning || refreshing ? "animate-spin" : ""}`} />
                       </Button>
+                      {showLogout && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
+                              window.location.replace("/");
+                            });
+                          }}
+                        >
+                          <LogOut />
+                          {t("Sign out")}
+                        </Button>
+                      )}
                     </div>
                   </header>
 
@@ -616,7 +632,6 @@ function Dashboard({
                         reload={async () => {
                           await Promise.all([loadTrackers(), loadDashboard(), loadSettings()]);
                         }}
-                        showLogout={showLogout}
                         onAuthModeChanged={onAuthModeChanged}
                       />
                     </>
