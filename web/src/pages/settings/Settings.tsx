@@ -695,11 +695,11 @@ function SettingsForm({
             )}
           </Card>
           {showLogout && (
-            <div className="flex justify-end border-t pt-4">
+            <div className="flex justify-start">
               <Button
                 type="button"
                 variant="ghost"
-                className="text-muted-foreground hover:text-destructive"
+                className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                 onClick={() => {
                   void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
                     window.location.replace("/");
