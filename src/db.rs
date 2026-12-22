@@ -72,6 +72,16 @@ impl Database {
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS auth_users (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                username TEXT NOT NULL,
+                salt BLOB NOT NULL,
+                password_hash BLOB NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS auth_secrets (
+                key TEXT PRIMARY KEY,
+                value BLOB NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS app_state (
                 key TEXT PRIMARY KEY,
                 json TEXT NOT NULL
@@ -664,6 +674,88 @@ impl Database {
         Ok(self.connect()?.query_row(
             "SELECT value FROM metadata WHERE key = 'qbittorrent_password'", [], |row| row.get(0),
         ).optional()?)
+    }
+
+    pub(crate) fn clear_auth_config(&self) -> Result<()> {
+        self.connect()?.execute("DELETE FROM metadata WHERE key = 'auth_config'", [])?;
+        Ok(())
+    }
+
+    pub(crate) fn auth_oidc_override(&self) -> Result<Option<Option<crate::auth::OidcSettings>>> {
+        let connection = self.connect()?;
+        let value: Option<String> = connection.query_row(
+            "SELECT value FROM metadata WHERE key = 'auth_oidc_config'",
+            [],
+            |row| row.get(0),
+        ).optional()?;
+        let Some(value) = value else { return Ok(None); };
+        Ok(Some(serde_json::from_str(&value)?))
+    }
+
+    pub(crate) fn auth_oidc_client_secret(&self) -> Result<Option<String>> {
+        let secret: Option<Vec<u8>> = self.connect()?.query_row(
+            "SELECT value FROM auth_secrets WHERE key = 'oidc_client_secret'",
+            [],
+            |row| row.get(0),
+        ).optional()?;
+        secret.map(String::from_utf8).transpose().map_err(Into::into)
+    }
+
+    pub(crate) fn save_auth_oidc_override(
+        &self,
+        settings: Option<&crate::auth::OidcSettings>,
+        client_secret: Option<&str>,
+    ) -> Result<()> {
+        let value = serde_json::to_string(&settings)?;
+        let mut connection = self.connect()?;
+        let transaction = connection.transaction()?;
+        transaction.execute(
+            "INSERT INTO metadata(key, value) VALUES ('auth_oidc_config', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [value],
+        )?;
+        if let Some(secret) = client_secret {
+            transaction.execute(
+                "INSERT INTO auth_secrets(key, value) VALUES ('oidc_client_secret', ?1)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                [secret.as_bytes()],
+            )?;
+        } else {
+            transaction.execute("DELETE FROM auth_secrets WHERE key = 'oidc_client_secret'", [])?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub(crate) fn auth_credentials(&self) -> Result<Option<(String, Vec<u8>, Vec<u8>)>> {
+        Ok(self.connect()?.query_row(
+            "SELECT username, salt, password_hash FROM auth_users WHERE id = 1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        ).optional()?)
+    }
+
+    pub(crate) fn save_auth_credentials(&self, username: &str, salt: &[u8], password_hash: &[u8]) -> Result<()> {
+        self.connect()?.execute(
+            "INSERT INTO auth_users(id, username, salt, password_hash) VALUES (1, ?1, ?2, ?3)
+             ON CONFLICT(id) DO UPDATE SET username = excluded.username, salt = excluded.salt,
+             password_hash = excluded.password_hash",
+            params![username, salt, password_hash],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn get_or_create_auth_session_secret(&self, generated: &[u8]) -> Result<Vec<u8>> {
+        let connection = self.connect()?;
+        connection.execute(
+            "INSERT OR IGNORE INTO auth_secrets(key, value) VALUES ('session_signing', ?1)",
+            [generated],
+        )?;
+        Ok(connection.query_row(
+            "SELECT value FROM auth_secrets WHERE key = 'session_signing'",
+            [],
+            |row| row.get(0),
+        )?)
     }
 
     #[cfg(test)]

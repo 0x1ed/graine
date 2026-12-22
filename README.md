@@ -15,7 +15,7 @@ acquisition information and run history. Disk watermarks use
 filesystem-wide usage, a cluster's reclaimable logical size is not a
 promise of the exact physical space a deletion will free.
 
-Graine has no login. With deletion enabled, anyone who can reach `POST /api/run` can trigger deletions through qBittorrent, even with a read-only data mount.
+Dashboard authentication is enabled by default. On first startup, Graine generates an `admin` password and prints it once in the startup log; sign in and change it in Settings. Optional OIDC login can be configured alongside the local account. Set `[auth] enabled = false` only for local or otherwise trusted-network deployments. Health checks and inbound acquisition webhooks remain public. Anyone who can reach Graine while authentication is disabled can use its settings and trigger deletions through qBittorrent, even with a read-only data mount.
 
 ## Docker Compose on Linux
 

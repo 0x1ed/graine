@@ -6,7 +6,7 @@ import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Hint } from "@/components/ui/tooltip";
 import { formatDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
-import { Check, Film, HardDrive, Sprout, Monitor, Moon, RadioTower, RotateCcw, Sun } from "lucide-react";
+import { Check, Film, HardDrive, LogOut, Sprout, Monitor, Moon, RadioTower, RotateCcw, Sun } from "lucide-react";
 import { useEffect, useContext, useState } from "react";
 
 import {
@@ -67,6 +67,7 @@ export function SettingsPage({
   trackers,
   trackerError,
   reload,
+  showLogout,
 }: {
   settings: SettingsData | null;
   saving: boolean;
@@ -75,6 +76,7 @@ export function SettingsPage({
   trackers: TrackerSettingsData | null;
   trackerError: string;
   reload: () => Promise<void>;
+  showLogout: boolean;
 }) {
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
@@ -95,6 +97,7 @@ export function SettingsPage({
           trackers={trackers}
           trackerError={trackerError}
           reload={reload}
+          showLogout={showLogout}
         />
       )}
     </section>
@@ -108,6 +111,7 @@ function SettingsForm({
   trackers,
   trackerError,
   reload,
+  showLogout,
 }: {
   settings: SettingsData;
   saving: boolean;
@@ -115,6 +119,7 @@ function SettingsForm({
   trackers: TrackerSettingsData | null;
   trackerError: string;
   reload: () => Promise<void>;
+  showLogout: boolean;
 }) {
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
@@ -130,6 +135,32 @@ function SettingsForm({
   const [pending, setPending] = useState<TrackerSettingsData | null>(null);
   const [changes, setChanges] = useState<TrackerChange[]>([]);
   const [hide, setHide] = useState(settings.hide_public_trackers);
+
+  const [currentAuthPassword, setCurrentAuthPassword] = useState("");
+  const [newAuthPassword, setNewAuthPassword] = useState("");
+  const [confirmAuthPassword, setConfirmAuthPassword] = useState("");
+  const [changingAuthPassword, setChangingAuthPassword] = useState(false);
+  const [authPasswordError, setAuthPasswordError] = useState("");
+  const [authPasswordSaved, setAuthPasswordSaved] = useState(false);
+
+  const oidc = settings.authentication.oidc;
+  const [oidcEnabled, setOidcEnabled] = useState(oidc.enabled);
+  const [oidcIssuer, setOidcIssuer] = useState(oidc.issuer_url);
+  const [oidcClientId, setOidcClientId] = useState(oidc.client_id);
+  const [oidcClientSecret, setOidcClientSecret] = useState("");
+  const [oidcRedirectUrl, setOidcRedirectUrl] = useState(oidc.redirect_url);
+  const [oidcAllowedSubjects, setOidcAllowedSubjects] = useState(oidc.allowed_subjects.join("\n"));
+  const [savingOidc, setSavingOidc] = useState(false);
+  const [oidcError, setOidcError] = useState("");
+  const [oidcSaved, setOidcSaved] = useState(false);
+
+  useEffect(() => {
+    setOidcEnabled(oidc.enabled);
+    setOidcIssuer(oidc.issuer_url);
+    setOidcClientId(oidc.client_id);
+    setOidcRedirectUrl(oidc.redirect_url);
+    setOidcAllowedSubjects(oidc.allowed_subjects.join("\n"));
+  }, [oidc]);
 
   const [address, setAddress] = useState(policy.qbittorrent_address);
   const [username, setUsername] = useState(policy.username);
@@ -195,26 +226,81 @@ function SettingsForm({
   }
   if (Object.keys(integrationChanges).length) patch.integrations = integrationChanges;
   const valid =
-    validAddress(callback) &&
-    INTEGRATIONS.every((name) => !drafts[name].address.trim() || validAddress(drafts[name].address)) &&
-    validAddress(address) &&
-    !!username.trim() &&
-    !!diskPath.trim() &&
-    grace !== "" &&
-    high !== "" &&
-    low !== "" &&
-    interval !== "" &&
-    Number.isSafeInteger(Number(grace)) &&
-    Number(grace) >= 0 &&
-    Number(low) >= 0 &&
-    Number(high) <= 100 &&
-    Number(low) < Number(high) &&
-    Math.round(Number(interval) * 60) > 0 &&
-    Number.isSafeInteger(Math.round(Number(interval) * 60)) &&
-    categories.length > 0;
+    (patch.webhook_address === undefined || validAddress(callback)) &&
+    Object.values(integrationChanges).every(
+      (draft) => !draft.address.trim() || validAddress(draft.address),
+    ) &&
+    (patch.qbittorrent_address === undefined || validAddress(address)) &&
+    (patch.username === undefined || !!username.trim()) &&
+    (patch.disk_path === undefined || !!diskPath.trim()) &&
+    (patch.grace_days === undefined ||
+      (grace !== "" && Number.isSafeInteger(Number(grace)) && Number(grace) >= 0)) &&
+    ((patch.high_watermark === undefined && patch.low_watermark === undefined) ||
+      (low !== "" && high !== "" && Number(low) >= 0 && Number(high) <= 100 && Number(low) < Number(high))) &&
+    (patch.interval_seconds === undefined ||
+      (Math.round(Number(interval) * 60) > 0 &&
+        Number.isSafeInteger(Math.round(Number(interval) * 60)))) &&
+    (patch.managed_categories === undefined || categories.length > 0);
   const reset = async () => {
     await update({ reset: true });
   };
+  const changeAuthPassword = async () => {
+    setChangingAuthPassword(true);
+    setAuthPasswordError("");
+    setAuthPasswordSaved(false);
+    try {
+      const response = await fetch("/api/auth/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          current_password: currentAuthPassword,
+          new_password: newAuthPassword,
+        }),
+      });
+      if (!response.ok) {
+        if (response.status === 401) throw new Error(t("Current password is incorrect."));
+        if (response.status === 400) throw new Error(t("New password must be at least 12 characters."));
+        throw new Error(t("Could not change the password."));
+      }
+      setCurrentAuthPassword("");
+      setNewAuthPassword("");
+      setConfirmAuthPassword("");
+      setAuthPasswordSaved(true);
+    } catch (reason) {
+      setAuthPasswordError(reason instanceof Error ? reason.message : t("Could not change the password."));
+    } finally {
+      setChangingAuthPassword(false);
+    }
+  };
+  const saveOidc = async () => {
+    setSavingOidc(true);
+    setOidcError("");
+    setOidcSaved(false);
+    try {
+      const response = await fetch("/api/auth/oidc", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          enabled: oidcEnabled,
+          issuer_url: oidcIssuer,
+          client_id: oidcClientId,
+          client_secret: oidcClientSecret,
+          redirect_url: oidcRedirectUrl,
+          allowed_subjects: oidcAllowedSubjects.split("\n").map((value) => value.trim()).filter(Boolean),
+        }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.error || t("Could not save OIDC settings."));
+      setOidcClientSecret("");
+      setOidcSaved(true);
+      await reload();
+    } catch (reason) {
+      setOidcError(reason instanceof Error ? reason.message : t("Could not save OIDC settings."));
+    } finally {
+      setSavingOidc(false);
+    }
+  };
+
   const save = async () => {
     if (await update(patch)) {
       if (pending) {
@@ -253,10 +339,11 @@ function SettingsForm({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty, setDirty]);
+  useEffect(() => () => setDirty(false), [setDirty]);
   return (
     <fieldset disabled={saving} className="settings-panel min-w-0">
       <nav className="subnav">
-        {["Integrations", "Management", "Trackers", "Appearance"].map((k) => (
+        {["Integrations", "Management", "Trackers", "Appearance", "Authentication"].map((k) => (
           <button key={k} aria-pressed={panel === k} onClick={() => setPanel(k)}>
             {t(k)}
           </button>
@@ -337,7 +424,7 @@ function SettingsForm({
         />
       </section>
       <form
-        hidden={!["Integrations", "Management"].includes(panel)}
+        hidden={!["Integrations", "Management", "Authentication"].includes(panel)}
         className="space-y-5"
         onSubmit={(event) => {
           event.preventDefault();
@@ -466,6 +553,168 @@ function SettingsForm({
             </div>
           </div>
         </section>
+        <section hidden={panel !== "Authentication"} className="space-y-4">
+          {settings.authentication.active.enabled && settings.authentication.active.local_enabled && (
+            <Card className="p-5">
+              <div className="mb-4">
+                <h2 className="text-sm font-semibold">{t("Local password")}</h2>
+                <p className="mt-1 text-sm text-muted-foreground">{t("Change the password used to sign in to Graine.")}</p>
+              </div>
+              <div className="grid max-w-md gap-3">
+                <label className="grid gap-1.5 text-sm font-medium">
+                  {t("Current password")}
+                  <Input type="password" autoComplete="current-password" value={currentAuthPassword} onChange={(event) => setCurrentAuthPassword(event.target.value)} />
+                </label>
+                <label className="grid gap-1.5 text-sm font-medium">
+                  {t("New password")}
+                  <Input type="password" autoComplete="new-password" value={newAuthPassword} onChange={(event) => setNewAuthPassword(event.target.value)} />
+                  <span className="text-xs font-normal text-muted-foreground">{t("At least 12 characters.")}</span>
+                </label>
+                <label className="grid gap-1.5 text-sm font-medium">
+                  {t("Confirm new password")}
+                  <Input type="password" autoComplete="new-password" value={confirmAuthPassword} onChange={(event) => setConfirmAuthPassword(event.target.value)} />
+                </label>
+                {newAuthPassword && confirmAuthPassword && newAuthPassword !== confirmAuthPassword && (
+                  <p className="text-sm text-destructive">{t("Passwords do not match.")}</p>
+                )}
+                {authPasswordError && <p role="alert" className="text-sm text-destructive">{authPasswordError}</p>}
+                {authPasswordSaved && <p role="status" className="text-sm text-muted-foreground">{t("Password updated.")}</p>}
+                <div>
+                  <Button type="button" size="sm" disabled={changingAuthPassword || !currentAuthPassword || newAuthPassword.length < 12 || newAuthPassword !== confirmAuthPassword} onClick={() => void changeAuthPassword()}>
+                    {changingAuthPassword ? t("Saving…") : t("Change password")}
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          )}
+          {!settings.authentication.active.enabled && (
+            <p className="px-1 text-sm text-muted-foreground">{t("Authentication is disabled in config.toml.")}</p>
+          )}
+          <Card className="p-5">
+            <div className={`flex items-center justify-between gap-4 ${oidcEnabled ? "mb-4" : ""}`}>
+              <div>
+                <h2 className="text-sm font-semibold">{t("OpenID Connect")}</h2>
+                <p className="mt-1 text-sm text-muted-foreground">{t("Configure an external identity provider for sign-in.")}</p>
+              </div>
+              <div className="shrink-0">
+                <Toggle
+                  label={t("Enable OpenID Connect")}
+                  hideLabel
+                  checked={oidcEnabled}
+                  onChange={(value) => {
+                    setOidcEnabled(value);
+                    setOidcSaved(false);
+                    setOidcError("");
+                  }}
+                  disabled={!settings.authentication.active.enabled || savingOidc}
+                />
+              </div>
+            </div>
+            {oidcEnabled && (
+              <div className="grid max-w-xl gap-3">
+                <label className="grid gap-1.5 text-sm font-medium">
+                  {t("Issuer URL")}
+                  <Input
+                    type="url"
+                    required
+                    value={oidcIssuer}
+                    placeholder="https://id.example.org"
+                    onChange={(event) => {
+                      setOidcIssuer(event.target.value);
+                      setOidcSaved(false);
+                    }}
+                  />
+                </label>
+                <label className="grid gap-1.5 text-sm font-medium">
+                  {t("Client ID")}
+                  <Input
+                    required
+                    value={oidcClientId}
+                    onChange={(event) => {
+                      setOidcClientId(event.target.value);
+                      setOidcSaved(false);
+                    }}
+                  />
+                </label>
+                <label className="grid gap-1.5 text-sm font-medium">
+                  {t("Client secret")}
+                  <Input
+                    type="password"
+                    autoComplete="new-password"
+                    value={oidcClientSecret}
+                    placeholder={oidc.client_secret_set ? t("Leave blank to keep the saved secret.") : ""}
+                    onChange={(event) => {
+                      setOidcClientSecret(event.target.value);
+                      setOidcSaved(false);
+                    }}
+                  />
+                  {!oidc.client_secret_set && (
+                    <span className="text-xs font-normal text-muted-foreground">{t("Required for a new OIDC configuration.")}</span>
+                  )}
+                </label>
+                <label className="grid gap-1.5 text-sm font-medium">
+                  {t("Redirect URL")}
+                  <Input
+                    type="url"
+                    required
+                    value={oidcRedirectUrl}
+                    placeholder="https://graine.example.org/auth/oidc/callback"
+                    onChange={(event) => {
+                      setOidcRedirectUrl(event.target.value);
+                      setOidcSaved(false);
+                    }}
+                  />
+                </label>
+                <label className="grid gap-1.5 text-sm font-medium">
+                  {t("Allowed subjects")}
+                  <textarea
+                    className="min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    value={oidcAllowedSubjects}
+                    placeholder={t("One subject ID per line. Leave empty to allow all provider users.")}
+                    onChange={(event) => {
+                      setOidcAllowedSubjects(event.target.value);
+                      setOidcSaved(false);
+                    }}
+                  />
+                </label>
+              </div>
+            )}
+            {!settings.authentication.active.enabled && (
+              <p className="text-sm text-muted-foreground">{t("Enable authentication in config.toml before configuring OIDC.")}</p>
+            )}
+            {oidcError && <p role="alert" className="mt-3 text-sm text-destructive">{oidcError}</p>}
+            {oidcSaved && <p role="status" className="mt-3 text-sm text-muted-foreground">{t("OIDC settings saved.")}</p>}
+            {(oidcEnabled || oidc.enabled) && (
+              <div className="mt-4">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!settings.authentication.active.enabled || savingOidc || (oidcEnabled && (!oidcIssuer.trim() || !oidcClientId.trim() || !oidcRedirectUrl.trim() || (!oidc.client_secret_set && !oidcClientSecret.trim())))}
+                  onClick={() => void saveOidc()}
+                >
+                  {savingOidc ? t("Saving…") : t("Save OIDC settings")}
+                </Button>
+              </div>
+            )}
+          </Card>
+          {showLogout && (
+            <div className="flex justify-start">
+              <Button
+                type="button"
+                variant="ghost"
+                className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                onClick={() => {
+                  void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
+                    window.location.replace("/");
+                  });
+                }}
+              >
+                <LogOut size={16} />
+                {t("Sign out")}
+              </Button>
+            </div>
+          )}
+        </section>
         <section hidden={panel !== "Management"}>
           <Card className="divide-y divide-border/50 px-5">
             {inputRow("Managed filesystem", diskPath, setDiskPath, "Filesystem monitored for disk usage.")}
@@ -576,15 +825,9 @@ function SettingsForm({
       {dirty && (
         <div className="save-bar">
           <span>
-            {t(
-              settings.apply_locked
-                ? "Read-only fixture"
-                : !valid
-                  ? "Check the settings fields"
-                  : "Unsaved changes",
-            )}
+            {t(settings.apply_locked ? "Read-only fixture" : "Unsaved changes")}
           </span>
-          <Button variant="ghost" disabled={saving} onClick={discard}>
+          <Button type="button" variant="ghost" disabled={saving} onClick={discard}>
             {t("Discard")}
           </Button>
           <Button disabled={!valid || saving || settings.apply_locked} onClick={() => void save()}>
