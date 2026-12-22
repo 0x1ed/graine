@@ -93,6 +93,7 @@ pub(crate) async fn run(config: Config, config_path: PathBuf, database: Database
         .route("/api/trackers", get(trackers).post(set_tracker_alias))
         .route("/api/settings", get(settings).post(set_settings))
         .route("/api/auth/password", post(auth_change_password))
+        .route("/api/auth/oidc", post(auth_update_oidc))
         .route("/api/integrations/{name}", post(integration))
         .route("/api/integrations/status/{name}", get(startup_connection))
         .route("/api/qbittorrent/test", post(test_qbittorrent))
@@ -480,6 +481,71 @@ async fn auth_change_password(
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OidcSettingsInput {
+    enabled: bool,
+    #[serde(default)]
+    issuer_url: String,
+    #[serde(default)]
+    client_id: String,
+    #[serde(default)]
+    client_secret: String,
+    #[serde(default)]
+    redirect_url: String,
+    #[serde(default)]
+    allowed_subjects: Vec<String>,
+}
+
+async fn auth_update_oidc(
+    State(state): State<AppState>,
+    Json(input): Json<OidcSettingsInput>,
+) -> Response<Body> {
+    let Some(auth) = state.auth.clone() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if state.config.lock().await.fixture_path.is_some() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+
+    let settings = if input.enabled {
+        let settings = crate::auth::OidcSettings {
+            issuer_url: input.issuer_url.trim().trim_end_matches('/').to_owned(),
+            client_id: input.client_id.trim().to_owned(),
+            redirect_url: input.redirect_url.trim().to_owned(),
+            allowed_subjects: input.allowed_subjects.into_iter()
+                .map(|subject| subject.trim().to_owned())
+                .filter(|subject| !subject.is_empty())
+                .collect(),
+        };
+        if let Err(error) = settings.validate() {
+            return (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))).into_response();
+        }
+        if input.client_secret.trim().is_empty() && !auth.oidc_secret_set() {
+            return (StatusCode::BAD_REQUEST, Json(json!({ "error": "OIDC client secret is required" }))).into_response();
+        }
+        Some(settings)
+    } else {
+        None
+    };
+    let secret = (!input.client_secret.trim().is_empty()).then(|| input.client_secret.trim().to_owned());
+    let database = state.database.clone();
+    match task::spawn_blocking(move || auth.configure_oidc(&database, settings, secret)).await {
+        Ok(Ok(())) => (
+            StatusCode::NO_CONTENT,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+        ).into_response(),
+        Ok(Err(error)) => {
+            tracing::error!(error = ?error, "cannot save OIDC settings");
+            (StatusCode::BAD_REQUEST, Json(json!({ "error": format!("{error:#}") }))).into_response()
+        }
+        Err(error) => {
+            tracing::error!(error = %error, "OIDC settings task failed");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+#[derive(Deserialize)]
 struct OidcStartQuery {
     prompt: Option<String>,
 }
@@ -708,6 +774,7 @@ fn settings_json(
     database: &Database,
     active_auth: Option<&crate::auth::AuthRuntime>,
 ) -> Result<serde_json::Value> {
+    let oidc = active_auth.and_then(|auth| auth.oidc_settings());
     let mut categories: std::collections::BTreeSet<String> = database.load_analytics()?.torrents.values()
         .map(|t| crate::config::base_category(&t.category).to_owned()).filter(|c| !c.is_empty()).collect();
     categories.extend(config.managed_categories.iter().cloned());
@@ -721,7 +788,14 @@ fn settings_json(
                 "local_enabled": active_auth.is_some_and(|auth| auth.local_enabled()),
                 "oidc_enabled": active_auth.is_some_and(|auth| auth.oidc_enabled()),
             },
-            "oidc_configured": config.auth.oidc.is_some(),
+            "oidc": {
+                "enabled": oidc.is_some(),
+                "issuer_url": oidc.as_ref().map(|value| value.issuer_url.as_str()).unwrap_or(""),
+                "client_id": oidc.as_ref().map(|value| value.client_id.as_str()).unwrap_or(""),
+                "redirect_url": oidc.as_ref().map(|value| value.redirect_url.as_str()).unwrap_or(""),
+                "allowed_subjects": oidc.as_ref().map(|value| &value.allowed_subjects).cloned().unwrap_or_default(),
+                "client_secret_set": active_auth.is_some_and(|auth| auth.oidc_secret_set()),
+            },
         },
         "webhook_address": config.webhook_address,
         "apply_locked": config.fixture_path.is_some(),
