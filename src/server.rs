@@ -93,6 +93,7 @@ pub(crate) async fn run(config: Config, config_path: PathBuf, database: Database
         .route("/api/trackers", get(trackers).post(set_tracker_alias))
         .route("/api/settings", get(settings).post(set_settings))
         .route("/api/auth/password", post(auth_change_password))
+        .route("/api/auth/mode", post(auth_update_mode))
         .route("/api/auth/oidc", post(auth_update_oidc))
         .route("/api/integrations/{name}", post(integration))
         .route("/api/integrations/status/{name}", get(startup_connection))
@@ -367,8 +368,9 @@ async fn auth_status(
     (
         [(CACHE_CONTROL, "no-store")],
         Json(json!({
-            "enabled": auth.is_some(),
+            "enabled": auth.is_some_and(|auth| auth.mode() != crate::auth::AuthMode::None),
             "authenticated": auth.is_none_or(|auth| auth.authenticated(&headers)),
+            "mode": auth.map(|auth| auth.mode().as_str()).unwrap_or("none"),
             "local_enabled": auth.is_some_and(|auth| auth.local_enabled()),
             "oidc_enabled": auth.is_some_and(|auth| auth.oidc_enabled()),
             "oidc_auto_redirect": auth.is_some_and(|auth| auth.oidc_auto_redirect()),
@@ -396,7 +398,7 @@ async fn auth_login(
         ).into_response();
     }
 
-    match auth.session_cookie(&input.username, &input.username) {
+    match auth.session_cookie(&input.username, &input.username, crate::auth::AuthMode::Local) {
         Ok(cookie) => {
             let mut response = StatusCode::NO_CONTENT.into_response();
             match HeaderValue::from_str(&cookie) {
@@ -413,6 +415,34 @@ async fn auth_login(
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
     }
+}
+
+#[derive(Deserialize)]
+struct AuthModeInput {
+    mode: crate::auth::AuthMode,
+}
+
+async fn auth_update_mode(
+    State(state): State<AppState>,
+    Json(input): Json<AuthModeInput>,
+) -> Response<Body> {
+    let Some(auth) = state.auth.clone() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let result = auth.set_mode(&state.database, input.mode);
+    if let Err(error) = result {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": error.to_string() }))).into_response();
+    }
+    state.oidc_flows.lock().await.clear();
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    if let Ok(value) = HeaderValue::from_str(&auth.clear_session_cookie()) {
+        response.headers_mut().append(SET_COOKIE, value);
+    }
+    if let Ok(value) = HeaderValue::from_str(&auth.clear_oidc_state_cookie()) {
+        response.headers_mut().append(SET_COOKIE, value);
+    }
+    response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 async fn auth_logout(State(state): State<AppState>) -> Response<Body> {
@@ -657,7 +687,7 @@ async fn oidc_callback(
     let result = task::spawn_blocking(move || worker_auth.complete_oidc(flow, &code)).await;
     match result {
         Ok(Ok((username, subject))) => {
-            match auth.session_cookie(&username, &subject) {
+            match auth.session_cookie(&username, &subject, crate::auth::AuthMode::Oidc) {
                 Ok(cookie) => {
                     let mut response = Redirect::to("/").into_response();
                     if let Ok(value) = HeaderValue::from_str(&cookie) {
@@ -792,6 +822,7 @@ fn settings_json(
         "authentication": {
             "active": {
                 "enabled": active_auth.is_some(),
+                "mode": active_auth.map(|auth| auth.mode().as_str()).unwrap_or("none"),
                 "local_enabled": active_auth.is_some_and(|auth| auth.local_enabled()),
                 "oidc_enabled": active_auth.is_some_and(|auth| auth.oidc_enabled()),
             },
