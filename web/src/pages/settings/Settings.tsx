@@ -158,6 +158,11 @@ function SettingsForm({
   const [savingAuthMode, setSavingAuthMode] = useState(false);
   const [authModeError, setAuthModeError] = useState("");
   const [confirmNoAuth, setConfirmNoAuth] = useState(false);
+  const [authModeSelection, setAuthModeSelection] = useState<AuthMode>(settings.authentication.active.mode);
+
+  useEffect(() => {
+    setAuthModeSelection(settings.authentication.active.mode);
+  }, [settings.authentication.active.mode]);
 
   useEffect(() => {
     setOidcIssuer(oidc.issuer_url);
@@ -318,6 +323,17 @@ function SettingsForm({
       if (!response.ok) throw new Error(result?.error || t("Could not save OIDC settings."));
       setOidcClientSecret("");
       setOidcSaved(true);
+      if (authModeSelection === "oidc" && settings.authentication.active.mode !== "oidc") {
+        const modeResponse = await fetch("/api/auth/mode", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: "oidc" }),
+        });
+        const modeResult = await modeResponse.json().catch(() => null);
+        if (!modeResponse.ok) throw new Error(modeResult?.error || t("Could not change authentication method."));
+        window.location.replace("/");
+        return;
+      }
       await reload();
     } catch (reason) {
       setOidcError(reason instanceof Error ? reason.message : t("Could not save OIDC settings."));
@@ -587,11 +603,18 @@ function SettingsForm({
                   description={t("Choose how users must authenticate to access Graine.")}
                 >
                   <Select
-                    value={settings.authentication.active.mode}
+                    value={authModeSelection}
                     onValueChange={(value) => {
+                      const mode = value as AuthMode;
                       setAuthModeError("");
-                      if (value === "none") setConfirmNoAuth(true);
-                      else void changeAuthMode(value as AuthMode);
+                      setAuthModeSelection(mode);
+                      if (mode === "none") {
+                        setConfirmNoAuth(true);
+                      } else if (mode === "oidc" && !oidc.enabled) {
+                        setOidcError("");
+                      } else if (mode !== settings.authentication.active.mode) {
+                        void changeAuthMode(mode);
+                      }
                     }}
                     disabled={savingAuthMode}
                   >
@@ -600,18 +623,15 @@ function SettingsForm({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="local">{t("Local")}</SelectItem>
-                      <SelectItem value="oidc" disabled={!oidc.enabled}>{t("OpenID Connect")}</SelectItem>
+                      <SelectItem value="oidc">{t("OpenID Connect")}</SelectItem>
                       <SelectItem value="none">{t("None")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </SettingRow>
-                {!oidc.enabled && (
-                  <p className="mt-2 text-xs text-muted-foreground">{t("Configure and save OIDC below before selecting it.")}</p>
-                )}
                 {authModeError && <p role="alert" className="mt-3 text-sm text-destructive">{authModeError}</p>}
               </div>
             )}
-            {settings.authentication.active.enabled && settings.authentication.active.local_enabled && (
+            {settings.authentication.active.enabled && authModeSelection === "local" && (
               <div className="border-t pt-5">
                 <h2 className="mb-1 text-sm font-semibold">{t("Local password")}</h2>
                 <p className="mb-4 text-sm text-muted-foreground">{t("Change the password used to sign in to Graine.")}</p>
@@ -642,9 +662,7 @@ function SettingsForm({
                 </div>
               </div>
             )}
-            {!settings.authentication.active.enabled && (
-              <p className="text-sm text-muted-foreground">{t("Authentication is disabled in config.toml.")}</p>
-            )}
+            {settings.authentication.active.enabled && authModeSelection === "oidc" && (
             <div className="border-t pt-5">
                 <h2 className="mb-1 text-sm font-semibold">{t("OpenID Connect")}</h2>
                 <p className="mb-4 text-sm text-muted-foreground">{t("Configure an external identity provider for sign-in.")}</p>
@@ -746,11 +764,15 @@ function SettingsForm({
                   </Button>
                 </div>
             </div>
+            )}
           </Card>
           <Modal
             alert
             open={confirmNoAuth}
-            onClose={() => setConfirmNoAuth(false)}
+            onClose={() => {
+              setConfirmNoAuth(false);
+              setAuthModeSelection(settings.authentication.active.mode);
+            }}
             title={t("Disable authentication?")}
             description={t("Anyone who can reach Graine will be able to access the dashboard, change settings and trigger torrent deletions.")}
           >
