@@ -59,6 +59,8 @@ pub(crate) struct OidcConfig {
     pub(crate) client_secret_file: Option<std::path::PathBuf>,
     pub(crate) redirect_url: String,
     #[serde(default)]
+    pub(crate) auto_redirect: bool,
+    #[serde(default)]
     pub(crate) allowed_subjects: Vec<String>,
 }
 
@@ -68,6 +70,8 @@ pub(crate) struct OidcSettings {
     pub(crate) issuer_url: String,
     pub(crate) client_id: String,
     pub(crate) redirect_url: String,
+    #[serde(default)]
+    pub(crate) auto_redirect: bool,
     #[serde(default)]
     pub(crate) allowed_subjects: Vec<String>,
 }
@@ -118,6 +122,7 @@ impl AuthConfig {
                 issuer_url: oidc.issuer_url.clone(),
                 client_id: oidc.client_id.clone(),
                 redirect_url: oidc.redirect_url.clone(),
+                auto_redirect: oidc.auto_redirect,
                 allowed_subjects: oidc.allowed_subjects.clone(),
             }.validate()?;
         }
@@ -161,6 +166,7 @@ struct OidcRuntime {
     client_id: String,
     client_secret: String,
     redirect_url: String,
+    auto_redirect: bool,
     allowed_subjects: Vec<String>,
 }
 
@@ -234,6 +240,7 @@ impl AuthRuntime {
                     client_id: settings.client_id,
                     client_secret,
                     redirect_url: settings.redirect_url,
+                    auto_redirect: settings.auto_redirect,
                     allowed_subjects: settings.allowed_subjects,
                 })
             }
@@ -251,6 +258,7 @@ impl AuthRuntime {
                         client_id: oidc.client_id.clone(),
                         client_secret,
                         redirect_url: oidc.redirect_url.clone(),
+                        auto_redirect: oidc.auto_redirect,
                         allowed_subjects: oidc.allowed_subjects.clone(),
                     })
                 } else {
@@ -299,11 +307,16 @@ impl AuthRuntime {
         self.oidc.read().map(|oidc| oidc.is_some()).unwrap_or(false)
     }
 
+    pub(crate) fn oidc_auto_redirect(&self) -> bool {
+        self.oidc.read().map(|oidc| oidc.as_ref().is_some_and(|value| value.auto_redirect)).unwrap_or(false)
+    }
+
     pub(crate) fn oidc_settings(&self) -> Option<OidcSettings> {
         self.oidc.read().ok()?.as_ref().map(|oidc| OidcSettings {
             issuer_url: oidc.issuer_url.clone(),
             client_id: oidc.client_id.clone(),
             redirect_url: oidc.redirect_url.clone(),
+            auto_redirect: oidc.auto_redirect,
             allowed_subjects: oidc.allowed_subjects.clone(),
         })
     }
@@ -329,6 +342,7 @@ impl AuthRuntime {
                 client_id: settings.client_id.clone(),
                 client_secret: secret.trim().to_owned(),
                 redirect_url: settings.redirect_url.clone(),
+                auto_redirect: settings.auto_redirect,
                 allowed_subjects: settings.allowed_subjects.clone(),
             })
         } else {
@@ -771,6 +785,15 @@ mod tests {
 
     #[test]
     fn oidc_settings_and_secret_persist_and_can_be_disabled() {
+        let legacy = serde_json::json!({
+            "issuer_url": "https://id.example.org",
+            "client_id": "graine",
+            "redirect_url": "https://graine.example.org/auth/oidc/callback",
+            "allowed_subjects": []
+        });
+        let legacy: OidcSettings = serde_json::from_value(legacy).unwrap();
+        assert!(!legacy.auto_redirect);
+
         let dir = std::env::temp_dir().join(format!(
             "graine-auth-oidc-{}-{}",
             std::process::id(),
@@ -784,9 +807,11 @@ mod tests {
             issuer_url: "https://id.example.org".into(),
             client_id: "graine".into(),
             redirect_url: "https://graine.example.org/auth/oidc/callback".into(),
+            auto_redirect: true,
             allowed_subjects: vec!["subject-1".into()],
         };
 
+        assert!(!auth.oidc_auto_redirect());
         auth.configure_oidc(&database, Some(settings.clone()), Some("client-secret".into())).unwrap();
         assert!(auth.oidc_enabled());
         assert_eq!(auth.oidc_settings().unwrap().issuer_url, settings.issuer_url);
@@ -796,11 +821,13 @@ mod tests {
         assert!(initial.is_none());
         let reloaded = reloaded.unwrap();
         assert!(reloaded.oidc_enabled());
+        assert!(reloaded.oidc_auto_redirect());
         assert_eq!(reloaded.oidc_settings().unwrap().allowed_subjects, settings.allowed_subjects);
         assert_eq!(database.auth_oidc_client_secret().unwrap().as_deref(), Some("client-secret"));
 
         reloaded.configure_oidc(&database, None, None).unwrap();
         assert!(!reloaded.oidc_enabled());
+        assert!(!reloaded.oidc_auto_redirect());
         assert!(database.auth_oidc_client_secret().unwrap().is_none());
 
         let (reloaded, _) = AuthRuntime::load(&AuthConfig::default(), &database).unwrap();

@@ -149,6 +149,7 @@ function SettingsForm({
   const [oidcClientId, setOidcClientId] = useState(oidc.client_id);
   const [oidcClientSecret, setOidcClientSecret] = useState("");
   const [oidcRedirectUrl, setOidcRedirectUrl] = useState(oidc.redirect_url);
+  const [oidcAutoRedirect, setOidcAutoRedirect] = useState(oidc.auto_redirect);
   const [oidcAllowedSubjects, setOidcAllowedSubjects] = useState(oidc.allowed_subjects.join("\n"));
   const [savingOidc, setSavingOidc] = useState(false);
   const [oidcError, setOidcError] = useState("");
@@ -159,6 +160,7 @@ function SettingsForm({
     setOidcIssuer(oidc.issuer_url);
     setOidcClientId(oidc.client_id);
     setOidcRedirectUrl(oidc.redirect_url);
+    setOidcAutoRedirect(oidc.auto_redirect);
     setOidcAllowedSubjects(oidc.allowed_subjects.join("\n"));
   }, [oidc]);
 
@@ -286,6 +288,7 @@ function SettingsForm({
           client_id: oidcClientId,
           client_secret: oidcClientSecret,
           redirect_url: oidcRedirectUrl,
+          auto_redirect: oidcAutoRedirect,
           allowed_subjects: oidcAllowedSubjects.split("\n").map((value) => value.trim()).filter(Boolean),
         }),
       });
@@ -677,6 +680,21 @@ function SettingsForm({
                     }}
                   />
                 </label>
+                <SettingRow
+                  label={t("Automatically redirect to OIDC")}
+                  description={t("Skip the sign-in form and go directly to your identity provider.")}
+                >
+                  <Toggle
+                    label={t("Automatically redirect to OIDC")}
+                    hideLabel
+                    checked={oidcAutoRedirect}
+                    onChange={(value) => {
+                      setOidcAutoRedirect(value);
+                      setOidcSaved(false);
+                    }}
+                    disabled={!settings.authentication.active.enabled || savingOidc}
+                  />
+                </SettingRow>
               </div>
             )}
             {!settings.authentication.active.enabled && (

@@ -371,6 +371,7 @@ async fn auth_status(
             "authenticated": auth.is_none_or(|auth| auth.authenticated(&headers)),
             "local_enabled": auth.is_some_and(|auth| auth.local_enabled()),
             "oidc_enabled": auth.is_some_and(|auth| auth.oidc_enabled()),
+            "oidc_auto_redirect": auth.is_some_and(|auth| auth.oidc_auto_redirect()),
         })),
     )
 }
@@ -493,6 +494,8 @@ struct OidcSettingsInput {
     #[serde(default)]
     redirect_url: String,
     #[serde(default)]
+    auto_redirect: bool,
+    #[serde(default)]
     allowed_subjects: Vec<String>,
 }
 
@@ -512,6 +515,7 @@ async fn auth_update_oidc(
             issuer_url: input.issuer_url.trim().to_owned(),
             client_id: input.client_id.trim().to_owned(),
             redirect_url: input.redirect_url.trim().to_owned(),
+            auto_redirect: input.auto_redirect,
             allowed_subjects: input.allowed_subjects.into_iter()
                 .map(|subject| subject.trim().to_owned())
                 .filter(|subject| !subject.is_empty())
@@ -796,6 +800,7 @@ fn settings_json(
                 "issuer_url": oidc.as_ref().map(|value| value.issuer_url.as_str()).unwrap_or(""),
                 "client_id": oidc.as_ref().map(|value| value.client_id.as_str()).unwrap_or(""),
                 "redirect_url": oidc.as_ref().map(|value| value.redirect_url.as_str()).unwrap_or(""),
+                "auto_redirect": oidc.as_ref().is_some_and(|value| value.auto_redirect),
                 "allowed_subjects": oidc.as_ref().map(|value| &value.allowed_subjects).cloned().unwrap_or_default(),
                 "client_secret_set": active_auth.is_some_and(|auth| auth.oidc_secret_set()),
             },

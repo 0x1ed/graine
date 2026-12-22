@@ -57,4 +57,5 @@ username = "admin"
 # client_id = "graine"
 # client_secret_file = "/run/secrets/graine-oidc-client-secret"
 # redirect_url = "https://graine.example.org/auth/oidc/callback"
+# auto_redirect = false # Set true to send unauthenticated visitors straight to the provider.
 # allowed_subjects = ["<OIDC subject>"] # Optional; empty accepts any user authenticated by the issuer.
