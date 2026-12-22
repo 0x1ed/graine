@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { AlertCancel, Modal } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Hint } from "@/components/ui/tooltip";
 import { formatDate } from "@/lib/format";
@@ -11,6 +12,7 @@ import { useEffect, useContext, useState } from "react";
 
 import {
   Appearance,
+  AuthMode,
   ConnectionContext,
   ConnectionStatus,
   INTEGRATIONS,
@@ -144,7 +146,6 @@ function SettingsForm({
   const [authPasswordSaved, setAuthPasswordSaved] = useState(false);
 
   const oidc = settings.authentication.oidc;
-  const [oidcEnabled, setOidcEnabled] = useState(oidc.enabled);
   const [oidcIssuer, setOidcIssuer] = useState(oidc.issuer_url);
   const [oidcClientId, setOidcClientId] = useState(oidc.client_id);
   const [oidcClientSecret, setOidcClientSecret] = useState("");
@@ -154,9 +155,11 @@ function SettingsForm({
   const [savingOidc, setSavingOidc] = useState(false);
   const [oidcError, setOidcError] = useState("");
   const [oidcSaved, setOidcSaved] = useState(false);
+  const [savingAuthMode, setSavingAuthMode] = useState(false);
+  const [authModeError, setAuthModeError] = useState("");
+  const [confirmNoAuth, setConfirmNoAuth] = useState(false);
 
   useEffect(() => {
-    setOidcEnabled(oidc.enabled);
     setOidcIssuer(oidc.issuer_url);
     setOidcClientId(oidc.client_id);
     setOidcRedirectUrl(oidc.redirect_url);
@@ -274,6 +277,25 @@ function SettingsForm({
       setChangingAuthPassword(false);
     }
   };
+  const changeAuthMode = async (mode: AuthMode) => {
+    setSavingAuthMode(true);
+    setAuthModeError("");
+    try {
+      const response = await fetch("/api/auth/mode", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.error || t("Could not change authentication method."));
+      window.location.replace("/");
+    } catch (reason) {
+      setAuthModeError(reason instanceof Error ? reason.message : t("Could not change authentication method."));
+    } finally {
+      setSavingAuthMode(false);
+    }
+  };
+
   const saveOidc = async () => {
     setSavingOidc(true);
     setOidcError("");
@@ -283,7 +305,7 @@ function SettingsForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          enabled: oidcEnabled,
+          enabled: true,
           issuer_url: oidcIssuer,
           client_id: oidcClientId,
           client_secret: oidcClientSecret,
@@ -594,27 +616,11 @@ function SettingsForm({
             <p className="px-1 text-sm text-muted-foreground">{t("Authentication is disabled in config.toml.")}</p>
           )}
           <Card className="p-5">
-            <div className={`flex items-center justify-between gap-4 ${oidcEnabled ? "mb-4" : ""}`}>
-              <div>
-                <h2 className="text-sm font-semibold">{t("OpenID Connect")}</h2>
-                <p className="mt-1 text-sm text-muted-foreground">{t("Configure an external identity provider for sign-in.")}</p>
-              </div>
-              <div className="shrink-0">
-                <Toggle
-                  label={t("Enable OpenID Connect")}
-                  hideLabel
-                  checked={oidcEnabled}
-                  onChange={(value) => {
-                    setOidcEnabled(value);
-                    setOidcSaved(false);
-                    setOidcError("");
-                  }}
-                  disabled={!settings.authentication.active.enabled || savingOidc}
-                />
-              </div>
+            <div className="mb-4">
+              <h2 className="text-sm font-semibold">{t("OpenID Connect")}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{t("Configure an external identity provider for sign-in.")}</p>
             </div>
-            {oidcEnabled && (
-              <div className="grid max-w-xl gap-3">
+            <div className="grid max-w-xl gap-3">
                 <label className="grid gap-1.5 text-sm font-medium">
                   {t("Issuer URL")}
                   <Input
@@ -695,25 +701,22 @@ function SettingsForm({
                     disabled={!settings.authentication.active.enabled || savingOidc}
                   />
                 </SettingRow>
-              </div>
-            )}
+            </div>
             {!settings.authentication.active.enabled && (
               <p className="text-sm text-muted-foreground">{t("Enable authentication in config.toml before configuring OIDC.")}</p>
             )}
             {oidcError && <p role="alert" className="mt-3 text-sm text-destructive">{oidcError}</p>}
             {oidcSaved && <p role="status" className="mt-3 text-sm text-muted-foreground">{t("OIDC settings saved.")}</p>}
-            {(oidcEnabled || oidc.enabled) && (
-              <div className="mt-4">
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={!settings.authentication.active.enabled || savingOidc || (oidcEnabled && (!oidcIssuer.trim() || !oidcClientId.trim() || !oidcRedirectUrl.trim() || (!oidc.client_secret_set && !oidcClientSecret.trim())))}
-                  onClick={() => void saveOidc()}
-                >
-                  {savingOidc ? t("Saving…") : t("Save OIDC settings")}
-                </Button>
-              </div>
-            )}
+            <div className="mt-4">
+              <Button
+                type="button"
+                size="sm"
+                disabled={!settings.authentication.active.enabled || savingOidc || !oidcIssuer.trim() || !oidcClientId.trim() || !oidcRedirectUrl.trim() || (!oidc.client_secret_set && !oidcClientSecret.trim())}
+                onClick={() => void saveOidc()}
+              >
+                {savingOidc ? t("Saving…") : t("Save OIDC settings")}
+              </Button>
+            </div>
           </Card>
           {showLogout && (
             <div className="flex justify-start">
