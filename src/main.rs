@@ -1,4 +1,5 @@
 mod analytics;
+mod auth;
 mod autobrr;
 mod config;
 mod dashboard;
