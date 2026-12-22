@@ -133,11 +133,14 @@ function SettingsForm({
 
   const authConfig = settings.authentication.config;
   const [authEnabled, setAuthEnabled] = useState(authConfig.enabled);
-  const [sessionSecretFile, setSessionSecretFile] = useState(authConfig.session_secret_file);
+  const [sessionSecretFile, setSessionSecretFile] = useState(authConfig.session_secret_file ?? "");
   const [cookieSecure, setCookieSecure] = useState(authConfig.cookie_secure);
-  const [localEnabled, setLocalEnabled] = useState(!!authConfig.local);
-  const [localUsername, setLocalUsername] = useState(authConfig.local?.username ?? "");
-  const [localPasswordFile, setLocalPasswordFile] = useState(authConfig.local?.password_file ?? "");
+  const [currentAuthPassword, setCurrentAuthPassword] = useState("");
+  const [newAuthPassword, setNewAuthPassword] = useState("");
+  const [confirmAuthPassword, setConfirmAuthPassword] = useState("");
+  const [changingAuthPassword, setChangingAuthPassword] = useState(false);
+  const [authPasswordError, setAuthPasswordError] = useState("");
+  const [authPasswordSaved, setAuthPasswordSaved] = useState(false);
   const [oidcEnabled, setOidcEnabled] = useState(!!authConfig.oidc);
   const [oidcIssuer, setOidcIssuer] = useState(authConfig.oidc?.issuer_url ?? "");
   const [oidcClientId, setOidcClientId] = useState(authConfig.oidc?.client_id ?? "");
@@ -210,11 +213,9 @@ function SettingsForm({
   if (Object.keys(integrationChanges).length) patch.integrations = integrationChanges;
   const authDraft = {
     enabled: authEnabled,
-    session_secret_file: sessionSecretFile.trim(),
+    session_secret_file: sessionSecretFile.trim() || null,
     cookie_secure: cookieSecure,
-    local: localEnabled
-      ? { username: localUsername.trim(), password_file: localPasswordFile.trim() }
-      : null,
+    local: authConfig.local ?? null,
     oidc: oidcEnabled
       ? {
           issuer_url: oidcIssuer.trim(),
@@ -228,14 +229,11 @@ function SettingsForm({
   if (JSON.stringify(authDraft) !== JSON.stringify(authConfig)) patch.auth = authDraft;
   const authValid =
     !authEnabled ||
-    (!!sessionSecretFile.trim() &&
-      (localEnabled || oidcEnabled) &&
-      (!localEnabled || (!!localUsername.trim() && !!localPasswordFile.trim())) &&
-      (!oidcEnabled ||
-        (validAddress(oidcIssuer) &&
-          !!oidcClientId.trim() &&
-          !!oidcClientSecretFile.trim() &&
-          validAddress(oidcRedirectUrl))));
+    !oidcEnabled ||
+    (validAddress(oidcIssuer) &&
+      !!oidcClientId.trim() &&
+      !!oidcClientSecretFile.trim() &&
+      validAddress(oidcRedirectUrl));
   const valid =
     authValid &&
     validAddress(callback) &&
@@ -257,6 +255,34 @@ function SettingsForm({
     categories.length > 0;
   const reset = async () => {
     await update({ reset: true });
+  };
+  const changeAuthPassword = async () => {
+    setChangingAuthPassword(true);
+    setAuthPasswordError("");
+    setAuthPasswordSaved(false);
+    try {
+      const response = await fetch("/api/auth/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          current_password: currentAuthPassword,
+          new_password: newAuthPassword,
+        }),
+      });
+      if (!response.ok) {
+        if (response.status === 401) throw new Error(t("Current password is incorrect."));
+        if (response.status === 400) throw new Error(t("New password must be at least 12 characters."));
+        throw new Error(t("Could not change the password."));
+      }
+      setCurrentAuthPassword("");
+      setNewAuthPassword("");
+      setConfirmAuthPassword("");
+      setAuthPasswordSaved(true);
+    } catch (reason) {
+      setAuthPasswordError(reason instanceof Error ? reason.message : t("Could not change the password."));
+    } finally {
+      setChangingAuthPassword(false);
+    }
   };
   const save = async () => {
     if (await update(patch)) {
@@ -514,25 +540,15 @@ function SettingsForm({
             <SettingRow label={t("Authentication")} description={t("Require a signed-in session for the dashboard and API.")}>
               <Toggle label={t("Authentication")} hideLabel checked={authEnabled} onChange={setAuthEnabled} />
             </SettingRow>
-            <SettingRow label={t("Session secret file")} description={t("Persistent file containing at least 32 random bytes.")}>
+            <SettingRow label={t("Local account")} description={t("Local administrator login remains available when authentication is enabled, including when OIDC is configured.")}>
+              <span className="text-sm text-muted-foreground">{settings.authentication.active.local_enabled ? t("Enabled") : t("Disabled")}</span>
+            </SettingRow>
+            <SettingRow label={t("Session secret file")} description={t("Optional external secret file. When empty, Graine stores a generated secret in SQLite.")}>
               <Input aria-label={t("Session secret file")} className={`${settingInput} w-56 max-w-full sm:w-64`} value={sessionSecretFile} onChange={(event) => setSessionSecretFile(event.target.value)} />
             </SettingRow>
             <SettingRow label={t("Secure cookies")} description={t("Keep enabled when Graine is served over HTTPS.")}>
               <Toggle label={t("Secure cookies")} hideLabel checked={cookieSecure} onChange={setCookieSecure} />
             </SettingRow>
-            <SettingRow label={t("Local username/password")} description={t("Enable a local login form alongside or instead of OIDC.")}>
-              <Toggle label={t("Local username/password")} hideLabel checked={localEnabled} onChange={setLocalEnabled} />
-            </SettingRow>
-            {localEnabled && (
-              <>
-                <SettingRow label={t("Local username")}>
-                  <Input aria-label={t("Local username")} className={`${settingInput} w-56 max-w-full sm:w-64`} value={localUsername} onChange={(event) => setLocalUsername(event.target.value)} />
-                </SettingRow>
-                <SettingRow label={t("Local password file")} description={t("Path to a file containing the local password; the password itself is never stored in Settings.")}>
-                  <Input aria-label={t("Local password file")} className={`${settingInput} w-56 max-w-full sm:w-64`} value={localPasswordFile} onChange={(event) => setLocalPasswordFile(event.target.value)} />
-                </SettingRow>
-              </>
-            )}
             <SettingRow label={t("OpenID Connect")} description={t("Use your identity provider, such as Pocket ID.")}>
               <Toggle label={t("OpenID Connect")} hideLabel checked={oidcEnabled} onChange={setOidcEnabled} />
             </SettingRow>
@@ -555,9 +571,37 @@ function SettingsForm({
                 </SettingRow>
               </>
             )}
+            {settings.authentication.active.enabled && (
+              <div className="space-y-3 py-4">
+                <div>
+                  <h3 className="text-sm font-medium">{t("Change local password")}</h3>
+                  <p className="mt-1 text-xs text-muted-foreground">{t("The password is stored as a salted hash in SQLite. Use at least 12 characters.")}</p>
+                </div>
+                <label className="grid gap-1.5 text-sm font-medium">
+                  {t("Current password")}
+                  <Input type="password" autoComplete="current-password" value={currentAuthPassword} onChange={(event) => setCurrentAuthPassword(event.target.value)} />
+                </label>
+                <label className="grid gap-1.5 text-sm font-medium">
+                  {t("New password")}
+                  <Input type="password" autoComplete="new-password" value={newAuthPassword} onChange={(event) => setNewAuthPassword(event.target.value)} />
+                </label>
+                <label className="grid gap-1.5 text-sm font-medium">
+                  {t("Confirm new password")}
+                  <Input type="password" autoComplete="new-password" value={confirmAuthPassword} onChange={(event) => setConfirmAuthPassword(event.target.value)} />
+                </label>
+                {newAuthPassword && confirmAuthPassword && newAuthPassword !== confirmAuthPassword && (
+                  <p className="text-sm text-destructive">{t("Passwords do not match.")}</p>
+                )}
+                {authPasswordError && <p role="alert" className="text-sm text-destructive">{authPasswordError}</p>}
+                {authPasswordSaved && <p role="status" className="text-sm text-muted-foreground">{t("Password updated.")}</p>}
+                <Button type="button" variant="outline" size="sm" disabled={changingAuthPassword || !currentAuthPassword || newAuthPassword.length < 12 || newAuthPassword !== confirmAuthPassword} onClick={() => void changeAuthPassword()}>
+                  {changingAuthPassword ? t("Saving…") : t("Change password")}
+                </Button>
+              </div>
+            )}
           </Card>
           <p className="px-1 text-xs text-muted-foreground">
-            {t("Authentication changes are saved in the SQLite settings override and take effect after restarting Graine. Passwords and OIDC client secrets stay in the files above.")}
+            {t("Authentication settings are saved in SQLite and take effect after restarting Graine. Password changes take effect immediately. Secret-file contents are never sent to the browser.")}
           </p>
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs text-muted-foreground">

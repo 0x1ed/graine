@@ -55,7 +55,15 @@ pub(crate) async fn run(mut config: Config, config_path: PathBuf, database: Data
             config.auth = auth;
         }
     }
-    let auth = crate::auth::AuthRuntime::load(&config.auth)?.map(Arc::new);
+    let (auth, initial_credentials) = crate::auth::AuthRuntime::load(&config.auth, &database)?;
+    if let Some((username, password)) = initial_credentials {
+        tracing::warn!(
+            username = %username,
+            password = %password,
+            "Generated initial Graine administrator credentials. This password is logged only once; change it after signing in."
+        );
+    }
+    let auth = auth.map(Arc::new);
     let can_run = config.apply || config.fixture_path.is_some();
     let interval_seconds = config.interval_seconds;
     let (schedule, mut schedule_changes) = watch::channel(interval_seconds);
@@ -91,6 +99,7 @@ pub(crate) async fn run(mut config: Config, config_path: PathBuf, database: Data
         .route("/api/autobrr", get(autobrr_data))
         .route("/api/trackers", get(trackers).post(set_tracker_alias))
         .route("/api/settings", get(settings).post(set_settings))
+        .route("/api/auth/password", post(auth_change_password))
         .route("/api/integrations/{name}", post(integration))
         .route("/api/integrations/status/{name}", get(startup_connection))
         .route("/api/qbittorrent/test", post(test_qbittorrent))
@@ -423,6 +432,61 @@ async fn auth_logout(State(state): State<AppState>) -> Response<Body> {
 }
 
 #[derive(Deserialize)]
+struct ChangePasswordInput {
+    current_password: String,
+    new_password: String,
+}
+
+async fn auth_change_password(
+    State(state): State<AppState>,
+    Json(input): Json<ChangePasswordInput>,
+) -> Response<Body> {
+    let Some(auth) = state.auth.clone() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Some(username) = auth.local_username() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if !auth.local_login_valid(&username, &input.current_password) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "invalid_current_password" })),
+        ).into_response();
+    }
+    if input.new_password.len() < 12 {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "password_too_short" })),
+        ).into_response();
+    }
+    if input.new_password.contains(['\r', '\n']) {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "password_contains_line_breaks" })),
+        ).into_response();
+    }
+
+    let database = state.database.clone();
+    let result = task::spawn_blocking(move || {
+        auth.change_local_password(&database, &input.new_password)
+    }).await;
+    match result {
+        Ok(Ok(())) => (
+            StatusCode::NO_CONTENT,
+            [(CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+        ).into_response(),
+        Ok(Err(error)) => {
+            tracing::error!(error = ?error, "cannot change local authentication password");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+        Err(error) => {
+            tracing::error!(error = %error, "password change task failed");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+#[derive(Deserialize)]
 struct OidcStartQuery {
     prompt: Option<String>,
 }
@@ -667,7 +731,7 @@ fn settings_json(
             },
             "config": {
                 "enabled": config.auth.enabled(),
-                "session_secret_file": config.auth.session_secret_file.as_ref().map(|path| path.display().to_string()).unwrap_or_default(),
+                "session_secret_file": config.auth.session_secret_file.as_ref().map(|path| path.display().to_string()),
                 "cookie_secure": config.auth.cookie_secure,
                 "local": config.auth.local.as_ref().map(|local| json!({
                     "username": local.username,

@@ -72,6 +72,16 @@ impl Database {
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS auth_users (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                username TEXT NOT NULL,
+                salt BLOB NOT NULL,
+                password_hash BLOB NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS auth_secrets (
+                key TEXT PRIMARY KEY,
+                value BLOB NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS app_state (
                 key TEXT PRIMARY KEY,
                 json TEXT NOT NULL
@@ -684,6 +694,37 @@ impl Database {
     pub(crate) fn clear_auth_config(&self) -> Result<()> {
         self.connect()?.execute("DELETE FROM metadata WHERE key = 'auth_config'", [])?;
         Ok(())
+    }
+
+    pub(crate) fn auth_credentials(&self) -> Result<Option<(String, Vec<u8>, Vec<u8>)>> {
+        Ok(self.connect()?.query_row(
+            "SELECT username, salt, password_hash FROM auth_users WHERE id = 1",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        ).optional()?)
+    }
+
+    pub(crate) fn save_auth_credentials(&self, username: &str, salt: &[u8], password_hash: &[u8]) -> Result<()> {
+        self.connect()?.execute(
+            "INSERT INTO auth_users(id, username, salt, password_hash) VALUES (1, ?1, ?2, ?3)
+             ON CONFLICT(id) DO UPDATE SET username = excluded.username, salt = excluded.salt,
+             password_hash = excluded.password_hash",
+            params![username, salt, password_hash],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn get_or_create_auth_session_secret(&self, generated: &[u8]) -> Result<Vec<u8>> {
+        let connection = self.connect()?;
+        connection.execute(
+            "INSERT OR IGNORE INTO auth_secrets(key, value) VALUES ('session_signing', ?1)",
+            [generated],
+        )?;
+        Ok(connection.query_row(
+            "SELECT value FROM auth_secrets WHERE key = 'session_signing'",
+            [],
+            |row| row.get(0),
+        )?)
     }
 
     #[cfg(test)]

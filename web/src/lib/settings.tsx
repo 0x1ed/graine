@@ -75,7 +75,7 @@ export const ConnectionContext = createContext<{
 
 export type AuthSettings = {
   enabled: boolean;
-  session_secret_file: string;
+  session_secret_file: string | null;
   cookie_secure: boolean;
   local: { username: string; password_file: string } | null;
   oidc: {

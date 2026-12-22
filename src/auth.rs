@@ -63,18 +63,15 @@ pub(crate) struct OidcConfig {
 
 impl AuthConfig {
     pub(crate) fn enabled(&self) -> bool {
-        self.enabled.unwrap_or(self.local.is_some() || self.oidc.is_some())
+        self.enabled.unwrap_or(true)
     }
 
     pub(crate) fn validate(&self) -> Result<(), String> {
         if !self.enabled() {
             return Ok(());
         }
-        if self.local.is_none() && self.oidc.is_none() {
-            return Err("auth must configure at least one of auth.local or auth.oidc".into());
-        }
-        if self.session_secret_file.is_none() {
-            return Err("auth.session_secret_file is required when authentication is enabled".into());
+        if self.session_secret_file.as_ref().is_some_and(|path| path.as_os_str().is_empty()) {
+            return Err("auth.session_secret_file cannot be empty".into());
         }
         if let Some(local) = &self.local {
             if local.username.trim().is_empty() {
@@ -109,6 +106,29 @@ struct LocalCredentials {
     hash: Vec<u8>,
 }
 
+impl LocalCredentials {
+    fn new(username: &str, password: &str) -> Result<Self> {
+        ensure!(!username.trim().is_empty(), "local authentication username cannot be empty");
+        ensure!(!password.is_empty(), "local authentication password cannot be empty");
+        let mut salt = vec![0u8; 16];
+        SystemRandom::new().fill(&mut salt)
+            .map_err(|_| anyhow::anyhow!("cannot generate password salt"))?;
+        let mut hash = vec![0u8; 32];
+        pbkdf2::derive(
+            pbkdf2::PBKDF2_HMAC_SHA256,
+            NonZeroU32::new(PBKDF2_ITERATIONS).expect("nonzero PBKDF2 iterations"),
+            &salt,
+            password.as_bytes(),
+            &mut hash,
+        );
+        Ok(Self { username: username.to_owned(), salt, hash })
+    }
+
+    fn from_stored(username: String, salt: Vec<u8>, hash: Vec<u8>) -> Self {
+        Self { username, salt, hash }
+    }
+}
+
 #[derive(Clone)]
 struct OidcRuntime {
     issuer_url: String,
@@ -118,9 +138,8 @@ struct OidcRuntime {
     allowed_subjects: Vec<String>,
 }
 
-#[derive(Clone)]
 pub(crate) struct AuthRuntime {
-    local: Option<LocalCredentials>,
+    local: std::sync::RwLock<Option<LocalCredentials>>,
     oidc: Option<OidcRuntime>,
     signing_secret: Vec<u8>,
     cookie_secure: bool,
@@ -154,43 +173,27 @@ struct Discovery {
 }
 
 impl AuthRuntime {
-    pub(crate) fn load(config: &AuthConfig) -> Result<Option<Self>> {
+    pub(crate) fn load(
+        config: &AuthConfig,
+        database: &crate::db::Database,
+    ) -> Result<(Option<Self>, Option<(String, String)>)> {
         if !config.enabled() {
-            return Ok(None);
+            return Ok((None, None));
         }
 
-        let secret_path = config.session_secret_file.as_ref()
-            .context("auth.session_secret_file is required")?;
-        let mut signing_secret = std::fs::read(secret_path)
-            .with_context(|| format!("cannot read authentication session secret {}", secret_path.display()))?;
-        while matches!(signing_secret.last(), Some(b'\r' | b'\n')) {
-            signing_secret.pop();
-        }
-        ensure!(signing_secret.len() >= 32, "authentication session secret must contain at least 32 bytes");
-
-        let local = if let Some(local) = &config.local {
-            let password = std::fs::read_to_string(&local.password_file)
-                .with_context(|| format!("cannot read local authentication password file {}", local.password_file.display()))?;
-            let password = password.trim_end_matches(['\r', '\n']);
-            ensure!(!password.is_empty(), "local authentication password file is empty");
-            let mut salt = vec![0u8; 16];
-            SystemRandom::new().fill(&mut salt)
-                .map_err(|_| anyhow::anyhow!("cannot generate password salt"))?;
-            let mut hash = vec![0u8; 32];
-            pbkdf2::derive(
-                pbkdf2::PBKDF2_HMAC_SHA256,
-                NonZeroU32::new(PBKDF2_ITERATIONS).expect("nonzero PBKDF2 iterations"),
-                &salt,
-                password.as_bytes(),
-                &mut hash,
-            );
-            Some(LocalCredentials {
-                username: local.username.clone(),
-                salt,
-                hash,
-            })
+        let signing_secret = if let Some(secret_path) = &config.session_secret_file {
+            let mut secret = std::fs::read(secret_path)
+                .with_context(|| format!("cannot read authentication session secret {}", secret_path.display()))?;
+            while matches!(secret.last(), Some(b'\r' | b'\n')) {
+                secret.pop();
+            }
+            ensure!(secret.len() >= 32, "authentication session secret must contain at least 32 bytes");
+            secret
         } else {
-            None
+            let mut generated = vec![0u8; 32];
+            SystemRandom::new().fill(&mut generated)
+                .map_err(|_| anyhow::anyhow!("cannot generate authentication session secret"))?;
+            database.get_or_create_auth_session_secret(&generated)?
         };
 
         let oidc = if let Some(oidc) = &config.oidc {
@@ -209,16 +212,40 @@ impl AuthRuntime {
             None
         };
 
-        Ok(Some(Self {
-            local,
+        let (local, initial_credentials) = if let Some((username, salt, hash)) = database.auth_credentials()? {
+            (LocalCredentials::from_stored(username, salt, hash), None)
+        } else {
+            let (username, password, generated) = if let Some(local) = &config.local {
+                let password = std::fs::read_to_string(&local.password_file)
+                    .with_context(|| format!("cannot read local authentication password file {}", local.password_file.display()))?;
+                let password = password.trim_end_matches(['\r', '\n']).to_owned();
+                ensure!(!password.is_empty(), "local authentication password file is empty");
+                (local.username.clone(), password, false)
+            } else {
+                ("admin".to_owned(), random_token()?, true)
+            };
+            let credentials = LocalCredentials::new(&username, &password)?;
+            database.save_auth_credentials(&credentials.username, &credentials.salt, &credentials.hash)?;
+            let initial = generated.then_some((username, password));
+            (credentials, initial)
+        };
+
+
+
+        Ok((Some(Self {
+            local: std::sync::RwLock::new(Some(local)),
             oidc,
             signing_secret,
             cookie_secure: config.cookie_secure,
-        }))
+        }), initial_credentials))
     }
 
     pub(crate) fn local_enabled(&self) -> bool {
-        self.local.is_some()
+        self.local.read().map(|local| local.is_some()).unwrap_or(false)
+    }
+
+    pub(crate) fn local_username(&self) -> Option<String> {
+        self.local.read().ok()?.as_ref().map(|local| local.username.clone())
     }
 
     pub(crate) fn oidc_enabled(&self) -> bool {
@@ -226,7 +253,8 @@ impl AuthRuntime {
     }
 
     pub(crate) fn local_login_valid(&self, username: &str, password: &str) -> bool {
-        let Some(local) = &self.local else { return false; };
+        let Ok(local) = self.local.read() else { return false; };
+        let Some(local) = local.as_ref() else { return false; };
         if username != local.username {
             return false;
         }
@@ -238,6 +266,20 @@ impl AuthRuntime {
             &local.hash,
         ).is_ok()
     }
+
+    pub(crate) fn change_local_password(
+        &self,
+        database: &crate::db::Database,
+        password: &str,
+    ) -> Result<()> {
+        ensure!(password.len() >= 12, "password must be at least 12 characters");
+        let username = self.local_username().context("local authentication is unavailable")?;
+        let credentials = LocalCredentials::new(&username, password)?;
+        database.save_auth_credentials(&credentials.username, &credentials.salt, &credentials.hash)?;
+        *self.local.write().map_err(|_| anyhow::anyhow!("local authentication lock is unavailable"))? = Some(credentials);
+        Ok(())
+    }
+
 
     pub(crate) fn authenticated(&self, headers: &HeaderMap) -> bool {
         cookie_value(headers, SESSION_COOKIE)
@@ -560,6 +602,12 @@ mod tests {
     use super::*;
     use axum::http::header::COOKIE;
 
+    fn test_database(dir: &std::path::Path) -> crate::db::Database {
+        let database = crate::db::Database::new(dir.join("graine.sqlite3"));
+        database.initialize().unwrap();
+        database
+    }
+
     #[test]
     fn local_credentials_are_hashed_and_sessions_are_signed() {
         let dir = std::env::temp_dir().join(format!(
@@ -568,6 +616,7 @@ mod tests {
             crate::util::now_unix()
         ));
         std::fs::create_dir_all(&dir).unwrap();
+        let database = test_database(&dir);
         let secret = dir.join("session-secret");
         let password = dir.join("password");
         std::fs::write(&secret, "a-session-secret-with-at-least-thirty-two-bytes").unwrap();
@@ -583,7 +632,9 @@ mod tests {
             }),
             oidc: None,
         };
-        let auth = AuthRuntime::load(&config).unwrap().unwrap();
+        let (auth, initial) = AuthRuntime::load(&config, &database).unwrap();
+        assert!(initial.is_none());
+        let auth = auth.unwrap();
         assert!(auth.local_login_valid("admin", "correct horse battery staple"));
         assert!(!auth.local_login_valid("admin", "wrong"));
         let cookie = auth.session_cookie("admin", "admin").unwrap();
@@ -597,31 +648,36 @@ mod tests {
     }
 
     #[test]
-    fn no_authentication_configuration_keeps_legacy_access() {
-        assert!(AuthRuntime::load(&AuthConfig::default()).unwrap().is_none());
+    fn first_start_generates_and_persists_an_admin_password() {
+        let dir = std::env::temp_dir().join(format!(
+            "graine-auth-first-start-{}-{}",
+            std::process::id(),
+            crate::util::now_unix()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let database = test_database(&dir);
+        let (auth, initial) = AuthRuntime::load(&AuthConfig::default(), &database).unwrap();
+        let (username, password) = initial.expect("first startup should generate credentials");
+        assert_eq!(username, "admin");
+        assert!(password.len() >= 40);
+        let auth = auth.unwrap();
+        assert!(auth.local_login_valid(&username, &password));
+        auth.change_local_password(&database, "a much longer new password").unwrap();
+        assert!(auth.local_login_valid(&username, "a much longer new password"));
+        assert!(!auth.local_login_valid(&username, &password));
+
+        let (auth, initial) = AuthRuntime::load(&AuthConfig::default(), &database).unwrap();
+        assert!(initial.is_none());
+        assert!(auth.unwrap().local_login_valid(&username, "a much longer new password"));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
-    fn explicit_disable_overrides_configured_methods() {
-        let config = AuthConfig {
-            enabled: Some(false),
-            local: Some(LocalAuthConfig {
-                username: "admin".into(),
-                password_file: "/not-read-when-disabled".into(),
-            }),
-            ..AuthConfig::default()
-        };
+    fn authentication_is_enabled_by_default_and_can_be_disabled() {
+        assert!(AuthConfig::default().enabled());
+        assert!(AuthConfig::default().validate().is_ok());
+        let config = AuthConfig { enabled: Some(false), ..AuthConfig::default() };
         assert!(!config.enabled());
         assert!(config.validate().is_ok());
-        assert!(AuthRuntime::load(&config).unwrap().is_none());
-    }
-
-    #[test]
-    fn explicitly_enabled_auth_requires_a_method() {
-        let config = AuthConfig {
-            enabled: Some(true),
-            ..AuthConfig::default()
-        };
-        assert!(config.validate().is_err());
     }
 }

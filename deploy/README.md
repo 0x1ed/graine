@@ -55,7 +55,7 @@ Use a destination directory writable by the user running the command. The export
 
 ## Safety and portability
 
-- With authentication disabled, the dashboard and API are unauthenticated; anyone who can reach the service can change settings or trigger deletions. Configure `[auth]` for local or OIDC login before exposing the service. Health checks and inbound acquisition webhooks remain public. Keep the service behind HTTPS and restrict webhook access to trusted senders.
+- Dashboard authentication is enabled by default. On first startup, the generated `admin` password appears once in the container logs; change it after signing in. Optional OIDC can be configured alongside local login. Set `[auth] enabled = false` only on a trusted network. Health checks and inbound acquisition webhooks remain public. Keep the service behind HTTPS and restrict webhook access to trusted senders.
 - `/data/shared` is mounted **read-only** in the example because Graine reads metadata. qBittorrent still performs deletions through its API; the mount does **not** prevent them.
 - Use a local Linux filesystem for correct inode and hardlink metadata. Graine supports ext4 and Btrfs for its logical accounting; Btrfs reflinks, compression and snapshots may affect actual physical space freed.
 - The example image tag is `latest` and the default GitHub Actions build targets `linux/amd64`. For ARM NAS systems, build an `arm64` image or extend the workflow to publish a multi-architecture image.

@@ -45,7 +45,7 @@ Copy [`config.example.toml`](../config.example.toml) and adjust it. By default t
 | `[autobrr]`, `[sonarr]`, `[radarr]` | Optional integration addresses and API key files |
 | `database_path` | Persistent SQLite database path |
 | `listen` / `web_dir` | Axum bind address and compiled React directory |
-| `[auth]` | Optional local password and/or OIDC authentication; requires a persistent session secret |
+| `[auth]` | Dashboard authentication (enabled by default), with optional OIDC and external secret files |
 | `fixture_path` | Optional local JSON fixture; always read-only, never connects to qBittorrent |
 
 ```sh
@@ -62,25 +62,25 @@ Copy [`config.example.toml`](../config.example.toml) and adjust it. By default t
 
 ### Authentication
 
-Authentication is disabled when neither `[auth.local]` nor `[auth.oidc]` is configured. Set `enabled = false` in the `[auth]` table to explicitly disable it even when a method is configured (useful for local development); set it to `true` to require at least one configured method. When enabled, all dashboard API routes require a valid session. `/api/health` and the inbound `/api/webhooks/*` acquisition endpoints remain public.
+Authentication is enabled by default. On the first startup, Graine creates a local administrator account named `admin`, generates a random password, and prints the username and password in the startup log. This happens only once: the password is stored as a salted PBKDF2 hash in SQLite and is never logged again. Sign in through the normal login page and change the password in **Settings → Authentication**. The new password must be at least 12 characters.
 
-The **Settings → Authentication** panel can configure the same options without editing TOML. It stores a non-secret configuration override in SQLite; passwords and OIDC client secrets remain in the configured files and are never sent back to the browser. The saved configuration takes effect after restarting Graine. Use **Use config.toml** to remove the override and return to the file configuration. If there is no override, `config.toml` is the source of truth. An explicit `enabled = false` in the config file always wins over a saved SQLite override, so local development can stay unauthenticated when using a copy of the server database.
+The SQLite database also stores the session-signing secret when `session_secret_file` is not configured. Keep the database and its backups private; the database contains the password hash and session secret. You can optionally set `session_secret_file` to an external persistent secret file. If `[auth.local]` is configured, its password file is imported when the local account is first created; after that, the SQLite account is authoritative.
 
-Set `auth.session_secret_file` to a persistent secret file containing at least 32 random bytes. Sessions are signed, HTTP-only, SameSite=Lax cookies with a 12-hour lifetime. `cookie_secure` defaults to true and should stay enabled behind HTTPS; disable it only for local HTTP development.
+Set `enabled = false` in the `[auth]` table to disable authentication explicitly (useful for local development). `/api/health` and inbound `/api/webhooks/*` acquisition endpoints remain public. All other dashboard and API routes require a valid session.
 
-Configure `[auth.local]` with a username and a password file, or configure `[auth.oidc]` with the provider issuer, client ID, client-secret file and exact callback URL. Both can be enabled together. The login page attempts OIDC with `prompt=none` first, allowing an existing identity-provider session to sign in without another prompt; when the provider has no active session, the normal login form and OIDC button are shown. OIDC uses authorization code flow with PKCE and validates the ID token signature, issuer, audience, expiry, state and nonce. RS256, ES256 and EdDSA signing keys are supported.
+The **Settings → Authentication** panel can disable authentication, configure session cookies, and configure optional OIDC. Settings stores non-secret OIDC configuration and secret-file paths in SQLite; the OIDC client-secret contents remain in their files. Configuration changes take effect after restarting Graine. Use **Use config.toml** to remove the SQLite override and return to file configuration. An explicit `enabled = false` in the config file always wins over a saved SQLite override, so local development can remain unauthenticated when using a copy of the server database.
+
+Sessions use signed, HTTP-only, SameSite=Lax cookies with a 12-hour lifetime. `cookie_secure` defaults to true and should stay enabled behind HTTPS; disable it only for local HTTP development.
+
+To enable OIDC, configure `[auth.oidc]` with the provider issuer, client ID, client-secret file and exact callback URL. The login page attempts OIDC with `prompt=none` first, allowing an existing identity-provider session to sign in without another prompt; when the provider has no active session, the normal login form and OIDC button are shown. OIDC uses authorization code flow with PKCE and validates the ID token signature, issuer, audience, expiry, state and nonce. RS256, ES256 and EdDSA signing keys are supported.
 
 For an OIDC provider that allows multiple users, set `allowed_subjects` to the permitted subject IDs or enforce access restrictions at the provider. An empty list trusts any account authenticated by the configured issuer. Register `redirect_url` exactly as `https://your-graine-host/auth/oidc/callback` in the provider. Pocket ID works as an OIDC issuer; create a dedicated client for Graine and use the issuer URL advertised by its OpenID discovery document. Do not reuse another application's client credentials.
 
 ```toml
 [auth]
 enabled = true
-session_secret_file = "/run/secrets/graine-session-secret"
 cookie_secure = true
-
-[auth.local]
-username = "admin"
-password_file = "/run/secrets/graine-password"
+# session_secret_file = "/run/secrets/graine-session-secret"
 
 [auth.oidc]
 issuer_url = "https://id.example.org"
@@ -90,7 +90,7 @@ redirect_url = "https://graine.example.org/auth/oidc/callback"
 allowed_subjects = ["your-provider-subject"]
 ```
 
-Generate the session secret with `openssl rand -base64 48`. Keep the password, session secret and OIDC client secret outside the repository and readable only by the Graine process. With an external reverse-proxy SSO layer, the proxy can remain enabled; Graine's OIDC silent sign-in reuses the provider session.
+Generate an optional external session secret with `openssl rand -base64 48`. Keep secret files readable only by the Graine process. With an external reverse-proxy SSO layer, the proxy can remain enabled; Graine's OIDC silent sign-in reuses the provider session.
 
 ### SQLite and backups
 
@@ -106,7 +106,7 @@ Do not copy only a live `.sqlite3` file while WAL transactions may be pending. D
 
 ## Local development
 
-Copy `config.example.toml` to `config.dev.toml` if needed. Set `apply = false`, `disk_path = "./fixtures/disk"` and `database_path = "./data/dev.sqlite3"` before starting the backend. Set `enabled = false` in the `[auth]` table in `config.dev.toml` to keep local development unauthenticated even when the copied SQLite database contains the server's authentication Settings override. This explicit file setting takes precedence over that database override; simply leaving out `[auth]` does not override saved Settings.
+Copy `config.example.toml` to `config.dev.toml` if needed. Set `apply = false`, `disk_path = "./fixtures/disk"` and `database_path = "./data/dev.sqlite3"` before starting the backend. Set `enabled = false` in the `[auth]` table in `config.dev.toml` to keep local development unauthenticated even when the copied SQLite database contains the server's authentication Settings override. This explicit file setting takes precedence over that database override; simply leaving out `[auth]` enables authentication by default.
 
 Use the project's development shell, or install Rust, Node.js, pnpm and Watchexec yourself:
 
@@ -149,6 +149,7 @@ For deployment, the [Dockerfile](../Dockerfile) builds both the frontend and Rus
 | `GET /api/health` | Public health check |
 | `GET /api/auth/status` | Authentication status |
 | `POST /api/auth/login` / `POST /api/auth/logout` | Local sign-in and sign-out |
+| `POST /api/auth/password` | Change the signed-in local account password |
 | `GET /auth/oidc/start` / `GET /auth/oidc/callback` | OIDC authorization flow |
 | `GET /api/dashboard` | Latest dashboard payload |
 | `GET /api/run/status` | Worker activity and last result |

@@ -38,17 +38,17 @@ username = "admin"
 # name = "C411"
 # hosts = ["c411.org", "tk.c411.tw"]
 
-# Optional dashboard authentication. When omitted, access remains unauthenticated.
-# Configure either or both methods. Keep secret files readable only by the Graine process.
+# Dashboard authentication is enabled by default. Graine generates an admin password
+# on first startup and logs it once. Set enabled = false for local development.
 #
 # [auth]
-# enabled = true # Set false to disable auth locally, even when methods or a SQLite override are present.
-# session_secret_file = "/run/secrets/graine-session-secret" # At least 32 random bytes.
+# enabled = false # Disable authentication only for trusted local development.
 # cookie_secure = true # Set false only for local HTTP development.
+# session_secret_file = "/run/secrets/graine-session-secret" # Optional; otherwise stored in SQLite.
 #
 # [auth.local]
 # username = "admin"
-# password_file = "/run/secrets/graine-password"
+# password_file = "/run/secrets/graine-password" # Imported only when the local account is first created.
 #
 # [auth.oidc]
 # issuer_url = "https://id.example.org"
