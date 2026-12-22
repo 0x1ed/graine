@@ -295,6 +295,7 @@ function SettingsForm({
       if (!response.ok) throw new Error(result?.error || t("Could not change authentication method."));
       window.location.replace("/");
     } catch (reason) {
+      setAuthModeSelection(settings.authentication.active.mode);
       setAuthModeError(reason instanceof Error ? reason.message : t("Could not change authentication method."));
     } finally {
       setSavingAuthMode(false);
@@ -748,9 +749,6 @@ function SettingsForm({
                     />
                   </SettingRow>
                 </div>
-                {!settings.authentication.active.enabled && (
-                  <p className="mt-3 text-sm text-muted-foreground">{t("Enable authentication in config.toml before configuring OIDC.")}</p>
-                )}
                 {oidcError && <p role="alert" className="mt-3 text-sm text-destructive">{oidcError}</p>}
                 {oidcSaved && <p role="status" className="mt-3 text-sm text-muted-foreground">{t("OIDC settings saved.")}</p>}
                 <div className="mt-4">
