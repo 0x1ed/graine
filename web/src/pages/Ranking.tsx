@@ -1,5 +1,5 @@
 import { Hint } from "@/components/ui/tooltip";
-import { decimal, formatActivityDate, formatBytes, formatDate } from "@/lib/format";
+import { decimal, formatActivityDate, formatBytes } from "@/lib/format";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
@@ -337,7 +337,7 @@ export function RankingPage({
                           {formatActivityDate(clusterLastActivity(cluster, hidePublic), language)}
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 text-left text-sm text-muted-foreground tabular-nums">
-                          {formatDate(clusterAddedDate(cluster), language)}
+                          {formatActivityDate(clusterAddedDate(cluster), language)}
                         </TableCell>
                         <TableCell
                           className="whitespace-nowrap px-3 text-left font-mono font-medium tabular-nums"
