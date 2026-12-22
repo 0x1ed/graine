@@ -699,7 +699,7 @@ function SettingsForm({
               <Button
                 type="button"
                 variant="ghost"
-                className="text-muted-foreground hover:!text-destructive"
+                className="text-muted-foreground hover:text-destructive"
                 onClick={() => {
                   void fetch("/api/auth/logout", { method: "POST" }).finally(() => {
                     window.location.replace("/");
