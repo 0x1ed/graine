@@ -424,18 +424,43 @@ struct AuthModeInput {
 
 async fn auth_update_mode(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Json(input): Json<AuthModeInput>,
 ) -> Response<Body> {
     let Some(auth) = state.auth.clone() else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let result = auth.set_mode(&state.database, input.mode);
-    if let Err(error) = result {
+    let current_identity = auth.session_identity(&headers);
+    if let Err(error) = auth.set_mode(&state.database, input.mode) {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": error.to_string() }))).into_response();
     }
     state.oidc_flows.lock().await.clear();
-    let mut response = StatusCode::NO_CONTENT.into_response();
-    if let Ok(value) = HeaderValue::from_str(&auth.clear_session_cookie()) {
+
+    let authenticated = input.mode == crate::auth::AuthMode::None || current_identity.is_some();
+    let mut response = Json(json!({
+        "mode": auth.mode().as_str(),
+        "authenticated": authenticated,
+        "local_enabled": auth.local_enabled(),
+        "oidc_enabled": auth.oidc_enabled(),
+        "oidc_auto_redirect": auth.oidc_auto_redirect(),
+    })).into_response();
+
+    let session_cookie = if input.mode == crate::auth::AuthMode::None {
+        Some(auth.clear_session_cookie())
+    } else if let Some((username, subject)) = current_identity {
+        match auth.session_cookie(&username, &subject, input.mode) {
+            Ok(cookie) => Some(cookie),
+            Err(error) => {
+                tracing::error!(error = ?error, "cannot renew authentication session after changing method");
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+        }
+    } else {
+        Some(auth.clear_session_cookie())
+    };
+    if let Some(cookie) = session_cookie
+        && let Ok(value) = HeaderValue::from_str(&cookie)
+    {
         response.headers_mut().append(SET_COOKIE, value);
     }
     if let Ok(value) = HeaderValue::from_str(&auth.clear_oidc_state_cookie()) {
