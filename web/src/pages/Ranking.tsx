@@ -438,6 +438,18 @@ function ClusterDetails({ cluster }: { cluster: DashboardCluster }) {
                     <div className="torrent-meta mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
                       <TrackerLabel name={member.tracker} members={allMembers} />
                       {member.is_cross_seed && <CrossSeedIndicator />}
+                      {member.freeleech_percent != null && member.freeleech_percent > 0 && (
+                        <Hint label={`${t("Freeleech")} ${member.freeleech_percent}%`}>
+                          <span
+                            tabIndex={0}
+                            className="inline-flex shrink-0 items-center gap-1"
+                            aria-label={`${t("Freeleech")} ${member.freeleech_percent}%`}
+                          >
+                            <Gift className="h-3.5 w-3.5" />
+                            {member.freeleech_percent}%
+                          </span>
+                        </Hint>
+                      )}
                     </div>
                   </div>
                 </td>
