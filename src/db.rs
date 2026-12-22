@@ -681,6 +681,52 @@ impl Database {
         Ok(())
     }
 
+    pub(crate) fn auth_oidc_override(&self) -> Result<Option<Option<crate::auth::OidcSettings>>> {
+        let connection = self.connect()?;
+        let value: Option<String> = connection.query_row(
+            "SELECT value FROM metadata WHERE key = 'auth_oidc_config'",
+            [],
+            |row| row.get(0),
+        ).optional()?;
+        let Some(value) = value else { return Ok(None); };
+        Ok(Some(serde_json::from_str(&value)?))
+    }
+
+    pub(crate) fn auth_oidc_client_secret(&self) -> Result<Option<String>> {
+        let secret: Option<Vec<u8>> = self.connect()?.query_row(
+            "SELECT value FROM auth_secrets WHERE key = 'oidc_client_secret'",
+            [],
+            |row| row.get(0),
+        ).optional()?;
+        secret.map(String::from_utf8).transpose().map_err(Into::into)
+    }
+
+    pub(crate) fn save_auth_oidc_override(
+        &self,
+        settings: Option<&crate::auth::OidcSettings>,
+        client_secret: Option<&str>,
+    ) -> Result<()> {
+        let value = serde_json::to_string(&settings)?;
+        let mut connection = self.connect()?;
+        let transaction = connection.transaction()?;
+        transaction.execute(
+            "INSERT INTO metadata(key, value) VALUES ('auth_oidc_config', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [value],
+        )?;
+        if let Some(secret) = client_secret {
+            transaction.execute(
+                "INSERT INTO auth_secrets(key, value) VALUES ('oidc_client_secret', ?1)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                [secret.as_bytes()],
+            )?;
+        } else {
+            transaction.execute("DELETE FROM auth_secrets WHERE key = 'oidc_client_secret'", [])?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
     pub(crate) fn auth_credentials(&self) -> Result<Option<(String, Vec<u8>, Vec<u8>)>> {
         Ok(self.connect()?.query_row(
             "SELECT username, salt, password_hash FROM auth_users WHERE id = 1",
