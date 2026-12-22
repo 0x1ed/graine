@@ -642,6 +642,9 @@ function SettingsForm({
                       setOidcSaved(false);
                     }}
                   />
+                  {!oidc.client_secret_set && (
+                    <span className="text-xs font-normal text-muted-foreground">{t("Required for a new OIDC configuration.")}</span>
+                  )}
                 </label>
                 <label className="grid gap-1.5 text-sm font-medium">
                   {t("Redirect URL")}
