@@ -299,27 +299,50 @@ impl AuthRuntime {
         } else {
             saved_mode
         };
+        let mode_changed = mode != saved_mode;
         let mut session_generation = database.auth_session_generation()?;
-        if mode != saved_mode {
+        if mode_changed {
             session_generation = database.save_auth_mode(mode)?;
         }
 
-        let (local, initial_credentials) = if let Some((username, salt, hash)) = database.auth_credentials()? {
+        let stored_credentials = database.auth_credentials()?;
+        let (local, initial_credentials) = if let Some(local_config) = &config.local {
+            let password = std::fs::read_to_string(&local_config.password_file)
+                .with_context(|| format!("cannot read local authentication password file {}", local_config.password_file.display()))?;
+            let password = password.trim_end_matches(['\r', '\n']).to_owned();
+            ensure!(!password.is_empty(), "local authentication password file is empty");
+
+            let credentials = match stored_credentials {
+                Some((username, salt, hash))
+                    if username == local_config.username
+                        && pbkdf2::verify(
+                            pbkdf2::PBKDF2_HMAC_SHA256,
+                            NonZeroU32::new(PBKDF2_ITERATIONS).expect("nonzero PBKDF2 iterations"),
+                            &salt,
+                            password.as_bytes(),
+                            &hash,
+                        ).is_ok() =>
+                {
+                    LocalCredentials::from_stored(username, salt, hash)
+                }
+                _ => {
+                    let credentials = LocalCredentials::new(&local_config.username, &password)?;
+                    database.save_auth_credentials(&credentials.username, &credentials.salt, &credentials.hash)?;
+                    if !mode_changed {
+                        session_generation = database.save_auth_mode(mode)?;
+                    }
+                    credentials
+                }
+            };
+            (credentials, None)
+        } else if let Some((username, salt, hash)) = stored_credentials {
             (LocalCredentials::from_stored(username, salt, hash), None)
         } else {
-            let (username, password, generated) = if let Some(local) = &config.local {
-                let password = std::fs::read_to_string(&local.password_file)
-                    .with_context(|| format!("cannot read local authentication password file {}", local.password_file.display()))?;
-                let password = password.trim_end_matches(['\r', '\n']).to_owned();
-                ensure!(!password.is_empty(), "local authentication password file is empty");
-                (local.username.clone(), password, false)
-            } else {
-                ("admin".to_owned(), random_token()?, true)
-            };
+            let username = "admin".to_owned();
+            let password = random_token()?;
             let credentials = LocalCredentials::new(&username, &password)?;
             database.save_auth_credentials(&credentials.username, &credentials.salt, &credentials.hash)?;
-            let initial = generated.then_some((username, password));
-            (credentials, initial)
+            (credentials, Some((username, password)))
         };
 
 
@@ -825,6 +848,45 @@ mod tests {
         assert!(auth.authenticated(&headers));
         headers.insert(COOKIE, "graine_session=invalid".parse().unwrap());
         assert!(!auth.authenticated(&headers));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn configured_local_credentials_override_database_on_every_startup() {
+        let dir = std::env::temp_dir().join(format!(
+            "graine-auth-config-{}-{}",
+            std::process::id(),
+            crate::util::now_unix()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let database = test_database(&dir);
+        let password_file = dir.join("password");
+        std::fs::write(&password_file, "declarative password one\n").unwrap();
+
+        let config = AuthConfig {
+            enabled: None,
+            session_secret_file: None,
+            cookie_secure: false,
+            local: Some(LocalAuthConfig {
+                username: "configured-admin".into(),
+                password_file: password_file.clone(),
+            }),
+            oidc: None,
+        };
+
+        let (auth, initial) = AuthRuntime::load(&config, &database).unwrap();
+        assert!(initial.is_none());
+        let auth = auth.unwrap();
+        assert!(auth.local_login_valid("configured-admin", "declarative password one"));
+        auth.change_local_password(&database, "a password changed in the UI").unwrap();
+        assert!(auth.local_login_valid("configured-admin", "a password changed in the UI"));
+
+        std::fs::write(&password_file, "declarative password two\n").unwrap();
+        let (auth, initial) = AuthRuntime::load(&config, &database).unwrap();
+        assert!(initial.is_none());
+        let auth = auth.unwrap();
+        assert!(auth.local_login_valid("configured-admin", "declarative password two"));
+        assert!(!auth.local_login_valid("configured-admin", "a password changed in the UI"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
