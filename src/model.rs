@@ -133,6 +133,8 @@ pub(crate) struct DeletionEvent {
     pub(crate) score: Option<f64>,
     pub(crate) estimated_reclaimed_bytes: u64,
     pub(crate) uploaded_bytes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) net_bytes: Option<i128>,
     pub(crate) seeding_days: f64,
 }
 
