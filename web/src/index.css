@@ -419,6 +419,46 @@ html {
   min-height: 0;
   overflow: auto;
 }
+.autobrr-empty-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 220px;
+  height: 100%;
+  padding: 24px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card) 55%, transparent);
+}
+.autobrr-empty-icon {
+  display: grid;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--muted-foreground);
+  background: var(--muted);
+}
+.autobrr-empty-state h3 {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 550;
+}
+.autobrr-empty-state p {
+  max-width: 420px;
+  margin-top: 4px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 18px;
+}
+@media (max-width: 520px) {
+  .autobrr-empty-state {
+    align-items: flex-start;
+    padding: 18px;
+  }
+}
 .autobrr-chart {
   min-width: 0;
   background: var(--card);
