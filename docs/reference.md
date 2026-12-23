@@ -45,7 +45,8 @@ Copy [`config.example.toml`](../config.example.toml) and adjust it. By default t
 | `[autobrr]`, `[sonarr]`, `[radarr]` | Optional integration addresses and API key files |
 | `database_path` | Persistent SQLite database path |
 | `listen` / `web_dir` | Axum bind address and compiled React directory |
-| `[auth]` | Dashboard authentication (enabled by default), with optional OIDC and external secret files |
+| `[auth]` | Dashboard authentication (enabled by default), with optional mode, OIDC and external secret files |
+| `auth.mode` | Optional `local`, `oidc` or `none`; when set, overrides the saved Settings mode on startup |
 | `fixture_path` | Optional local JSON fixture; always read-only, never connects to qBittorrent |
 
 ```sh
@@ -68,17 +69,18 @@ The SQLite database stores the session-signing secret when `session_secret_file`
 
 Set `enabled = false` in the `[auth]` table to disable authentication explicitly (useful for local development). Because local development may use a copy of the server database, this setting in `config.toml` is authoritative; legacy authentication Settings overrides in SQLite are discarded on startup. `/api/health` and inbound `/api/webhooks/*` acquisition endpoints remain public. Dashboard and API routes require a valid session in Local and OpenID Connect modes; selecting None makes them public.
 
-Authentication policy, cookie behavior and deployment-specific secret-file paths remain in `config.toml`. Configure the OIDC provider in **Settings → Authentication**: issuer URL, client ID, client secret, callback URL and optional allowed subject IDs. The client secret is write-only and is never returned to the browser. The first save creates a SQLite override that takes precedence over `[auth.oidc]` in `config.toml`. The selected authentication method is stored in SQLite and defaults to **Local**: choose **Local**, **OpenID Connect**, or **None** in Settings. Selecting **None** makes the dashboard public.
+Authentication policy, cookie behavior and deployment-specific secret-file paths remain in `config.toml`. Configure the OIDC provider in **Settings → Authentication**: issuer URL, client ID, client secret, callback URL and optional allowed subject IDs. The client secret is write-only and is never returned to the browser. The first save creates a SQLite override that takes precedence over `[auth.oidc]` in `config.toml`. The selected authentication method is stored in SQLite and defaults to **Local**. Set `mode = "local"`, `"oidc"`, or `"none"` in `[auth]` to make the configuration file authoritative on every startup; this overrides the mode saved through Settings. When `mode` is omitted, the saved Settings selection is preserved. Selecting **None** makes the dashboard public.
 
 Sessions use signed, HTTP-only, SameSite=Lax cookies with a 12-hour lifetime. `cookie_secure` defaults to true and should stay enabled behind HTTPS; disable it only for local HTTP development.
 
-Alternatively, an initial OIDC provider can be supplied in `[auth.oidc]` for deployments that prefer file-based bootstrap. The client secret is read from `client_secret_file`; saving the provider in Settings later creates the SQLite override described above. When **OpenID Connect** is selected, local password login is disabled and hidden. Automatic redirection to the provider is controlled by `auto_redirect` and is off by default. When enabled, Graine starts the normal interactive OIDC flow for unauthenticated visitors; otherwise, the **Continue with OIDC** button is shown. OIDC uses authorization code flow with PKCE and validates the ID token signature, issuer, audience, expiry, state and nonce. RS256, ES256 and EdDSA signing keys are supported.
+An OIDC provider can be supplied in `[auth.oidc]` for file-based configuration. Set `mode = "oidc"` in `[auth]` to select it declaratively; this also avoids needing an initial local login. The client secret is read from `client_secret_file`. Provider settings previously saved through Settings remain as a SQLite override and take precedence over `[auth.oidc]`. When **OpenID Connect** is selected, local password login is disabled and hidden. Automatic redirection to the provider is controlled by `auto_redirect` and is off by default. When enabled, Graine starts the normal interactive OIDC flow for unauthenticated visitors; otherwise, the **Continue with OIDC** button is shown. OIDC uses authorization code flow with PKCE and validates the ID token signature, issuer, audience, expiry, state and nonce. RS256, ES256 and EdDSA signing keys are supported.
 
 For an OIDC provider that allows multiple users, set `allowed_subjects` to the permitted subject IDs or enforce access restrictions at the provider. An empty list trusts any account authenticated by the configured issuer. Register `redirect_url` exactly as `https://your-graine-host/auth/oidc/callback` in the provider. Pocket ID works as an OIDC issuer; create a dedicated client for Graine and use the issuer URL advertised by its OpenID discovery document. Do not reuse another application's client credentials.
 
 ```toml
 [auth]
 enabled = true
+mode = "oidc" # Optional: local, oidc or none.
 cookie_secure = true
 # session_secret_file = "/run/secrets/graine-session-secret"
 
