@@ -104,7 +104,7 @@ function DiskHistoryChart({ history }: { history: DashboardData["history"] }) {
   if (data.length === 0) return <EmptyState message={t("No history yet.")} />;
 
   return (
-    <div className="h-full min-h-[200px] w-full pt-2">
+    <div className="h-full min-h-0 w-full pt-1">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 10, right: 12, left: 2, bottom: 2 }}>
           <CartesianGrid stroke="var(--border)" strokeDasharray="3 5" vertical={false} />
