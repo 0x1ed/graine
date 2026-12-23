@@ -6,7 +6,7 @@ import { formatBytes, formatDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
 import type { ManagementRun } from "@/types";
 import { ChevronDown, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { EmptyState } from "@/components/EmptyState";
 import { TrackerLabel, displayCategory } from "@/components/trackers";
@@ -40,6 +40,7 @@ export function ExecutionHistoryPage({
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const historyListRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const timeout = window.setTimeout(() => setQuery(search.trim()), 250);
     return () => window.clearTimeout(timeout);
@@ -98,6 +99,10 @@ export function ExecutionHistoryPage({
         ...data.filter((item) => !previous.some((old) => old.id === item.id)),
       ]);
       setHasMore(data.length === RUNS_PAGE_SIZE);
+      requestAnimationFrame(() => {
+        const list = historyListRef.current;
+        if (list) list.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
+      });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -145,18 +150,21 @@ export function ExecutionHistoryPage({
         </div>
       ) : (
         <>
-          <div className="history-list min-h-0 flex-1 overflow-y-auto divide-y divide-border border-y border-border">
+          <div
+            ref={historyListRef}
+            className="history-list min-h-0 flex-1 overflow-y-auto divide-y divide-border border-y border-border"
+          >
             {runs.map((run) => (
               <ExecutionItem key={run.id} run={run} search={query} />
             ))}
+            {hasMore && (
+              <div className="flex justify-center px-4 py-4" aria-live="polite">
+                <Button variant="outline" disabled={loadingMore} onClick={() => void loadMore()}>
+                  {t(loadingMore ? "Loading executions…" : "Show earlier executions")}
+                </Button>
+              </div>
+            )}
           </div>
-          {hasMore && (
-            <div className="flex shrink-0 justify-center pt-2">
-              <Button variant="outline" disabled={loadingMore} onClick={() => void loadMore()}>
-                {t(loadingMore ? "Loading executions…" : "Show earlier executions")}
-              </Button>
-            </div>
-          )}
         </>
       )}
     </section>
