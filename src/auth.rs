@@ -261,42 +261,38 @@ impl AuthRuntime {
             database.get_or_create_auth_session_secret(&generated)?
         };
 
-        let oidc_override = database.auth_oidc_override()?;
-        let oidc = match oidc_override {
-            Some(Some(settings)) => {
-                settings.validate().map_err(anyhow::Error::msg)?;
-                let client_secret = database.auth_oidc_client_secret()?
-                    .context("OIDC settings are saved but the client secret is missing")?;
-                ensure!(!client_secret.trim().is_empty(), "saved OIDC client secret is empty");
-                Some(OidcRuntime {
-                    issuer_url: settings.issuer_url,
-                    client_id: settings.client_id,
-                    client_secret,
-                    redirect_url: settings.redirect_url,
-                    auto_redirect: settings.auto_redirect,
-                    allowed_subjects: settings.allowed_subjects,
-                })
-            }
-            Some(None) => None,
-            None => {
-                if let Some(oidc) = &config.oidc {
-                    let secret_path = oidc.client_secret_file.as_ref()
-                        .context("auth.oidc.client_secret_file is required when OIDC is configured in config.toml")?;
-                    let client_secret = std::fs::read_to_string(secret_path)
-                        .with_context(|| format!("cannot read OIDC client secret file {}", secret_path.display()))?;
-                    let client_secret = client_secret.trim().to_owned();
-                    ensure!(!client_secret.is_empty(), "OIDC client secret file is empty");
+        let oidc = if let Some(oidc) = &config.oidc {
+            let secret_path = oidc.client_secret_file.as_ref()
+                .context("auth.oidc.client_secret_file is required when OIDC is configured in config.toml")?;
+            let client_secret = std::fs::read_to_string(secret_path)
+                .with_context(|| format!("cannot read OIDC client secret file {}", secret_path.display()))?;
+            let client_secret = client_secret.trim().to_owned();
+            ensure!(!client_secret.is_empty(), "OIDC client secret file is empty");
+            Some(OidcRuntime {
+                issuer_url: oidc.issuer_url.clone(),
+                client_id: oidc.client_id.clone(),
+                client_secret,
+                redirect_url: oidc.redirect_url.clone(),
+                auto_redirect: oidc.auto_redirect,
+                allowed_subjects: oidc.allowed_subjects.clone(),
+            })
+        } else {
+            match database.auth_oidc_override()? {
+                Some(Some(settings)) => {
+                    settings.validate().map_err(anyhow::Error::msg)?;
+                    let client_secret = database.auth_oidc_client_secret()?
+                        .context("OIDC settings are saved but the client secret is missing")?;
+                    ensure!(!client_secret.trim().is_empty(), "saved OIDC client secret is empty");
                     Some(OidcRuntime {
-                        issuer_url: oidc.issuer_url.clone(),
-                        client_id: oidc.client_id.clone(),
+                        issuer_url: settings.issuer_url,
+                        client_id: settings.client_id,
                         client_secret,
-                        redirect_url: oidc.redirect_url.clone(),
-                        auto_redirect: oidc.auto_redirect,
-                        allowed_subjects: oidc.allowed_subjects.clone(),
+                        redirect_url: settings.redirect_url,
+                        auto_redirect: settings.auto_redirect,
+                        allowed_subjects: settings.allowed_subjects,
                     })
-                } else {
-                    None
                 }
+                Some(None) | None => None,
             }
         };
 
@@ -945,6 +941,14 @@ mod tests {
         let client_secret_file = dir.join("oidc-client-secret");
         std::fs::write(&client_secret_file, "client-secret").unwrap();
         database.save_auth_mode(AuthMode::Local).unwrap();
+        let saved_settings = OidcSettings {
+            issuer_url: "https://old-id.example.org".into(),
+            client_id: "old-client".into(),
+            redirect_url: "https://old-graine.example.org/auth/oidc/callback".into(),
+            auto_redirect: false,
+            allowed_subjects: vec!["old-subject".into()],
+        };
+        database.save_auth_oidc_override(Some(&saved_settings), Some("old-client-secret")).unwrap();
 
         let config = AuthConfig {
             mode: Some(AuthMode::Oidc),
@@ -964,6 +968,14 @@ mod tests {
         let auth = auth.unwrap();
         assert_eq!(auth.mode(), AuthMode::Oidc);
         assert!(auth.oidc_enabled());
+        let settings = auth.oidc_settings().unwrap();
+        assert_eq!(settings.issuer_url, "https://id.example.org");
+        assert_eq!(settings.client_id, "graine");
+        assert_eq!(settings.allowed_subjects, vec!["subject-1"]);
+        assert_eq!(
+            auth.oidc.read().unwrap().as_ref().unwrap().client_secret,
+            "client-secret"
+        );
         assert_eq!(database.auth_mode().unwrap(), Some(AuthMode::Oidc));
 
         auth.set_mode(&database, AuthMode::Local).unwrap();
@@ -973,6 +985,11 @@ mod tests {
         let reloaded = reloaded.unwrap();
         assert_eq!(reloaded.mode(), AuthMode::Oidc);
         assert!(reloaded.oidc_enabled());
+        assert_eq!(reloaded.oidc_settings().unwrap().issuer_url, "https://id.example.org");
+        assert_eq!(
+            reloaded.oidc.read().unwrap().as_ref().unwrap().client_secret,
+            "client-secret"
+        );
         assert_eq!(database.auth_mode().unwrap(), Some(AuthMode::Oidc));
 
         let invalid = AuthConfig {
