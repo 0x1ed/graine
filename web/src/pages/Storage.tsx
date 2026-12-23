@@ -2,8 +2,7 @@ import { decimal } from "@/lib/format";
 import { formatBytes, formatPercent, formatShortDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
 import type { DashboardData } from "@/types";
-import { Database, HardDrive } from "lucide-react";
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
 import {
   Area,
   AreaChart,
@@ -20,29 +19,20 @@ import { EmptyState } from "@/components/EmptyState";
 export function StoragePage({ dashboard }: { dashboard: DashboardData }) {
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
-  const { run } = dashboard;
   const torrentData = Number(dashboard.reclaimable_bytes || 0) + Number(dashboard.protected_bytes || 0);
   const latestSnapshot = dashboard.history[dashboard.history.length - 1];
   const latestDisk = latestSnapshot ? categoryDiskUsage(latestSnapshot) : undefined;
 
   return (
     <section className="performance-storage flex min-h-0 flex-col gap-3">
-      <div className="storage-metrics grid shrink-0 grid-cols-2 gap-4">
-        <MetricCard
-          icon={<HardDrive className="h-4 w-4" />}
-          label={t("Disk used")}
-          value={formatPercent(run.disk_used_percent)}
-          detail={`${formatBytes(run.disk_used_bytes)} ${language === "fr" ? "sur" : "of"} ${formatBytes(run.disk_total_bytes)}`}
-        />
-        <MetricCard
-          icon={<Database className="h-4 w-4" />}
-          label={t("Managed torrent data")}
-          value={formatBytes(torrentData)}
-          detail={t("Unique data represented by retained completed torrent clusters")}
-        />
-      </div>
       <section className="disk-history flex min-h-0 flex-1 flex-col gap-2">
-        <h2>{t("Disk usage history")}</h2>
+        <div className="disk-history-heading flex shrink-0 items-center justify-between gap-4">
+          <h2>{t("Disk usage history")}</h2>
+          <div className="managed-data-summary">
+            <span>{t("Managed torrent data")}</span>
+            <strong>{formatBytes(torrentData)}</strong>
+          </div>
+        </div>
         <div className="disk-history-plot min-h-0 flex-1">
           <DiskHistoryChart history={dashboard.history} />
         </div>
@@ -72,29 +62,6 @@ export function StoragePage({ dashboard }: { dashboard: DashboardData }) {
         </div>
       </section>
     </section>
-  );
-}
-
-function MetricCard({
-  icon,
-  label,
-  value,
-  detail,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: string;
-  detail: string;
-}) {
-  return (
-    <div className="storage-metric">
-        <div className="flex items-center justify-between gap-2 text-muted-foreground">
-          <span className="text-sm font-medium uppercase tracking-wide">{label}</span>
-          {icon}
-        </div>
-        <div className="mt-3 font-mono text-2xl font-semibold tracking-tight tabular-nums">{value}</div>
-        <p className="mt-1 min-h-8 text-xs leading-relaxed text-muted-foreground">{detail}</p>
-    </div>
   );
 }
 
