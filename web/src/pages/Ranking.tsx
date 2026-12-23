@@ -154,13 +154,13 @@ export function RankingPage({
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
-                value={search}
-                onChange={(event) => onSearch(event.target.value)}
-                placeholder={t("Search torrent, tracker or category…")}
-                aria-label={t("Search ranking")}
-            className="h-9 w-[min(320px,80vw)] rounded-md border border-input bg-background pl-9 pr-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          />
-        </div>
+              value={search}
+              onChange={(event) => onSearch(event.target.value)}
+              placeholder={t("Search torrent, tracker or category…")}
+              aria-label={t("Search ranking")}
+              className="h-9 w-[min(320px,80vw)] rounded-md border border-input bg-background pl-9 pr-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          </div>
         </div>
       </div>
 
