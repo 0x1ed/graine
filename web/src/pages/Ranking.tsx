@@ -172,9 +172,8 @@ export function RankingPage({
             <Table
               key={`ranking-${effectiveSort.key}-${effectiveSort.direction}`}
               containerClassName="rounded-[9px]"
-              visibleRows={10.5}
             >
-              <TableHeader className="sticky top-0 z-10 bg-card">
+              <TableHeader className="bg-card">
                 <TableRow>
                   <SortableHead label="#" field="rank" sort={sort} onSort={sortBy} className="w-[1%] whitespace-nowrap" />
                   <SortableHead
