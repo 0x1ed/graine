@@ -235,11 +235,13 @@ struct Discovery {
     jwks_uri: String,
 }
 
+pub(crate) type AuthRuntimeLoad = (Option<AuthRuntime>, Option<(String, String)>);
+
 impl AuthRuntime {
     pub(crate) fn load(
         config: &AuthConfig,
         database: &crate::db::Database,
-    ) -> Result<(Option<Self>, Option<(String, String)>)> {
+    ) -> Result<AuthRuntimeLoad> {
         if !config.enabled() {
             return Ok((None, None));
         }

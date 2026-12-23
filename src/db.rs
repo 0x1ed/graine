@@ -16,6 +16,8 @@ use std::{
 const ANALYTICS_KEY: &str = "analytics_state";
 const RUN_HISTORY_BACKFILL_KEY: &str = "management_run_history_backfill_v1";
 
+pub(crate) type AuthCredentials = (String, Vec<u8>, Vec<u8>);
+
 #[derive(Clone, Copy, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum RunFilter {
@@ -504,133 +506,6 @@ impl Database {
 
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-    use std::{
-        fs,
-        time::{SystemTime, UNIX_EPOCH},
-    };
-
-    fn test_directory() -> PathBuf {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("system clock should be after the epoch")
-            .as_nanos();
-        let path = std::env::temp_dir().join(format!("graine-db-test-{}-{nonce}", std::process::id()));
-        fs::create_dir_all(&path).expect("test directory should be created");
-        path
-    }
-
-    #[test]
-    fn settings_roll_back_credentials_when_alias_write_fails() {
-        let root = test_directory();
-        let db = Database::new(root.join("graine.sqlite3"));
-        db.initialize().unwrap();
-        db.connect().unwrap().execute_batch(
-            "CREATE TRIGGER reject_alias BEFORE INSERT ON tracker_aliases BEGIN SELECT RAISE(ABORT, 'rejected'); END;"
-        ).unwrap();
-        let changes = std::collections::BTreeMap::from([("example.test".to_owned(), "Test".to_owned())]);
-        assert!(db.save_settings(Some("test"), &[], &changes).is_err());
-        assert_eq!(db.qbittorrent_password().unwrap(), None);
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn preserves_existing_sqlite_snapshots_as_historical_runs() {
-        let root = test_directory();
-        let db = Database::new(root.join("graine.sqlite3"));
-        db.initialize().unwrap();
-        let connection = db.connect().unwrap();
-        let snapshot = json!({
-            "timestamp": 1794677280, "disk_used_bytes": 500,
-            "disk_total_bytes": 1000, "disk_used_percent": 50.0,
-            "projected_used_bytes": 450, "projected_used_percent": 45.0,
-            "high_watermark_percent": 85.0, "low_watermark_percent": 82.0,
-            "reclaimable_bytes": 300, "protected_bytes": 100,
-            "estimated_reclaimed_bytes": 50, "actual_reclaimed_bytes": 50
-        });
-        connection.execute(
-            "INSERT INTO history_snapshots(timestamp, payload) VALUES (?1, ?2)",
-            params![1794677280_i64, snapshot.to_string()],
-        ).unwrap();
-        connection.execute("DELETE FROM metadata WHERE key = ?1", [RUN_HISTORY_BACKFILL_KEY]).unwrap();
-        drop(connection);
-        db.initialize().unwrap();
-        let runs = db.list_management_runs(None, 30, RunFilter::All, "").unwrap();
-        assert_eq!(runs.len(), 1);
-        assert_eq!(runs[0].status, "historical");
-        db.initialize().unwrap();
-        assert_eq!(db.list_management_runs(None, 30, RunFilter::All, "").unwrap().len(), 1);
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn records_failed_and_interrupted_runs_with_pagination() {
-        let root = test_directory();
-        let db = Database::new(root.join("runs.sqlite3"));
-        db.initialize().unwrap();
-        let id = db.begin_management_run("manual", "dry", 101).unwrap();
-        let failure: Result<DashboardData> = Err(anyhow::anyhow!("simulated login failure"));
-        db.finish_management_run(id, 1234, &failure).unwrap();
-        let running = db.begin_management_run("scheduled", "live", 102).unwrap();
-        let rows = db.list_management_runs(None, 20, RunFilter::All, "").unwrap();
-        assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0].id, running);
-        assert_eq!(rows[0].status, "running");
-        assert_eq!(rows[1].error.as_deref(), Some("simulated login failure"));
-        assert_eq!(rows[1].duration_ms, Some(1234));
-        assert_eq!(db.list_management_runs(Some(running), 1, RunFilter::All, "").unwrap().len(), 1);
-        db.initialize().unwrap();
-        assert_eq!(db.list_management_runs(None, 1, RunFilter::All, "").unwrap()[0].status, "interrupted");
-        fs::remove_dir_all(root).unwrap();
-    }
-
-
-    #[test]
-    fn history_filters_are_applied_before_limit() {
-        let root = test_directory();
-        let db = Database::new(root.join("filters.sqlite3"));
-        db.initialize().unwrap();
-        let conn = db.connect().unwrap();
-        for id in 1..=35 {
-            let (status, batch) = if id == 2 {
-                ("ok", Some(r#"{"batch_id":"b","timestamp":2,"estimated_reclaimed_bytes":0,"observed_reclaimed_bytes":null,"clusters":[{"name":"Example Group","torrent_names":["The Example Torrent"],"tracker_hosts":["tracker.example"],"category":"tv","reason":"test","score":1.0,"estimated_reclaimed_bytes":0,"uploaded_bytes":0,"seeding_days":0}]}"#))
-            } else if id == 3 {
-                ("error", None)
-            } else {
-                ("ok", None)
-            };
-            conn.execute(
-                "INSERT INTO management_runs(started_at, trigger, mode, status, deletion_batch_json) VALUES (?1, 'scheduled', 'live', ?2, ?3)",
-                params![id, status, batch],
-            ).unwrap();
-        }
-        // The relevant runs are older than the first unfiltered page.
-        assert_eq!(db.list_management_runs(None, 1, RunFilter::Deletions, "").unwrap()[0].id, 2);
-        assert_eq!(db.list_management_runs(None, 1, RunFilter::Errors, "").unwrap()[0].id, 3);
-        assert_eq!(
-            db.list_management_runs(None, 1, RunFilter::All, "example torrent").unwrap()[0].id,
-            2
-        );
-        assert_eq!(
-            db.list_management_runs(None, 1, RunFilter::All, "example group").unwrap()[0].id,
-            2
-        );
-        assert_eq!(
-            db.list_management_runs(None, 1, RunFilter::All, "tv").unwrap()[0].id,
-            2
-        );
-        assert_eq!(
-            db.list_management_runs(None, 1, RunFilter::All, "tracker.example").unwrap()[0].id,
-            2
-        );
-        assert!(db.list_management_runs(None, 1, RunFilter::All, "not present").unwrap().is_empty());
-        fs::remove_dir_all(root).unwrap();
-    }
-}
-
 impl Database {
     pub(crate) fn store_acquisition(&self, record: &crate::autobrr::Acquisition) -> Result<()> {
         let conn = self.connect()?;
@@ -772,7 +647,7 @@ impl Database {
         Ok(())
     }
 
-    pub(crate) fn auth_credentials(&self) -> Result<Option<(String, Vec<u8>, Vec<u8>)>> {
+    pub(crate) fn auth_credentials(&self) -> Result<Option<AuthCredentials>> {
         Ok(self.connect()?.query_row(
             "SELECT username, salt, password_hash FROM auth_users WHERE id = 1",
             [],
@@ -858,5 +733,132 @@ impl Database {
     pub(crate) fn set_tracker_aliases(&self, hosts: &[String], alias: &str, split: bool) -> Result<()> {
         let aliases = hosts.iter().map(|host| (host.clone(), if split { host.clone() } else { alias.to_owned() })).collect();
         self.save_settings(None, &[], &aliases)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::{
+        fs,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+
+    fn test_directory() -> PathBuf {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock should be after the epoch")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!("graine-db-test-{}-{nonce}", std::process::id()));
+        fs::create_dir_all(&path).expect("test directory should be created");
+        path
+    }
+
+    #[test]
+    fn settings_roll_back_credentials_when_alias_write_fails() {
+        let root = test_directory();
+        let db = Database::new(root.join("graine.sqlite3"));
+        db.initialize().unwrap();
+        db.connect().unwrap().execute_batch(
+            "CREATE TRIGGER reject_alias BEFORE INSERT ON tracker_aliases BEGIN SELECT RAISE(ABORT, 'rejected'); END;"
+        ).unwrap();
+        let changes = std::collections::BTreeMap::from([("example.test".to_owned(), "Test".to_owned())]);
+        assert!(db.save_settings(Some("test"), &[], &changes).is_err());
+        assert_eq!(db.qbittorrent_password().unwrap(), None);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn preserves_existing_sqlite_snapshots_as_historical_runs() {
+        let root = test_directory();
+        let db = Database::new(root.join("graine.sqlite3"));
+        db.initialize().unwrap();
+        let connection = db.connect().unwrap();
+        let snapshot = json!({
+            "timestamp": 1794677280, "disk_used_bytes": 500,
+            "disk_total_bytes": 1000, "disk_used_percent": 50.0,
+            "projected_used_bytes": 450, "projected_used_percent": 45.0,
+            "high_watermark_percent": 85.0, "low_watermark_percent": 82.0,
+            "reclaimable_bytes": 300, "protected_bytes": 100,
+            "estimated_reclaimed_bytes": 50, "actual_reclaimed_bytes": 50
+        });
+        connection.execute(
+            "INSERT INTO history_snapshots(timestamp, payload) VALUES (?1, ?2)",
+            params![1794677280_i64, snapshot.to_string()],
+        ).unwrap();
+        connection.execute("DELETE FROM metadata WHERE key = ?1", [RUN_HISTORY_BACKFILL_KEY]).unwrap();
+        drop(connection);
+        db.initialize().unwrap();
+        let runs = db.list_management_runs(None, 30, RunFilter::All, "").unwrap();
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].status, "historical");
+        db.initialize().unwrap();
+        assert_eq!(db.list_management_runs(None, 30, RunFilter::All, "").unwrap().len(), 1);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn records_failed_and_interrupted_runs_with_pagination() {
+        let root = test_directory();
+        let db = Database::new(root.join("runs.sqlite3"));
+        db.initialize().unwrap();
+        let id = db.begin_management_run("manual", "dry", 101).unwrap();
+        let failure: Result<DashboardData> = Err(anyhow::anyhow!("simulated login failure"));
+        db.finish_management_run(id, 1234, &failure).unwrap();
+        let running = db.begin_management_run("scheduled", "live", 102).unwrap();
+        let rows = db.list_management_runs(None, 20, RunFilter::All, "").unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].id, running);
+        assert_eq!(rows[0].status, "running");
+        assert_eq!(rows[1].error.as_deref(), Some("simulated login failure"));
+        assert_eq!(rows[1].duration_ms, Some(1234));
+        assert_eq!(db.list_management_runs(Some(running), 1, RunFilter::All, "").unwrap().len(), 1);
+        db.initialize().unwrap();
+        assert_eq!(db.list_management_runs(None, 1, RunFilter::All, "").unwrap()[0].status, "interrupted");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+
+    #[test]
+    fn history_filters_are_applied_before_limit() {
+        let root = test_directory();
+        let db = Database::new(root.join("filters.sqlite3"));
+        db.initialize().unwrap();
+        let conn = db.connect().unwrap();
+        for id in 1..=35 {
+            let (status, batch) = if id == 2 {
+                ("ok", Some(r#"{"batch_id":"b","timestamp":2,"estimated_reclaimed_bytes":0,"observed_reclaimed_bytes":null,"clusters":[{"name":"Example Group","torrent_names":["The Example Torrent"],"tracker_hosts":["tracker.example"],"category":"tv","reason":"test","score":1.0,"estimated_reclaimed_bytes":0,"uploaded_bytes":0,"seeding_days":0}]}"#))
+            } else if id == 3 {
+                ("error", None)
+            } else {
+                ("ok", None)
+            };
+            conn.execute(
+                "INSERT INTO management_runs(started_at, trigger, mode, status, deletion_batch_json) VALUES (?1, 'scheduled', 'live', ?2, ?3)",
+                params![id, status, batch],
+            ).unwrap();
+        }
+        // The relevant runs are older than the first unfiltered page.
+        assert_eq!(db.list_management_runs(None, 1, RunFilter::Deletions, "").unwrap()[0].id, 2);
+        assert_eq!(db.list_management_runs(None, 1, RunFilter::Errors, "").unwrap()[0].id, 3);
+        assert_eq!(
+            db.list_management_runs(None, 1, RunFilter::All, "example torrent").unwrap()[0].id,
+            2
+        );
+        assert_eq!(
+            db.list_management_runs(None, 1, RunFilter::All, "example group").unwrap()[0].id,
+            2
+        );
+        assert_eq!(
+            db.list_management_runs(None, 1, RunFilter::All, "tv").unwrap()[0].id,
+            2
+        );
+        assert_eq!(
+            db.list_management_runs(None, 1, RunFilter::All, "tracker.example").unwrap()[0].id,
+            2
+        );
+        assert!(db.list_management_runs(None, 1, RunFilter::All, "not present").unwrap().is_empty());
+        fs::remove_dir_all(root).unwrap();
     }
 }
