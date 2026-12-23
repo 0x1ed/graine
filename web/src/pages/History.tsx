@@ -1,7 +1,6 @@
 import { decimal } from "@/lib/format";
 import { Filter } from "@/components/Filter";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { formatBytes, formatDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
@@ -107,8 +106,8 @@ export function ExecutionHistoryPage({
   };
 
   return (
-    <section className="space-y-3 pt-5">
-      <div className="filter-bar">
+    <section className="history-view flex h-full min-h-0 flex-col gap-3">
+      <div className="filter-bar shrink-0">
         <div className="w-full justify-between">
           <Filter
             label={t("Runs")}
@@ -137,28 +136,28 @@ export function ExecutionHistoryPage({
         </p>
       )}
       {loading && runs.length === 0 ? (
-        <EmptyState message={t("Loading executions…")} />
+        <div className="history-empty"><EmptyState message={t("Loading executions…")} /></div>
       ) : runs.length === 0 ? (
-        <Card>
+        <div className="history-empty">
           <EmptyState
             message={t(query ? "No matching torrents in history." : filter === "all" ? "No executions recorded yet." : "No matching executions.")}
           />
-        </Card>
+        </div>
       ) : (
-        <div>
-          <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+        <>
+          <div className="history-list min-h-0 flex-1 overflow-y-auto divide-y divide-border border-y border-border">
             {runs.map((run) => (
               <ExecutionItem key={run.id} run={run} search={query} />
             ))}
           </div>
           {hasMore && (
-            <div className="flex justify-center pt-3">
+            <div className="flex shrink-0 justify-center pt-2">
               <Button variant="outline" disabled={loadingMore} onClick={() => void loadMore()}>
                 {t(loadingMore ? "Loading executions…" : "Show earlier executions")}
               </Button>
             </div>
           )}
-        </div>
+        </>
       )}
     </section>
   );
@@ -280,7 +279,7 @@ function ExecutionItem({ run, search }: { run: ManagementRun; search: string }) 
   );
 
   return expandable ? (
-    <details open={Boolean(searchTerm)} className="group min-w-0 bg-card">
+    <details open={Boolean(searchTerm)} className="group min-w-0 bg-transparent">
       <summary className="cursor-pointer list-none hover:bg-muted/30 [&::-webkit-details-marker]:hidden">
         {header}
       </summary>
@@ -342,6 +341,6 @@ function ExecutionItem({ run, search }: { run: ManagementRun; search: string }) 
       </div>
     </details>
   ) : (
-    <div className="min-w-0 bg-card">{header}</div>
+    <div className="min-w-0 bg-transparent">{header}</div>
   );
 }
