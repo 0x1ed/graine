@@ -545,114 +545,114 @@ function Dashboard({
                   </Modal>
                   <div className="dashboard-page">
                     <div className="dashboard-notices">
-                  {notice && (
-                    <div
-                      className={`mt-5 flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm ${notice.variant === "warning" ? "border-amber-500/30 bg-amber-500/5 text-amber-800 dark:text-amber-300" : "border-primary/30 bg-primary/5 text-primary"}`}
-                    >
-                      {notice.variant === "warning" ? (
-                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                      ) : (
-                        <Info className="mt-0.5 h-4 w-4 shrink-0" />
-                      )}
-                      <span>{notice.text}</span>
-                    </div>
-                  )}
-                  {runError && (
-                    <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-                      {t("Manual run failed")}: {runError}
-                    </div>
-                  )}
-                  {error && dashboard && (
-                    <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-                      <span>
-                        {t("Refresh failed")}: {error}. {t("Showing the last successfully loaded data.")}
-                      </span>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void loadDashboard(true)}
-                        disabled={refreshing}
+                    {notice && (
+                      <div
+                        className={`mt-5 flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm ${notice.variant === "warning" ? "border-amber-500/30 bg-amber-500/5 text-amber-800 dark:text-amber-300" : "border-primary/30 bg-primary/5 text-primary"}`}
                       >
-                        {t("Retry")}
-                      </Button>
-                    </div>
-                  )}
+                        {notice.variant === "warning" ? (
+                          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                        ) : (
+                          <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                        )}
+                        <span>{notice.text}</span>
+                      </div>
+                    )}
+                    {runError && (
+                      <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                        {t("Manual run failed")}: {runError}
+                      </div>
+                    )}
+                    {error && dashboard && (
+                      <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                        <span>
+                          {t("Refresh failed")}: {error}. {t("Showing the last successfully loaded data.")}
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void loadDashboard(true)}
+                          disabled={refreshing}
+                        >
+                          {t("Retry")}
+                        </Button>
+                      </div>
+                    )}
 
                     </div>
                     <div className={`dashboard-view dashboard-view-${page}`}>
-                  {page === "ranking" && (
-                    dashboard ? (
-                      <RankingPage rows={dashboard.ranking} search={rankingSearch} onSearch={setRankingSearch} />
-                    ) : (
-                      <Card className="grid h-full place-items-center p-6 text-sm text-muted-foreground">
-                        {t("No completed management run has been stored yet.")}
-                      </Card>
-                    )
-                  )}
-                  {page === "performance" && (
-                    dashboard ? (
-                      <div className="performance-view">
-                        <TrackerPerformance
-                          periods={dashboard.periods}
-                          trackerPeriod={trackerPeriod}
-                          setTrackerPeriod={setTrackerPeriod}
-                          trackerMetric={trackerMetric}
-                          setTrackerMetric={setTrackerMetric}
-                        />
-                        <StoragePage dashboard={dashboard} />
-                      </div>
-                    ) : (
-                      <Card className="grid h-full place-items-center p-6 text-sm text-muted-foreground">
-                        {t("No completed management run has been stored yet.")}
-                      </Card>
-                    )
-                  )}
-                  {page === "leaderboard" && (
-                    <>
-                      {dashboard ? (
-                        <LeaderboardPage
-                          dashboard={dashboard}
-                          leaderPeriod={leaderPeriod}
-                          setLeaderPeriod={setLeaderPeriod}
-                        />
+                    {page === "ranking" && (
+                      dashboard ? (
+                        <RankingPage rows={dashboard.ranking} search={rankingSearch} onSearch={setRankingSearch} />
                       ) : (
-                        <Card className="mt-5 p-6 text-sm text-muted-foreground">
+                        <Card className="grid h-full place-items-center p-6 text-sm text-muted-foreground">
                           {t("No completed management run has been stored yet.")}
                         </Card>
-                      )}
-                    </>
-                  )}
-                  {page === "runs" && (
-                    <>
-                      <ExecutionHistoryPage
-                        refreshKey={runStatus?.completed_cycles ?? 0}
-                        showAll={showAllRuns}
-                        setShowAll={setShowAllRuns}
-                      />
-                    </>
-                  )}
-                  {page === "autobrr" && (
-                    <>
-                      <AutobrrPage />
-                    </>
-                  )}
-                  {page === "settings" && (
-                    <>
-                      <SettingsPage
-                        key={settingsRevision}
-                        settings={settings}
-                        saving={savingSettings}
-                        error={settingsError}
-                        update={updateSettings}
-                        trackers={trackerSettings}
-                        trackerError={trackerError}
-                        reload={async () => {
-                          await Promise.all([loadTrackers(), loadDashboard(), loadSettings()]);
-                        }}
-                        onAuthModeChanged={onAuthModeChanged}
-                      />
-                    </>
-                  )}
+                      )
+                    )}
+                    {page === "performance" && (
+                      dashboard ? (
+                        <div className="performance-view">
+                          <TrackerPerformance
+                            periods={dashboard.periods}
+                            trackerPeriod={trackerPeriod}
+                            setTrackerPeriod={setTrackerPeriod}
+                            trackerMetric={trackerMetric}
+                            setTrackerMetric={setTrackerMetric}
+                          />
+                          <StoragePage dashboard={dashboard} />
+                        </div>
+                      ) : (
+                        <Card className="grid h-full place-items-center p-6 text-sm text-muted-foreground">
+                          {t("No completed management run has been stored yet.")}
+                        </Card>
+                      )
+                    )}
+                    {page === "leaderboard" && (
+                      <>
+                        {dashboard ? (
+                          <LeaderboardPage
+                            dashboard={dashboard}
+                            leaderPeriod={leaderPeriod}
+                            setLeaderPeriod={setLeaderPeriod}
+                          />
+                        ) : (
+                          <Card className="grid h-full place-items-center p-6 text-sm text-muted-foreground">
+                            {t("No completed management run has been stored yet.")}
+                          </Card>
+                        )}
+                      </>
+                    )}
+                    {page === "runs" && (
+                      <>
+                        <ExecutionHistoryPage
+                          refreshKey={runStatus?.completed_cycles ?? 0}
+                          showAll={showAllRuns}
+                          setShowAll={setShowAllRuns}
+                        />
+                      </>
+                    )}
+                    {page === "autobrr" && (
+                      <>
+                        <AutobrrPage />
+                      </>
+                    )}
+                    {page === "settings" && (
+                      <>
+                        <SettingsPage
+                          key={settingsRevision}
+                          settings={settings}
+                          saving={savingSettings}
+                          error={settingsError}
+                          update={updateSettings}
+                          trackers={trackerSettings}
+                          trackerError={trackerError}
+                          reload={async () => {
+                            await Promise.all([loadTrackers(), loadDashboard(), loadSettings()]);
+                          }}
+                          onAuthModeChanged={onAuthModeChanged}
+                        />
+                      </>
+                    )}
                     </div>
                   </div>
                 </div>
