@@ -14,7 +14,7 @@ fn default_low() -> f64 {
 }
 
 fn default_grace() -> u64 {
-    7
+    3
 }
 
 fn default_interval_seconds() -> u64 {
@@ -372,6 +372,16 @@ mod tests {
         assert_eq!(cfg.qbittorrent.address, "http://localhost:8080");
         let old_preferences: Preferences = serde_json::from_str(r#"{"show_all_runs":true,"grace_days":5}"#).unwrap();
         assert_eq!(old_preferences.grace_days, Some(5));
+    }
+
+    #[test]
+    fn grace_period_defaults_to_three_days() {
+        let config: Config = toml::from_str(r#"
+            qbittorrent.address = "http://localhost:8080"
+            disk_path = "/data"
+            managed_categories = ["radarr"]
+        "#).unwrap();
+        assert_eq!(config.grace_days, 3);
     }
 
     #[test]

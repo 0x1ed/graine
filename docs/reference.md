@@ -38,7 +38,7 @@ Copy [`config.example.toml`](../config.example.toml) and adjust it. By default t
 | `theme` | Initial mode: `system`, `light` or `dark` |
 | `hide_public_trackers` | Initially hide the Public group; default false |
 | `high_watermark` / `low_watermark` | Begin eviction above the high threshold, target the low threshold |
-| `grace_days` | Seeding grace period for original torrents |
+| `grace_days` | Seeding grace period for original torrents; default **3** days |
 | `interval_seconds` | Worker frequency; default **3600** seconds |
 | `apply` | Enable scheduled runs, real deletions and webhook provisioning; default true |
 | `webhook_address` | Graine base URL as seen by connected services |

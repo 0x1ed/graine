@@ -20,13 +20,13 @@ import {
 } from "@/components/sorting";
 import { CrossSeedIndicator, TrackerContext, TrackerLabel, displayCategory, isPublic } from "@/components/trackers";
 
-type TagFilter = "all" | "freeleech" | "crossseed" | "grace";
+type StateFilter = "all" | "grace" | "good" | "zero-cost";
 
-const TAG_FILTER_OPTIONS: [TagFilter, string][] = [
+const STATE_FILTER_OPTIONS: [StateFilter, string][] = [
   ["all", "All"],
-  ["freeleech", "Freeleech"],
-  ["crossseed", "Cross-seed"],
   ["grace", "Grace"],
+  ["good", "Good"],
+  ["zero-cost", "Zero cost"],
 ];
 
 export function RankingPage({
@@ -42,7 +42,7 @@ export function RankingPage({
   const t = (key: string) => translate(language, key);
   const { hidePublic } = useContext(TrackerContext);
 
-  const [tagFilter, setTagFilter] = useState<TagFilter>("all");
+  const [stateFilter, setStateFilter] = useState<StateFilter>("all");
   const [expandedCluster, setExpandedCluster] = useState<string | null>(null);
   // Keep the same rank numbers as the original score-ordered table after changing display sort.
   const displayRanks = useMemo(
@@ -85,17 +85,9 @@ export function RankingPage({
         (cluster) => !hidePublic || !cluster.tracker_hosts.length || !cluster.tracker_hosts.every(isPublic),
       )
       .filter((cluster) => {
-        if (tagFilter === "freeleech") {
-          return (cluster.members ?? []).some(
-            (member) => (member.freeleech_percent ?? 0) > 0,
-          );
-        }
-        if (tagFilter === "crossseed") {
-          return cluster.cross_seed_count > 0;
-        }
-        if (tagFilter === "grace") {
-          return cluster.status === "GRACE";
-        }
+        if (stateFilter === "grace") return cluster.status === "GRACE";
+        if (stateFilter === "good") return cluster.status === "GOOD";
+        if (stateFilter === "zero-cost") return cluster.status === "FREE";
         return true;
       })
       .filter((cluster) =>
@@ -134,7 +126,19 @@ export function RankingPage({
       }
       return (effectiveSort.direction === "asc" ? result : -result) || a.rank - b.rank;
     });
-  }, [rows, search, tagFilter, effectiveSort.key, effectiveSort.direction, language, displayRanks, hidePublic]);
+  }, [rows, search, stateFilter, effectiveSort.key, effectiveSort.direction, language, displayRanks, hidePublic]);
+
+  const totalTorrentCount = useMemo(
+    () =>
+      rows
+        .filter((cluster) => !hidePublic || !cluster.tracker_hosts.length || !cluster.tracker_hosts.every(isPublic))
+        .reduce((total, cluster) => total + cluster.torrent_count, 0),
+    [rows, hidePublic],
+  );
+  const shownTorrentCount = filteredRows.reduce(
+    (total, cluster) => total + cluster.torrent_count,
+    0,
+  );
 
   return (
     <section className="space-y-3">
@@ -142,10 +146,10 @@ export function RankingPage({
         <h2 className="inline-block text-lg font-semibold tracking-tight">{t("Ranking")}</h2>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Filter
-            label={t("Tag")}
-            value={tagFilter}
-            onChange={setTagFilter}
-            options={TAG_FILTER_OPTIONS.map(([value, label]) => [value, t(label)])}
+            label={t("State")}
+            value={stateFilter}
+            onChange={setStateFilter}
+            options={STATE_FILTER_OPTIONS.map(([value, label]) => [value, t(label)])}
           />
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -380,6 +384,9 @@ export function RankingPage({
             </Table>
           </div>
         )}
+        <div className="border-t px-4 py-2 text-xs text-muted-foreground tabular-nums" aria-live="polite">
+          {t("Showing")} {new Intl.NumberFormat(language).format(shownTorrentCount)} {t("of")} {new Intl.NumberFormat(language).format(totalTorrentCount)} {t("torrents")}
+        </div>
       </Card>
     </section>
   );
