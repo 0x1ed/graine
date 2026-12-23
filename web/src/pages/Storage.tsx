@@ -1,5 +1,4 @@
 import { decimal } from "@/lib/format";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatBytes, formatPercent, formatShortDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
 import type { DashboardData } from "@/types";
@@ -27,60 +26,52 @@ export function StoragePage({ dashboard }: { dashboard: DashboardData }) {
   const latestDisk = latestSnapshot ? categoryDiskUsage(latestSnapshot) : undefined;
 
   return (
-    <div className="space-y-6 pt-5">
-      <section className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <MetricCard
-            icon={<HardDrive className="h-4 w-4" />}
-            label={t("Disk used")}
-            value={formatPercent(run.disk_used_percent)}
-            detail={`${formatBytes(run.disk_used_bytes)} ${language === "fr" ? "sur" : "of"} ${formatBytes(run.disk_total_bytes)}`}
+    <section className="performance-storage flex min-h-0 flex-col gap-3">
+      <div className="storage-metrics grid shrink-0 grid-cols-2 gap-4">
+        <MetricCard
+          icon={<HardDrive className="h-4 w-4" />}
+          label={t("Disk used")}
+          value={formatPercent(run.disk_used_percent)}
+          detail={`${formatBytes(run.disk_used_bytes)} ${language === "fr" ? "sur" : "of"} ${formatBytes(run.disk_total_bytes)}`}
+        />
+        <MetricCard
+          icon={<Database className="h-4 w-4" />}
+          label={t("Managed torrent data")}
+          value={formatBytes(torrentData)}
+          detail={t("Unique data represented by retained completed torrent clusters")}
+        />
+      </div>
+      <section className="disk-history flex min-h-0 flex-1 flex-col gap-2">
+        <h2>{t("Disk usage history")}</h2>
+        <div className="disk-history-plot min-h-0 flex-1">
+          <DiskHistoryChart history={dashboard.history} />
+        </div>
+        <div className="disk-history-legend flex shrink-0 flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
+          <LegendDot
+            color="var(--chart-radarr)"
+            label="Radarr"
+            value={latestDisk?.hasCategoryData ? formatBytes(latestDisk.bytes.Radarr) : undefined}
           />
-          <MetricCard
-            icon={<Database className="h-4 w-4" />}
-            label={t("Managed torrent data")}
-            value={formatBytes(torrentData)}
-            detail={t("Unique data represented by retained completed torrent clusters")}
+          <LegendDot
+            color="var(--chart-sonarr)"
+            label="Sonarr"
+            value={latestDisk?.hasCategoryData ? formatBytes(latestDisk.bytes.Sonarr) : undefined}
           />
+          <LegendDot
+            color="var(--chart-autobrr)"
+            label="Autobrr"
+            value={latestDisk?.hasCategoryData ? formatBytes(latestDisk.bytes.Autobrr) : undefined}
+          />
+          <LegendDot
+            color="var(--chart-other)"
+            label={t("Other / unclassified")}
+            value={latestDisk ? formatBytes(latestDisk.bytes.Other) : undefined}
+          />
+          <LegendLine color="var(--destructive)" label={t("High watermark")} dashed />
+          <LegendLine color="var(--chart-low)" label={t("Low watermark")} dashed />
         </div>
       </section>
-
-      <section>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle>{t("Disk usage history")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <DiskHistoryChart history={dashboard.history} />
-            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
-              <LegendDot
-                color="var(--chart-radarr)"
-                label="Radarr"
-                value={latestDisk?.hasCategoryData ? formatBytes(latestDisk.bytes.Radarr) : undefined}
-              />
-              <LegendDot
-                color="var(--chart-sonarr)"
-                label="Sonarr"
-                value={latestDisk?.hasCategoryData ? formatBytes(latestDisk.bytes.Sonarr) : undefined}
-              />
-              <LegendDot
-                color="var(--chart-autobrr)"
-                label="Autobrr"
-                value={latestDisk?.hasCategoryData ? formatBytes(latestDisk.bytes.Autobrr) : undefined}
-              />
-              <LegendDot
-                color="var(--chart-other)"
-                label={t("Other / unclassified")}
-                value={latestDisk ? formatBytes(latestDisk.bytes.Other) : undefined}
-              />
-              <LegendLine color="var(--destructive)" label={t("High watermark")} dashed />
-              <LegendLine color="var(--chart-low)" label={t("Low watermark")} dashed />
-            </div>
-          </CardContent>
-        </Card>
-      </section>
-    </div>
-  );
+    </section>
 }
 
 function MetricCard({
@@ -95,8 +86,7 @@ function MetricCard({
   detail: string;
 }) {
   return (
-    <Card>
-      <CardContent className="p-4">
+    <div className="storage-metric">
         <div className="flex items-center justify-between gap-2 text-muted-foreground">
           <span className="text-sm font-medium uppercase tracking-wide">{label}</span>
           {icon}
@@ -104,7 +94,7 @@ function MetricCard({
         <div className="mt-3 font-mono text-2xl font-semibold tracking-tight tabular-nums">{value}</div>
         <p className="mt-1 min-h-8 text-xs leading-relaxed text-muted-foreground">{detail}</p>
       </CardContent>
-    </Card>
+    </div>
   );
 }
 
@@ -147,7 +137,7 @@ function DiskHistoryChart({ history }: { history: DashboardData["history"] }) {
   if (data.length === 0) return <EmptyState message={t("No history yet.")} />;
 
   return (
-    <div className="h-[310px] w-full pt-2">
+    <div className="h-full min-h-[200px] w-full pt-2">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 10, right: 12, left: 2, bottom: 2 }}>
           <CartesianGrid stroke="var(--border)" strokeDasharray="3 5" vertical={false} />
