@@ -1,5 +1,5 @@
 import { decimal } from "@/lib/format";
-import { formatBytes, formatPercent, formatShortDate } from "@/lib/format";
+import { formatBytes, formatShortDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
 import type { DashboardData } from "@/types";
 import { useMemo } from "react";
