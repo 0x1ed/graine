@@ -47,11 +47,11 @@ import { StoragePage } from "@/pages/Storage";
 type Page = "ranking" | "leaderboard" | "runs" | "autobrr" | "performance" | "settings";
 
 const navigation = [
+  ["performance", "Overview", Activity],
   ["ranking", "Ranking", ListOrdered],
   ["leaderboard", "Leaderboard", Upload],
   ["runs", "History", History],
   ["autobrr", "Autobrr", RadioTower],
-  ["performance", "Performance", Activity],
   ["settings", "Settings", Settings],
 ] as const;
 type RunStatus = {
@@ -132,7 +132,7 @@ function Dashboard({
   const [runError, setRunError] = useState<string | null>(null);
   const lastCompletedRef = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState<Page>("ranking");
+  const [page, setPage] = useState<Page>("performance");
   const [trackerPeriod, setTrackerPeriod] = useState<PeriodKey>("all");
   const [trackerMetric, setTrackerMetric] = useState<TrackerMetric>("total_net_bytes");
   const [leaderPeriod, setLeaderPeriod] = useState<PeriodKey>("all");
