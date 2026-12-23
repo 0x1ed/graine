@@ -218,6 +218,7 @@ const french: Record<string, string> = {
   "No tracker activity recorded for this period yet.": "Aucune activité enregistrée sur cette période.",
   "Tracker aliases": "Alias des trackers",
   "No seven-day data yet.": "Pas encore de données à J+7.",
+  "No releases have seven-day transfer data for this selection yet. Try another media type or criterion.": "Aucune sortie ne dispose encore de données de transfert sur sept jours pour cette sélection. Essayez un autre type de média ou critère.",
   "Save": "Enregistrer",
   "Compare": "Comparer",
   "Net per torrent": "Net par torrent",
