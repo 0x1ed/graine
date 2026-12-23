@@ -5,7 +5,7 @@ import { formatBytes, formatDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
 import type { ManagementRun } from "@/types";
 import { ChevronDown, Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { EmptyState } from "@/components/EmptyState";
 import { TrackerLabel, displayCategory } from "@/components/trackers";
@@ -79,7 +79,7 @@ export function ExecutionHistoryPage({
     };
   }, [refreshKey, filter, query]);
 
-  const loadMore = async () => {
+  const loadMore = useCallback(async () => {
     if (loadingMoreRef.current || !hasMore || !runs.length) return;
     loadingMoreRef.current = true;
     setLoadingMore(true);
@@ -108,7 +108,7 @@ export function ExecutionHistoryPage({
       loadingMoreRef.current = false;
       setLoadingMore(false);
     }
-  };
+  }, [filter, hasMore, query, runs]);
 
   useEffect(() => {
     const root = historyListRef.current;
@@ -123,7 +123,7 @@ export function ExecutionHistoryPage({
     );
     observer.observe(target);
     return () => observer.disconnect();
-  }, [hasMore, loading, loadingMore, runs.length, filter, query]);
+  }, [hasMore, loadMore, loading, loadingMore]);
 
   return (
     <section className="history-view flex h-full min-h-0 flex-col gap-3">
