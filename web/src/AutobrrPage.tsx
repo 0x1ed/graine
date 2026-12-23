@@ -434,40 +434,38 @@ export default function AutobrrPage() {
 
   return (
     <section className="autobrr-view flex h-full min-h-0 flex-col gap-3">
-      <div className="analysis-header">
+      <div className="autobrr-header">
         <div>
           <h2>{t("Net upload per torrent")}</h2>
           <p className="text-xs text-muted-foreground mt-1">{t("First 7 days after adding each torrent.")}</p>
         </div>
-        <div className="filter-bar">
-          <div>
+        <div className="autobrr-filters">
+          <Filter
+            label={t("Media")}
+            value={media}
+            onChange={(v) => {
+              const next = v as Media;
+              setMedia(next);
+              setReport(null);
+              setCriterion(next === "music" ? "audio_format" : next === "books" ? "category" : "codec");
+            }}
+            options={[
+              ["tv_movies", t("TV & Movies")],
+              ["music", t("Music")],
+              ["books", t("Books")],
+            ]}
+          />
+          {numeric && (
             <Filter
-              label={t("Media")}
-              value={media}
-              onChange={(v) => {
-                const next = v as Media;
-                setMedia(next);
-                setReport(null);
-                setCriterion(next === "music" ? "audio_format" : next === "books" ? "category" : "codec");
-              }}
+              label={t("View")}
+              value={boxes ? "boxes" : "trend"}
+              onChange={(v) => setBoxes(v === "boxes")}
               options={[
-                ["tv_movies", t("TV & Movies")],
-                ["music", t("Music")],
-                ["books", t("Books")],
+                ["trend", t("Trimmed mean")],
+                ["boxes", t("Distribution")],
               ]}
             />
-            {numeric && (
-              <Filter
-                label={t("View")}
-                value={boxes ? "boxes" : "trend"}
-                onChange={(v) => setBoxes(v === "boxes")}
-                options={[
-                  ["trend", t("Trimmed mean")],
-                  ["boxes", t("Distribution")],
-                ]}
-              />
-            )}
-          </div>
+          )}
         </div>
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
