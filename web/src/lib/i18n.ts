@@ -274,6 +274,7 @@ const french: Record<string, string> = {
   "Showing the last successfully loaded data.": "Dernières données chargées conservées.",
   "Overview": "Vue d’ensemble",
   "Storage": "Stockage",
+  "Performance": "Performances",
   "Leaderboard": "Classement",
   "Evictions": "Suppressions",
   "History": "Historique",
