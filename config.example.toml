@@ -3,7 +3,7 @@ managed_categories = ["autobrr", "sonarr", "radarr"]
 
 high_watermark = 0.85
 low_watermark = 0.80
-grace_days = 7
+grace_days = 3
 interval_seconds = 3600
 apply = true # Set to false to preview without external changes.
 
