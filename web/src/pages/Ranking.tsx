@@ -162,9 +162,6 @@ export function RankingPage({
                 className="h-9 w-[min(320px,80vw)] rounded-md border border-input bg-background pl-9 pr-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
               />
             </div>
-            <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground tabular-nums" aria-live="polite">
-              {new Intl.NumberFormat(language).format(shownTorrentCount)} / {new Intl.NumberFormat(language).format(totalTorrentCount)} {t("torrents")}
-            </span>
           </div>
         </div>
       </div>
@@ -389,6 +386,9 @@ export function RankingPage({
             </Table>
           </div>
         )}
+        <div className="flex items-center justify-end border-t px-4 py-2 text-xs text-muted-foreground tabular-nums" aria-live="polite">
+          {new Intl.NumberFormat(language).format(shownTorrentCount)} / {new Intl.NumberFormat(language).format(totalTorrentCount)} {t("torrents")}
+        </div>
       </Card>
     </section>
   );
