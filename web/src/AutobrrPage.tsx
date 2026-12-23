@@ -439,7 +439,7 @@ export default function AutobrrPage() {
           <h2>{t("Net upload per torrent")}</h2>
           <p className="text-xs text-muted-foreground mt-1">{t("First 7 days after adding each torrent.")}</p>
         </div>
-        <div className="autobrr-filters">
+        <div className="autobrr-filters filter-bar">
           <Filter
             label={t("Media")}
             value={media}
