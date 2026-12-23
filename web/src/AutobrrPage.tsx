@@ -43,7 +43,7 @@ type Result = {
   hi: number;
   trimmed: number;
 };
-type Report = { trackers: string[]; rows: Result[] };
+type Report = { rows: Result[] };
 const MIN_SAMPLE = 5;
 
 type Media = "tv_movies" | "music" | "books";
@@ -374,7 +374,6 @@ export default function AutobrrPage() {
     if (el) setEdges([el.scrollLeft > 1, el.scrollLeft + el.clientWidth < el.scrollWidth - 1]);
   };
 
-  const [tracker, setTracker] = useState("*");
   const [media, setMedia] = useState<Media>("tv_movies");
   const [criterion, setCriterion] = useState<Criterion>("codec");
   const [boxes, setBoxes] = useState(false);
@@ -399,7 +398,6 @@ export default function AutobrrPage() {
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({ criterion, media });
-    if (tracker !== "*") params.set("tracker", tracker);
     setLoading(true);
     setError("");
     async function refresh() {
@@ -411,11 +409,8 @@ export default function AutobrrPage() {
         if (!response.ok) throw Error("HTTP " + response.status);
         const data: Report = await response.json();
         if (controller.signal.aborted) return;
-        if (tracker !== "*" && !data.trackers.includes(tracker)) setTracker("*");
-        else {
-          setReport(data);
-          setLoading(false);
-        }
+        setReport(data);
+        setLoading(false);
         setError("");
       } catch (e) {
         if (!controller.signal.aborted) {
@@ -430,8 +425,7 @@ export default function AutobrrPage() {
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [criterion, tracker, media]);
-  const trackers = report?.trackers ?? [];
+  }, [criterion, media]);
   const rows = report?.rows ?? [];
   const best = rows.filter(qualified).sort((a, b) => b.trimmed - a.trimmed)[0];
   const numeric =
@@ -453,7 +447,6 @@ export default function AutobrrPage() {
               onChange={(v) => {
                 const next = v as Media;
                 setMedia(next);
-                setTracker("*");
                 setReport(null);
                 setCriterion(next === "music" ? "audio_format" : next === "books" ? "category" : "codec");
               }}
@@ -463,18 +456,6 @@ export default function AutobrrPage() {
                 ["books", t("Books")],
               ]}
             />
-            {report && (
-              <Filter
-                label={t("Tracker")}
-                value={tracker}
-                onChange={setTracker}
-                menu
-                options={[
-                  ["*", t("All trackers")],
-                  ...trackers.map((name): [string, string] => [name, name]),
-                ]}
-              />
-            )}
             {numeric && (
               <Filter
                 label={t("View")}
