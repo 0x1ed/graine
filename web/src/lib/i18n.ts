@@ -285,7 +285,7 @@ const french: Record<string, string> = {
   "Grace": "Grâce",
   "State": "État",
   "Good": "Bon",
-  "Zero cost": "Sans coût",
+  "Free": "Gratuit",
   "Protected by grace period": "Protégé par la période de grâce",
   "Removable data": "Données supprimables",
   "Hardlink-protected data": "Données protégées par hardlink",

@@ -20,13 +20,13 @@ import {
 } from "@/components/sorting";
 import { CrossSeedIndicator, TrackerContext, TrackerLabel, displayCategory, isPublic } from "@/components/trackers";
 
-type StateFilter = "all" | "grace" | "good" | "zero-cost";
+type StateFilter = "all" | "grace" | "good" | "free";
 
 const STATE_FILTER_OPTIONS: [StateFilter, string][] = [
   ["all", "All"],
   ["grace", "Grace"],
   ["good", "Good"],
-  ["zero-cost", "Zero cost"],
+  ["free", "Free"],
 ];
 
 export function RankingPage({
@@ -87,7 +87,7 @@ export function RankingPage({
       .filter((cluster) => {
         if (stateFilter === "grace") return cluster.status === "GRACE";
         if (stateFilter === "good") return cluster.status === "GOOD";
-        if (stateFilter === "zero-cost") return cluster.status === "FREE";
+        if (stateFilter === "free") return cluster.status === "FREE";
         return true;
       })
       .filter((cluster) =>
