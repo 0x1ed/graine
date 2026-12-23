@@ -99,8 +99,13 @@ export function TrackerPerformance({
     updateTrackerLegend(element);
     const observer = new ResizeObserver(() => updateTrackerLegend(element));
     observer.observe(element);
+    const mutations = new MutationObserver(() => updateTrackerLegend(element));
+    mutations.observe(element, { childList: true });
 
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      mutations.disconnect();
+    };
   }, [trackerPeriod, trackerMetric, availableSeries.length, updateTrackerLegend]);
 
   useLayoutEffect(() => {
