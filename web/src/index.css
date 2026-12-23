@@ -40,7 +40,7 @@
   stroke: var(--border);
 }
 html {
-  & main > div {
+  & main > div:not(.dashboard-content-layer) {
     max-width: 1700px;
     padding-inline: clamp(14px, 2vw, 36px);
   }
@@ -83,7 +83,7 @@ html {
     background: rgb(var(--primary-rgb) / 0.06);
   }
   & .performance {
-    padding: 10px 16px;
+    padding: 0;
   }
   & .performance .tracker-chart {
     height: var(--tracker-panel-height, 300px);
@@ -111,13 +111,13 @@ html {
     top: 0;
     align-items: flex-start;
     padding-block-start: 2px;
-    background: linear-gradient(to bottom, var(--card), transparent);
+    background: linear-gradient(to bottom, var(--background), transparent);
   }
   & .performance .tracker-legend-cue-bottom {
     bottom: 0;
     align-items: flex-end;
     padding-block-end: 2px;
-    background: linear-gradient(to top, var(--card), transparent);
+    background: linear-gradient(to top, var(--background), transparent);
   }
   & .performance .tracker-legend-wrap[data-overflow="true"][data-at-top="false"] .tracker-legend-cue-top,
   & .performance .tracker-legend-wrap[data-overflow="true"][data-at-bottom="false"] .tracker-legend-cue-bottom {
@@ -268,9 +268,134 @@ html {
 .dashboard-page {
   flex: 1 1 auto;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 14px clamp(14px, 2vw, 36px) 12px;
+}
+.dashboard-notices {
+  flex: 0 0 auto;
+}
+.dashboard-view {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.dashboard-view-settings {
+  display: block;
   overflow-y: auto;
-  overscroll-behavior-y: contain;
-  padding-bottom: 40px;
+}
+.ranking-view,
+.leaderboard-view,
+.history-view,
+.autobrr-view {
+  min-width: 0;
+}
+.ranking-table-shell,
+.leaderboard-table-shell {
+  min-width: 0;
+}
+.ranking-table-shell th,
+.leaderboard-table-shell th {
+  background: var(--background);
+}
+.history-empty {
+  display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  place-items: center;
+}
+.history-list > * {
+  background: transparent;
+}
+.performance-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+}
+.performance-view > * {
+  min-width: 0;
+}
+.performance-storage {
+  min-width: 0;
+}
+.storage-metrics {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 14px;
+}
+.storage-metric {
+  min-width: 0;
+  padding-right: 12px;
+}
+.storage-metric + .storage-metric {
+  border-left: 1px solid var(--border);
+  padding-left: 16px;
+}
+.storage-metric > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.storage-metric > div:nth-child(2) {
+  margin-top: 8px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums;
+}
+.storage-metric p {
+  margin-top: 4px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.disk-history {
+  min-width: 0;
+}
+.disk-history-plot {
+  min-height: 200px;
+  height: min(34vh, 300px);
+}
+.disk-history-legend {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.autobrr-analysis .criteria-strip {
+  flex: 0 0 auto;
+}
+.autobrr-results {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.autobrr-chart {
+  min-width: 0;
+}
+@media (min-width: 1200px) {
+  .performance-view {
+    grid-template-columns: minmax(0, 1.2fr) minmax(360px, 0.9fr);
+    gap: clamp(24px, 2.5vw, 40px);
+    overflow: hidden;
+  }
+  .tracker-performance,
+  .performance-storage {
+    height: 100%;
+    min-height: 0;
+  }
+  .disk-history-plot {
+    height: auto;
+    flex: 1 1 auto;
+  }
 }
 .sidebar {
   flex-direction: column;
@@ -476,7 +601,6 @@ html {
 .appearance-header strong {
   font-weight: 550;
 }
-.spread,
 .services,
 .appearance,
 .save-bar {
@@ -484,6 +608,13 @@ html {
   border: 1px solid var(--border);
   border-radius: 12px;
   overflow: auto;
+}
+.spread {
+  min-width: 0;
+  overflow: auto;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
 }
 .hbox {
   min-width: 650px;
@@ -707,11 +838,10 @@ html {
 .criteria-strip {
   display: flex;
   align-items: center;
-  border: 1px solid var(--border);
-  background: var(--card);
-  border-radius: 11px;
-  padding: 4px;
-  margin-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  padding: 0 0 8px;
+  margin-bottom: 0;
   min-width: 0;
 }
 .analysis .criteria-strip nav {
