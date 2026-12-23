@@ -235,7 +235,7 @@ struct Discovery {
     jwks_uri: String,
 }
 
-type AuthRuntimeLoad = (Option<AuthRuntime>, Option<(String, String)>);
+pub(crate) type AuthRuntimeLoad = (Option<AuthRuntime>, Option<(String, String)>);
 
 impl AuthRuntime {
     pub(crate) fn load(
