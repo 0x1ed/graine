@@ -442,7 +442,6 @@ html {
   background: var(--muted);
 }
 .autobrr-empty-state h3 {
-  font-size: 14px;
   line-height: 20px;
   font-weight: 550;
 }
@@ -450,7 +449,6 @@ html {
   max-width: 420px;
   margin-top: 4px;
   color: var(--muted-foreground);
-  font-size: 12px;
   line-height: 18px;
 }
 @media (max-width: 520px) {
