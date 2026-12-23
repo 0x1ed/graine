@@ -1,12 +1,19 @@
-import * as SwitchPrimitive from "@radix-ui/react-switch";
-import type { ComponentProps } from "react";
-export function Switch(props: ComponentProps<typeof SwitchPrimitive.Root>) {
+import MuiSwitch, { type SwitchProps as MuiSwitchProps } from "@mui/material/Switch";
+
+export type SwitchProps = Omit<MuiSwitchProps, "onChange"> & {
+  onCheckedChange?: (checked: boolean) => void;
+  onChange?: MuiSwitchProps["onChange"];
+};
+
+export function Switch({ onCheckedChange, onChange, size = "small", ...props }: SwitchProps) {
   return (
-    <SwitchPrimitive.Root
+    <MuiSwitch
+      size={size}
       {...props}
-      className="inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-muted-foreground/40 p-0.5 transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 data-[state=checked]:bg-primary"
-    >
-      <SwitchPrimitive.Thumb className="block h-4 w-4 rounded-full bg-background shadow-sm transition-transform data-[state=checked]:translate-x-4" />
-    </SwitchPrimitive.Root>
+      onChange={(event, checked) => {
+        onChange?.(event, checked);
+        onCheckedChange?.(checked);
+      }}
+    />
   );
 }

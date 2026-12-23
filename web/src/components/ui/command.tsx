@@ -1,7 +1,11 @@
-import { Command } from "cmdk";
-import * as Popover from "@radix-ui/react-popover";
-import { Button } from "./button";
+import List from "@mui/material/List";
+import ListItemButton from "@mui/material/ListItemButton";
+import ListItemText from "@mui/material/ListItemText";
+import Popover from "@mui/material/Popover";
+import TextField from "@mui/material/TextField";
 import { useState } from "react";
+import { Button } from "./button";
+
 export function CommandPicker({
   label,
   query,
@@ -17,52 +21,57 @@ export function CommandPicker({
   onSelect: (v: string) => void;
   disabled: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [anchorEl, setAnchorEl] = useState<HTMLButtonElement | null>(null);
+  const close = () => {
+    setAnchorEl(null);
+    search("");
+  };
   return (
-    <Popover.Root
-      open={open}
-      onOpenChange={(v) => {
-        setOpen(v);
-        search("");
-      }}
-    >
-      <Popover.Trigger asChild>
-        <Button type="button" size="sm" variant="outline" disabled={disabled}>
-          {label}
-        </Button>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          align="start"
-          sideOffset={5}
-          className="z-50 w-64 rounded-lg border bg-popover p-1 shadow-lg"
-        >
-          <Command label={label} shouldFilter={false}>
-            <Command.Input
-              value={query}
-              onValueChange={search}
-              placeholder={label}
-              className="h-9 w-full border-b bg-transparent px-2 text-sm outline-none"
-            />
-            <Command.List className="max-h-52 overflow-auto">
-              {options.map((o) => (
-                <Command.Item
-                  key={o.name}
-                  value={o.name}
-                  onSelect={() => {
-                    onSelect(o.name);
-                    search("");
-                    setOpen(false);
-                  }}
-                  className="cursor-pointer rounded px-2 py-1.5 text-sm data-[selected=true]:bg-accent"
-                >
-                  {o.label}
-                </Command.Item>
-              ))}
-            </Command.List>
-          </Command>
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+    <>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={disabled}
+        onClick={(event) => {
+          search("");
+          setAnchorEl(event.currentTarget);
+        }}
+      >
+        {label}
+      </Button>
+      <Popover
+        open={Boolean(anchorEl)}
+        anchorEl={anchorEl}
+        onClose={close}
+        anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+      >
+        <div className="w-64 p-1">
+          <TextField
+            autoFocus
+            fullWidth
+            size="small"
+            value={query}
+            onChange={(event) => search(event.target.value)}
+            placeholder={label}
+            label={label}
+          />
+          <List className="max-h-52 overflow-auto" aria-label={label}>
+            {options.map((option) => (
+              <ListItemButton
+                key={option.name}
+                onClick={() => {
+                  onSelect(option.name);
+                  search("");
+                  setAnchorEl(null);
+                }}
+              >
+                <ListItemText primary={option.label} />
+              </ListItemButton>
+            ))}
+          </List>
+        </div>
+      </Popover>
+    </>
   );
 }

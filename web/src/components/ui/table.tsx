@@ -1,3 +1,10 @@
+import MuiTable from "@mui/material/Table";
+import MuiTableBody from "@mui/material/TableBody";
+import MuiTableCell, { type TableCellProps as MuiTableCellProps } from "@mui/material/TableCell";
+import MuiTableContainer from "@mui/material/TableContainer";
+import MuiTableHead from "@mui/material/TableHead";
+import MuiTableRow from "@mui/material/TableRow";
+import MuiTableFooter from "@mui/material/TableFooter";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
@@ -11,7 +18,6 @@ const Table = React.forwardRef<HTMLTableElement, TableProps>(
     const internalRef = React.useRef<HTMLTableElement | null>(null);
     const [maxHeight, setMaxHeight] = React.useState<number | undefined>();
 
-    // Measure ten complete rows plus part of the next row to suggest scrolling.
     React.useLayoutEffect(() => {
       const table = internalRef.current;
       if (!table || !visibleRows) return;
@@ -21,14 +27,14 @@ const Table = React.forwardRef<HTMLTableElement, TableProps>(
       const rows = Array.from(table.querySelectorAll("tbody > tr:not([data-ranking-details])"));
       const measure = () => {
         if (rows.length <= completeRows) {
-          setMaxHeight((previous) => previous === undefined ? previous : undefined);
+          setMaxHeight((previous) => (previous === undefined ? previous : undefined));
           return;
         }
         const lastVisibleRow = rows[completeRows - 1];
         const nextRow = rows[completeRows];
         const fullHeight = lastVisibleRow.getBoundingClientRect().bottom - table.getBoundingClientRect().top;
         const height = Math.ceil(fullHeight + (nextRow?.getBoundingClientRect().height ?? 0) * partialRow);
-        setMaxHeight((previous) => previous === height ? previous : height);
+        setMaxHeight((previous) => (previous === height ? previous : height));
       };
       measure();
       const observer = new ResizeObserver(measure);
@@ -44,55 +50,53 @@ const Table = React.forwardRef<HTMLTableElement, TableProps>(
     };
 
     return (
-      <div
+      <MuiTableContainer
         className={cn("relative w-full overflow-auto", containerClassName)}
         style={{ maxHeight }}
       >
-        <table ref={setRef} className={cn("w-full caption-bottom text-sm", className)} {...props} />
-      </div>
+        <MuiTable ref={setRef} className={cn("w-full caption-bottom text-sm", className)} {...props} />
+      </MuiTableContainer>
     );
   },
 );
 Table.displayName = "Table";
 
 const TableHeader = React.forwardRef<HTMLTableSectionElement, React.HTMLAttributes<HTMLTableSectionElement>>(
-  ({ className, ...props }, ref) => <thead ref={ref} className={cn("[&_tr]:border-b", className)} {...props} />,
+  ({ className, ...props }, ref) => <MuiTableHead ref={ref} className={className} {...props} />,
 );
 TableHeader.displayName = "TableHeader";
 
 const TableBody = React.forwardRef<HTMLTableSectionElement, React.HTMLAttributes<HTMLTableSectionElement>>(
-  ({ className, ...props }, ref) => <tbody ref={ref} className={cn("[&_tr:last-child]:border-0", className)} {...props} />,
+  ({ className, ...props }, ref) => <MuiTableBody ref={ref} className={className} {...props} />,
 );
 TableBody.displayName = "TableBody";
 
 const TableFooter = React.forwardRef<HTMLTableSectionElement, React.HTMLAttributes<HTMLTableSectionElement>>(
-  ({ className, ...props }, ref) => <tfoot ref={ref} className={cn("border-t bg-muted/50 font-medium [&>tr]:last:border-b-0", className)} {...props} />,
+  ({ className, ...props }, ref) => <MuiTableFooter ref={ref} className={className} {...props} />,
 );
 TableFooter.displayName = "TableFooter";
 
 const TableRow = React.forwardRef<HTMLTableRowElement, React.HTMLAttributes<HTMLTableRowElement>>(
-  ({ className, ...props }, ref) => (
-    <tr ref={ref} className={cn("border-b transition-colors hover:bg-muted/40 data-[state=selected]:bg-muted", className)} {...props} />
-  ),
+  ({ className, ...props }, ref) => <MuiTableRow ref={ref} className={className} {...props} />,
 );
 TableRow.displayName = "TableRow";
 
-const TableHead = React.forwardRef<HTMLTableCellElement, React.ThHTMLAttributes<HTMLTableCellElement>>(
+const TableHead = React.forwardRef<HTMLTableCellElement, MuiTableCellProps>(
   ({ className, ...props }, ref) => (
-    <th ref={ref} className={cn("h-10 px-3 text-left align-middle text-xs font-medium uppercase tracking-wide text-muted-foreground [&:has([role=checkbox])]:pr-0", className)} {...props} />
+    <MuiTableCell ref={ref} component="th" scope="col" variant="head" className={className} {...props} />
   ),
 );
 TableHead.displayName = "TableHead";
 
-const TableCell = React.forwardRef<HTMLTableCellElement, React.TdHTMLAttributes<HTMLTableCellElement>>(
+const TableCell = React.forwardRef<HTMLTableCellElement, MuiTableCellProps>(
   ({ className, ...props }, ref) => (
-    <td ref={ref} className={cn("px-3 py-2.5 align-middle [&:has([role=checkbox])]:pr-0", className)} {...props} />
+    <MuiTableCell ref={ref} component="td" variant="body" className={className} {...props} />
   ),
 );
 TableCell.displayName = "TableCell";
 
 const TableCaption = React.forwardRef<HTMLTableCaptionElement, React.HTMLAttributes<HTMLTableCaptionElement>>(
-  ({ className, ...props }, ref) => <caption ref={ref} className={cn("mt-4 text-sm text-muted-foreground", className)} {...props} />,
+  ({ className, ...props }, ref) => <caption ref={ref} className={className} {...props} />,
 );
 TableCaption.displayName = "TableCaption";
 

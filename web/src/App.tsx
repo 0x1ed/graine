@@ -3,10 +3,11 @@ import { ParticleBackground } from "@/components/ParticleBackground";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Sidebar } from "@/components/ui/sidebar";
-import { Modal, AlertCancel } from "@/components/ui/dialog";
+import { Modal } from "@/components/ui/dialog";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { formatActivityDate, formatBytes, formatPercent } from "@/lib/format";
 import { LanguageContext, initialLanguage, translate, type Language } from "@/lib/i18n";
+import { MaterialThemeProvider, useMaterialColorScheme } from "@/lib/material-theme";
 import type { DashboardData, PeriodKey, TrackerMetric } from "@/types";
 import {
   Activity,
@@ -63,7 +64,8 @@ type RunStatus = {
   last_error: string | null;
 };
 
-function useSystemTheme(theme: Theme) {
+function useSystemTheme(theme: Theme, palette: Palette) {
+  const setMaterialColorScheme = useMaterialColorScheme();
   const [systemDark, setSystemDark] = useState(
     () => window.matchMedia("(prefers-color-scheme: dark)").matches,
   );
@@ -77,11 +79,13 @@ function useSystemTheme(theme: Theme) {
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
     document.documentElement.style.colorScheme = dark ? "dark" : "light";
-  }, [dark]);
+    setMaterialColorScheme(dark, palette);
+  }, [dark, palette, setMaterialColorScheme]);
   return dark;
 }
 
 function useBrowserTheme(enabled: boolean, theme: Theme, palette: Palette) {
+  const setMaterialColorScheme = useMaterialColorScheme();
   const [systemDark, setSystemDark] = useState(
     () => window.matchMedia("(prefers-color-scheme: dark)").matches,
   );
@@ -97,6 +101,7 @@ function useBrowserTheme(enabled: boolean, theme: Theme, palette: Palette) {
     document.documentElement.classList.toggle("dark", dark);
     document.documentElement.style.colorScheme = dark ? "dark" : "light";
     document.documentElement.dataset.palette = palette;
+    setMaterialColorScheme(dark, palette);
 
     const favicon = document.getElementById("favicon") as HTMLLinkElement | null;
     if (favicon) {
@@ -105,7 +110,7 @@ function useBrowserTheme(enabled: boolean, theme: Theme, palette: Palette) {
         : (dark ? "ink-dark" : "ink-light");
       favicon.href = variant === "ink-dark" ? "/favicon.svg" : `/favicon-${variant}.svg`;
     }
-  }, [dark, enabled, palette]);
+  }, [dark, enabled, palette, setMaterialColorScheme]);
 }
 
 function Dashboard({
@@ -226,7 +231,7 @@ function Dashboard({
     }
     setPage(value);
   };
-  const dark = useSystemTheme(theme);
+  const dark = useSystemTheme(theme, palette);
   useEffect(() => {
     document.documentElement.dataset.palette = palette;
   }, [palette]);
@@ -528,9 +533,9 @@ function Dashboard({
                     description={t("Leaving Settings will discard your unsaved changes.")}
                   >
                     <div className="flex justify-end gap-2">
-                      <AlertCancel asChild>
-                        <Button variant="outline">{t("Cancel")}</Button>
-                      </AlertCancel>
+                      <Button variant="outline" onClick={() => setDestination(undefined)}>
+                        {t("Cancel")}
+                      </Button>
                       <Button
                         variant="destructive"
                         onClick={() => {
@@ -858,5 +863,9 @@ function AuthGate() {
 }
 
 export default function App() {
-  return <AuthGate />;
+  return (
+    <MaterialThemeProvider>
+      <AuthGate />
+    </MaterialThemeProvider>
+  );
 }

@@ -1,4 +1,5 @@
-import { Select, SelectTrigger, SelectValue, SelectItem, SelectContent } from "@/components/ui/select";
+import MenuItem from "@mui/material/MenuItem";
+import Select from "@mui/material/Select";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { useId } from "react";
 export function Filter<T extends string>({
@@ -27,17 +28,18 @@ export function Filter<T extends string>({
           options={options}
         />
       )}
-      <Select value={value} onValueChange={(v) => onChange(v as T)}>
-        <SelectTrigger aria-labelledby={id} className="filter-menu">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map(([key, text]) => (
-            <SelectItem value={key} key={key}>
-              {text}
-            </SelectItem>
-          ))}
-        </SelectContent>
+      <Select
+        value={value}
+        onChange={(event) => onChange(event.target.value as T)}
+        className="filter-menu"
+        size="small"
+        inputProps={{ "aria-labelledby": id }}
+      >
+        {options.map(([key, text]) => (
+          <MenuItem value={key} key={key}>
+            {text}
+          </MenuItem>
+        ))}
       </Select>
     </div>
   );

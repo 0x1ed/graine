@@ -1,13 +1,22 @@
-import { forwardRef, type ComponentProps } from "react";
-import { cn } from "@/lib/utils";
-export const Input = forwardRef<HTMLInputElement, ComponentProps<"input">>(({ className, ...props }, ref) => (
-  <input
-    ref={ref}
-    className={cn(
-      "flex h-9 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
-      className,
-    )}
-    {...props}
-  />
-));
+import OutlinedInput, { type OutlinedInputProps } from "@mui/material/OutlinedInput";
+import { forwardRef } from "react";
+
+type InputProps = Omit<OutlinedInputProps, "inputRef"> & {
+  min?: number | string;
+  max?: number | string;
+  step?: number | string;
+  maxLength?: number;
+};
+
+export const Input = forwardRef<HTMLInputElement, InputProps>(
+  ({ fullWidth = true, size = "small", min, max, step, maxLength, inputProps, ...props }, ref) => (
+    <OutlinedInput
+      inputRef={ref}
+      fullWidth={fullWidth}
+      size={size}
+      inputProps={{ ...inputProps, min, max, step, maxLength }}
+      {...props}
+    />
+  ),
+);
 Input.displayName = "Input";

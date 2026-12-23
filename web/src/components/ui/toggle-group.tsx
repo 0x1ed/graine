@@ -1,6 +1,7 @@
-import * as Group from "@radix-ui/react-toggle-group";
+import MuiToggleButton from "@mui/material/ToggleButton";
+import MuiToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import type { ReactNode } from "react";
-import { cn } from "@/lib/utils";
+
 export function ToggleGroup<T extends string>({
   label,
   value,
@@ -15,24 +16,21 @@ export function ToggleGroup<T extends string>({
   className?: string;
 }) {
   return (
-    <Group.Root
-      type="single"
-      className={cn("modes", className)}
+    <MuiToggleButtonGroup
+      exclusive
+      size="small"
+      className={className}
       aria-label={label}
       value={value}
-      onValueChange={(v) => {
-        if (v) onChange(v as T);
+      onChange={(_event, next) => {
+        if (next) onChange(next as T);
       }}
     >
-      {options.map(([v, text]) => (
-        <Group.Item
-          className="focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          key={v}
-          value={v}
-        >
+      {options.map(([option, text]) => (
+        <MuiToggleButton key={option} value={option}>
           {text}
-        </Group.Item>
+        </MuiToggleButton>
       ))}
-    </Group.Root>
+    </MuiToggleButtonGroup>
   );
 }

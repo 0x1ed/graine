@@ -1,7 +1,8 @@
+import CloseIcon from "@mui/icons-material/Close";
+import MenuIcon from "@mui/icons-material/Menu";
+import IconButton from "@mui/material/IconButton";
+import Drawer from "@mui/material/Drawer";
 import { useState, type ReactNode } from "react";
-import * as Dialog from "@radix-ui/react-dialog";
-import { Menu, X } from "lucide-react";
-import { Button } from "./button";
 
 export function Sidebar({
   label,
@@ -15,31 +16,38 @@ export function Sidebar({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <aside className="sidebar hidden min-[900px]:flex fixed inset-y-0 left-0 w-[202px] border-r">
+      <Drawer
+        variant="permanent"
+        open
+        sx={{
+          display: { xs: "none", md: "block" },
+          width: 0,
+          "& .MuiDrawer-paper": { width: 202, position: "fixed" },
+        }}
+        slotProps={{ paper: { className: "sidebar" } }}
+      >
         {children(() => {})}
-      </aside>
-      <Dialog.Root open={open} onOpenChange={setOpen}>
-        <Dialog.Trigger asChild>
-          <Button variant="ghost" size="icon" className="min-[900px]:hidden" aria-label={label}>
-            <Menu />
-          </Button>
-        </Dialog.Trigger>
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-black/55" />
-          <Dialog.Content
-            className="sidebar fixed inset-y-0 left-0 z-50 flex w-64"
-            aria-describedby={undefined}
-          >
-            <Dialog.Title className="sr-only">{label}</Dialog.Title>
-            <Dialog.Close asChild>
-              <Button variant="ghost" size="icon" className="absolute top-4 right-3" aria-label={closeLabel}>
-                <X />
-              </Button>
-            </Dialog.Close>
-            {children(() => setOpen(false))}
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
+      </Drawer>
+      <IconButton
+        aria-label={label}
+        onClick={() => setOpen(true)}
+        sx={{ display: { xs: "inline-flex", md: "none" } }}
+      >
+        <MenuIcon />
+      </IconButton>
+      <Drawer
+        open={open}
+        onClose={() => setOpen(false)}
+        slotProps={{ paper: { className: "sidebar", sx: { width: 256 } } }}
+      >
+        <div className="flex justify-end">
+          <IconButton aria-label={closeLabel} onClick={() => setOpen(false)}>
+            <CloseIcon />
+          </IconButton>
+        </div>
+        <div className="sr-only">{label}</div>
+        {children(() => setOpen(false))}
+      </Drawer>
     </>
   );
 }

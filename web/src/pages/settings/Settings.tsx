@@ -1,8 +1,9 @@
 import { Button } from "@/components/ui/button";
+import MenuItem from "@mui/material/MenuItem";
+import Select from "@mui/material/Select";
 import { Card } from "@/components/ui/card";
-import { AlertCancel, Modal } from "@/components/ui/dialog";
+import { Modal } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Hint } from "@/components/ui/tooltip";
 import { formatDate } from "@/lib/format";
@@ -632,21 +633,18 @@ function SettingsForm({
                 >
                   <Select
                     value={authModeSelection}
-                    onValueChange={(value) => {
-                      const mode = value as AuthMode;
+                    onChange={(event) => {
+                      const mode = event.target.value as AuthMode;
                       setAuthModeError("");
                       setAuthModeSelection(mode);
                     }}
                     disabled={savingAuthMode || savingOidc}
+                    size="small"
+                    inputProps={{ "aria-label": t("Authentication method") }}
                   >
-                    <SelectTrigger aria-label={t("Authentication method")}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="local">{t("Local")}</SelectItem>
-                      <SelectItem value="oidc">{t("OpenID Connect")}</SelectItem>
-                      <SelectItem value="none">{t("None")}</SelectItem>
-                    </SelectContent>
+                    <MenuItem value="local">{t("Local")}</MenuItem>
+                    <MenuItem value="oidc">{t("OpenID Connect")}</MenuItem>
+                    <MenuItem value="none">{t("None")}</MenuItem>
                   </Select>
                 </SettingRow>
                 {authModeError && <p role="alert" className="mt-3 text-sm text-destructive">{authModeError}</p>}
@@ -912,9 +910,9 @@ function SettingsForm({
         )}
       >
         <div className="flex flex-wrap gap-2 justify-end">
-          <AlertCancel asChild>
-            <Button variant="outline">{t("Cancel")}</Button>
-          </AlertCancel>
+          <Button variant="outline" onClick={() => setConfirm(false)}>
+            {t("Cancel")}
+          </Button>
           <Button
             variant="destructive"
             onClick={() => {

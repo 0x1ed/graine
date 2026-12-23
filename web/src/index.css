@@ -524,6 +524,7 @@ html {
   padding: 10px 12px;
 }
 .sidebar {
+  display: flex;
   flex-direction: column;
   overflow: auto;
   background: var(--card);
@@ -693,6 +694,8 @@ html {
   font-size: 14px;
 }
 .modes button[data-state="on"],
+.modes button[aria-pressed="true"],
+.modes button.Mui-selected,
 .analysis button[aria-pressed="true"] {
   color: var(--primary);
   background: var(--accent);
