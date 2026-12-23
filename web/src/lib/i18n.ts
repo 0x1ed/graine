@@ -347,7 +347,6 @@ const french: Record<string, string> = {
   "Disk usage history": "Historique d’utilisation du disque",
   "Other": "Autre",
   "Total": "Total",
-  "Other / unclassified": "Autre / non classé",
   "High watermark": "Seuil haut",
   "Low watermark": "Seuil bas",
   "No history yet.": "Aucun historique pour le moment.",

@@ -54,7 +54,7 @@ export function StoragePage({ dashboard }: { dashboard: DashboardData }) {
           />
           <LegendDot
             color="var(--chart-other)"
-            label={t("Other / unclassified")}
+            label={t("Other")}
             value={latestDisk ? formatBytes(latestDisk.bytes.Other) : undefined}
           />
           <LegendLine color="var(--destructive)" label={t("High watermark")} dashed />
