@@ -183,10 +183,10 @@ pub(crate) fn enrich_tracker_metadata(conn: &ConnectionInfo, torrents: &mut [Tor
                 Err(error) => tracing::debug!(error = ?error, "cannot read torrent privacy"),
             }
         }
-        if torrent.tracker_domains.is_empty() {
-            if let Some(old) = old.filter(|old| old.added_on == torrent.added_on) {
-                torrent.tracker_domains.clone_from(&old.tracker_domains);
-            }
+        if torrent.tracker_domains.is_empty()
+            && let Some(old) = old.filter(|old| old.added_on == torrent.added_on)
+        {
+            torrent.tracker_domains.clone_from(&old.tracker_domains);
         }
         if torrent.tracker_domains.is_empty() && !conn.is_fixture() {
             match get_tracker_domains(conn, &torrent.hash) {
