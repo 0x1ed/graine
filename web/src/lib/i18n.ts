@@ -135,6 +135,7 @@ const french: Record<string, string> = {
   "OIDC settings saved.": "Configuration OIDC enregistrée.",
   "Could not save OIDC settings.": "Impossible d’enregistrer la configuration OIDC.",
   "Authentication is disabled in config.toml.": "L’authentification est désactivée dans config.toml.",
+  "Enable authentication in config.toml to configure an authentication method here.": "Activez l’authentification dans config.toml pour pouvoir configurer une méthode d’authentification ici.",
   "Loading authentication": "Chargement de l’authentification",
   "Checking your session…": "Vérification de la session…",
   "or": "ou",
