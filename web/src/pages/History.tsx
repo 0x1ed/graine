@@ -1,7 +1,7 @@
 import { decimal } from "@/lib/format";
 import { Filter } from "@/components/Filter";
 import { Input } from "@/components/ui/input";
-import { formatBytes, formatDate } from "@/lib/format";
+import { formatBytes, formatDate, formatNetBytes } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
 import type { ManagementRun } from "@/types";
 import { ChevronDown, Search } from "lucide-react";
@@ -312,11 +312,12 @@ function ExecutionItem({ run, search }: { run: ManagementRun; search: string }) 
         {run.error && <p className="py-2 text-sm text-destructive">{run.error}</p>}
         {visibleGroups.length > 0 && (
           <div className="overflow-x-auto">
-            <table className="history-details-table w-full min-w-[540px] table-fixed border-collapse">
+            <table className="history-details-table w-full min-w-[640px] table-fixed border-collapse">
               <colgroup>
                 <col />
                 <col style={{ width: "104px" }} />
                 <col style={{ width: "92px" }} />
+                <col style={{ width: "124px" }} />
                 <col style={{ width: "124px" }} />
               </colgroup>
               <thead>
@@ -324,6 +325,7 @@ function ExecutionItem({ run, search }: { run: ManagementRun; search: string }) 
                   <th>{t("Torrent")}</th>
                   <th className="text-left">{t("Category")}</th>
                   <th className="text-left">{t("Final score")}</th>
+                  <th className="text-left">{t("Net upload")}</th>
                   <th className="text-left">{t("Size")}</th>
                 </tr>
               </thead>
@@ -352,6 +354,9 @@ function ExecutionItem({ run, search }: { run: ManagementRun; search: string }) 
                       </td>
                       <td className="metric text-left font-mono tabular-nums" style={scoreStyle}>
                         {cluster.score == null ? "∞" : decimal(cluster.score, 2)}
+                      </td>
+                      <td className="metric text-left font-mono tabular-nums text-muted-foreground">
+                        {formatNetBytes(cluster.uploaded_bytes)}
                       </td>
                       <td className="metric text-left font-mono tabular-nums text-muted-foreground">
                         {formatBytes(cluster.estimated_reclaimed_bytes)}
