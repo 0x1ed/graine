@@ -624,7 +624,7 @@ function SettingsForm({
         </section>
         <section hidden={panel !== "Authentication"} className="space-y-4">
           <Card className="p-5 space-y-5">
-            {settings.authentication.active.enabled && (
+            {settings.authentication.active.enabled ? (
               <div>
                 <SettingRow
                   label={t("Authentication method")}
@@ -650,6 +650,13 @@ function SettingsForm({
                   </Select>
                 </SettingRow>
                 {authModeError && <p role="alert" className="mt-3 text-sm text-destructive">{authModeError}</p>}
+              </div>
+            ) : (
+              <div className="border-l-2 border-primary/40 py-1 pl-4">
+                <p className="font-medium">{t("Authentication is disabled in config.toml.")}</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {t("Enable authentication in config.toml to configure an authentication method here.")}
+                </p>
               </div>
             )}
             {settings.authentication.active.enabled && authModeSelection === "local" && (
