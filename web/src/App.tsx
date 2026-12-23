@@ -578,6 +578,8 @@ function Dashboard({
                     </div>
                   )}
 
+                    </div>
+                    <div className={`dashboard-view dashboard-view-${page}`}>
                   {page === "ranking" && (
                     dashboard ? (
                       <RankingPage rows={dashboard.ranking} search={rankingSearch} onSearch={setRankingSearch} />
@@ -605,8 +607,6 @@ function Dashboard({
                       </Card>
                     )
                   )}
-                    </div>
-                    <div className={`dashboard-view dashboard-view-${page}`}>
                   {page === "leaderboard" && (
                     <>
                       {dashboard ? (
