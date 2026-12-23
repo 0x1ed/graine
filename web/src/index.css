@@ -389,6 +389,7 @@ html {
 }
 .autobrr-analysis .criteria-strip {
   flex: 0 0 auto;
+  margin-bottom: 14px;
 }
 .autobrr-results {
   flex: 1 1 auto;
