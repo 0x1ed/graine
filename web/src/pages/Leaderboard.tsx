@@ -1,4 +1,3 @@
-import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { formatActivityDate, formatDate, formatNetBytes, netUpload } from "@/lib/format";
 import { countLabel, translate, useLanguage } from "@/lib/i18n";
@@ -80,25 +79,25 @@ export function LeaderboardPage({
     });
   }, [selectedPeriod.torrents, effectiveSort.key, effectiveSort.direction, language, hidePublic]);
 
+  const availableCount = selectedPeriod.torrents.filter((torrent) => !hidePublic || !isPublic(torrent.tracker)).length;
   const changes = dashboard.rank_changes?.[leaderPeriod] || {};
 
   return (
-    <section className="space-y-3 pt-5">
-      <div className="filter-bar">
+    <section className="leaderboard-view flex h-full min-h-0 flex-col gap-3">
+      <div className="filter-bar shrink-0">
         <div>
           <PeriodFilter value={leaderPeriod} onChange={setLeaderPeriod} />
         </div>
       </div>
-      <Card className="overflow-hidden">
+      <div className="leaderboard-table-shell flex min-h-0 flex-1 flex-col overflow-hidden">
         {leaders.length === 0 ? (
-          <EmptyState message={t("No torrent activity recorded for this period yet.")} />
+          <div className="grid min-h-0 flex-1 place-items-center"><EmptyState message={t("No torrent activity recorded for this period yet.")} /></div>
         ) : (
           <Table
             key={`leaders-${leaderPeriod}-${effectiveSort.key}-${effectiveSort.direction}`}
-            containerClassName="rounded-[9px]"
-            visibleRows={10.5}
+            containerClassName="min-h-0 flex-1 overflow-auto"
           >
-            <TableHeader className="sticky top-0 z-10 bg-card">
+            <TableHeader className="sticky top-0 z-10 bg-background">
               <TableRow>
                 <SortableHead
                   label="#"
@@ -194,7 +193,10 @@ export function LeaderboardPage({
             </TableBody>
           </Table>
         )}
-      </Card>
+        <div className="shrink-0 border-t px-4 py-2 text-xs text-muted-foreground tabular-nums" aria-live="polite">
+          {t("Showing")} {new Intl.NumberFormat(language).format(leaders.length)} {t("of")} {new Intl.NumberFormat(language).format(availableCount)} {t("torrents")}
+        </div>
+      </div>
     </section>
   );
 }

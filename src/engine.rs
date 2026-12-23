@@ -306,7 +306,7 @@ pub(crate) fn run_management_cycle(
         // Keep the disk-history snapshot accurate, but never use the global
         // filesystem delta to report data removed by these torrents.
         disk_after = disk_usage(&cfg.disk_path)?;
-        let batch = deletion_batch(&dropped, timestamp, None);
+        let batch = deletion_batch(&dropped, timestamp, None, &acquisitions);
         deletions.push(batch.clone());
         new_deletion_batch = Some(batch);
         tracing::info!(

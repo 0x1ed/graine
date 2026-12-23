@@ -140,10 +140,31 @@ pub(crate) fn deletion_batch(
     dropped: &[Cluster],
     timestamp: u64,
     observed_reclaimed_bytes: Option<u64>,
+    acquisitions: &[crate::autobrr::Acquisition],
 ) -> DeletionBatch {
+    let discounts: HashMap<(String, u64), u8> = acquisitions
+        .iter()
+        .filter_map(|record| {
+            record.added_on.map(|added_on| {
+                ((record.hash.to_ascii_lowercase(), added_on), record.discount)
+            })
+        })
+        .collect();
     let clusters = dropped
         .iter()
         .map(|cluster| {
+            let net_bytes = cluster.torrents.iter().fold(0_i128, |total, torrent| {
+                let discount = if torrent.is_cross() {
+                    0
+                } else {
+                    discounts
+                        .get(&(torrent.hash.to_ascii_lowercase(), torrent.added_on))
+                        .copied()
+                        .unwrap_or(0)
+                };
+                total + i128::from(torrent.uploaded)
+                    - i128::from(crate::autobrr::charged(torrent.downloaded, discount))
+            });
             let mut torrent_names: Vec<String> = cluster
                 .torrents
                 .iter()
@@ -176,6 +197,7 @@ pub(crate) fn deletion_batch(
                 score: cluster.score.is_finite().then_some(cluster.score),
                 estimated_reclaimed_bytes: cluster.cost,
                 uploaded_bytes: cluster.uploaded,
+                net_bytes: Some(net_bytes),
                 seeding_days: cluster.days as f64,
             }
         })

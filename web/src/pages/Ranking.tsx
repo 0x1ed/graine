@@ -1,6 +1,5 @@
 import { Hint } from "@/components/ui/tooltip";
 import { decimal, formatActivityDate, formatBytes } from "@/lib/format";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components/ui/table";
 import { countLabel, translate, useLanguage } from "@/lib/i18n";
@@ -141,10 +140,8 @@ export function RankingPage({
   );
 
   return (
-    <section className="space-y-3">
-      <div className="space-y-3">
-        <h2 className="inline-block text-lg font-semibold tracking-tight">{t("Ranking")}</h2>
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className="ranking-view flex h-full min-h-0 flex-col gap-3">
+      <div className="ranking-toolbar flex shrink-0 flex-wrap items-center justify-between gap-3">
           <Filter
             label={t("State")}
             value={stateFilter}
@@ -162,19 +159,16 @@ export function RankingPage({
             />
           </div>
         </div>
-      </div>
 
-      <Card className="overflow-hidden">
+      <div className="ranking-table-shell flex min-h-0 flex-1 flex-col overflow-hidden">
         {filteredRows.length === 0 ? (
-          <EmptyState message={t("No matching clusters.")} />
+          <div className="grid min-h-0 flex-1 place-items-center"><EmptyState message={t("No matching clusters.")} /></div>
         ) : (
-          <div>
             <Table
               key={`ranking-${effectiveSort.key}-${effectiveSort.direction}`}
-              containerClassName="rounded-[9px]"
-              visibleRows={10.5}
+              containerClassName="min-h-0 flex-1 overflow-auto"
             >
-              <TableHeader className="sticky top-0 z-10 bg-card">
+              <TableHeader className="sticky top-0 z-10 bg-background">
                 <TableRow>
                   <SortableHead label="#" field="rank" sort={sort} onSort={sortBy} className="w-[1%] whitespace-nowrap" />
                   <SortableHead
@@ -382,12 +376,11 @@ export function RankingPage({
                 })}
               </TableBody>
             </Table>
-          </div>
         )}
-        <div className="border-t px-4 py-2 text-xs text-muted-foreground tabular-nums" aria-live="polite">
+        <div className="shrink-0 border-t px-4 py-2 text-xs text-muted-foreground tabular-nums" aria-live="polite">
           {t("Showing")} {new Intl.NumberFormat(language).format(shownTorrentCount)} {t("of")} {new Intl.NumberFormat(language).format(totalTorrentCount)} {t("torrents")}
         </div>
-      </Card>
+      </div>
     </section>
   );
 }

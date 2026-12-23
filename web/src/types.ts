@@ -106,6 +106,7 @@ export type DeletionEvent = {
   score: number | null;
   estimated_reclaimed_bytes: number;
   uploaded_bytes: number;
+  net_bytes?: number | null;
   seeding_days: number;
 };
 

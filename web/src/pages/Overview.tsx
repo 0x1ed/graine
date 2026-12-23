@@ -1,11 +1,10 @@
 import { ByteTick } from "@/components/ByteTick";
 import { Filter } from "@/components/Filter";
-import { Card, CardContent } from "@/components/ui/card";
 import { formatNetBytes, formatShortDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
 import { byteAxis, trackerColor } from "@/lib/tracker";
 import type { DashboardData, PeriodKey, TrackerMetric } from "@/types";
-import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   CartesianGrid,
   Line,
@@ -20,39 +19,7 @@ import {
 import { EmptyState } from "@/components/EmptyState";
 import { EMPTY_PERIOD, PeriodFilter, TRACKER_METRICS } from "@/components/period";
 import { TrackerContext, TrackerLabel } from "@/components/trackers";
-import { RankingPage } from "@/pages/Ranking";
-export function Overview({
-  dashboard,
-  trackerPeriod,
-  setTrackerPeriod,
-  trackerMetric,
-  setTrackerMetric,
-  rankingSearch,
-  setRankingSearch,
-}: {
-  dashboard: DashboardData;
-  trackerPeriod: PeriodKey;
-  setTrackerPeriod: (value: PeriodKey) => void;
-  trackerMetric: TrackerMetric;
-  setTrackerMetric: (value: TrackerMetric) => void;
-  rankingSearch: string;
-  setRankingSearch: (value: string) => void;
-}) {
-  return (
-    <div className="space-y-6 pt-5">
-      <TrackerPerformance
-        periods={dashboard.periods}
-        trackerPeriod={trackerPeriod}
-        setTrackerPeriod={setTrackerPeriod}
-        trackerMetric={trackerMetric}
-        setTrackerMetric={setTrackerMetric}
-      />
-      <RankingPage rows={dashboard.ranking} search={rankingSearch} onSearch={setRankingSearch} />
-    </div>
-  );
-}
-
-function TrackerPerformance({
+export function TrackerPerformance({
   periods,
   trackerPeriod,
   setTrackerPeriod,
@@ -112,7 +79,6 @@ function TrackerPerformance({
     )
     .sort((a, b) => Number(lastPoint?.[b] ?? 0) - Number(lastPoint?.[a] ?? 0));
   const shownSeries = availableSeries.filter((name) => !hiddenTrackers.has(name));
-  const trackerPanelHeight = Math.min(300, Math.max(260, 84 + availableSeries.length * 42));
   const legendAboveChart = availableSeries.length <= 4;
   const hoveredTracker = activeTracker && shownSeries.includes(activeTracker) ? activeTracker : null;
   const visibleSeries = hoveredTracker ? [hoveredTracker] : shownSeries;
@@ -133,8 +99,13 @@ function TrackerPerformance({
     updateTrackerLegend(element);
     const observer = new ResizeObserver(() => updateTrackerLegend(element));
     observer.observe(element);
+    const mutations = new MutationObserver(() => updateTrackerLegend(element));
+    mutations.observe(element, { childList: true });
 
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      mutations.disconnect();
+    };
   }, [trackerPeriod, trackerMetric, availableSeries.length, updateTrackerLegend]);
 
   useLayoutEffect(() => {
@@ -176,7 +147,7 @@ function TrackerPerformance({
   const axis = byteAxis(trackerData.flatMap((point) => availableSeries.map((name) => Number(point[name]))));
 
   return (
-    <section className="space-y-3">
+    <section className="tracker-performance flex min-h-0 flex-col gap-3">
       <h2>{t("Tracker performance")}</h2>
       <div className="filter-bar">
         <div className="flex flex-wrap items-center gap-3">
@@ -189,11 +160,9 @@ function TrackerPerformance({
           />
         </div>
       </div>
-      <Card>
-        <CardContent
-          className={`performance pt-5 ${legendAboveChart ? "tracker-legend-top" : ""}`}
-          style={{ "--tracker-panel-height": `${trackerPanelHeight}px` } as CSSProperties}
-        >
+      <div
+        className={`performance ${legendAboveChart ? "tracker-legend-top" : ""}`}
+      >
           {trackerData.length === 0 || availableSeries.length === 0 ? (
             <EmptyState message={t("No tracker activity recorded for this period yet.")} />
           ) : (
@@ -302,8 +271,7 @@ function TrackerPerformance({
               </div>
             </>
           )}
-        </CardContent>
-      </Card>
+      </div>
     </section>
   );
 }

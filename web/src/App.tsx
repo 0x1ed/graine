@@ -10,6 +10,7 @@ import { LanguageContext, initialLanguage, translate, type Language } from "@/li
 import type { DashboardData, PeriodKey, TrackerMetric } from "@/types";
 import {
   Activity,
+  ListOrdered,
   AlertTriangle,
   HardDrive,
   History,
@@ -39,14 +40,15 @@ import {
 } from "@/lib/settings";
 import { ExecutionHistoryPage } from "@/pages/History";
 import { LeaderboardPage } from "@/pages/Leaderboard";
-import { Overview } from "@/pages/Overview";
+import { TrackerPerformance } from "@/pages/Overview";
+import { RankingPage } from "@/pages/Ranking";
 import { SettingsPage, type AuthModeUpdate } from "@/pages/settings/Settings";
 import { StoragePage } from "@/pages/Storage";
-type Page = "overview" | "storage" | "leaderboard" | "runs" | "autobrr" | "settings";
+type Page = "ranking" | "leaderboard" | "runs" | "autobrr" | "performance" | "settings";
 
 const navigation = [
-  ["overview", "Overview", Activity],
-  ["storage", "Storage", HardDrive],
+  ["performance", "Overview", Activity],
+  ["ranking", "Ranking", ListOrdered],
   ["leaderboard", "Leaderboard", Upload],
   ["runs", "History", History],
   ["autobrr", "Autobrr", RadioTower],
@@ -130,7 +132,7 @@ function Dashboard({
   const [runError, setRunError] = useState<string | null>(null);
   const lastCompletedRef = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState<Page>("overview");
+  const [page, setPage] = useState<Page>("performance");
   const [trackerPeriod, setTrackerPeriod] = useState<PeriodKey>("all");
   const [trackerMetric, setTrackerMetric] = useState<TrackerMetric>("total_net_bytes");
   const [leaderPeriod, setLeaderPeriod] = useState<PeriodKey>("all");
@@ -423,10 +425,10 @@ function Dashboard({
             value={{ palette, setPalette, theme, setTheme, panel, setPanel, discard, setDirty }}
           >
             <TooltipProvider delayDuration={250}>
-              <main className="dashboard-shell min-h-screen bg-background text-foreground">
+              <main className="dashboard-shell bg-background text-foreground">
                 <ParticleBackground enabled={dark && palette === "plum"} />
-                <div className="dashboard-content-layer mx-auto max-w-[1280px] px-5 pb-10 sm:px-8 lg:px-10">
-                  <header className="flex min-h-16 flex-wrap items-center justify-between gap-2 border-b py-3">
+                <div className="dashboard-content-layer">
+                  <header className="flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-2 border-b px-[clamp(14px,2vw,36px)] py-2">
                     <div className="flex items-center gap-2">
                       <Sidebar label={t("Navigation")} closeLabel={t("Close")}>
                         {(close) => (
@@ -459,7 +461,7 @@ function Dashboard({
                                 className="usage"
                                 onClick={() => {
                                   close();
-                                  navigate("storage");
+                                  navigate("performance");
                                 }}
                               >
                                 <div>
@@ -541,115 +543,118 @@ function Dashboard({
                       </Button>
                     </div>
                   </Modal>
-                  {notice && (
-                    <div
-                      className={`mt-5 flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm ${notice.variant === "warning" ? "border-amber-500/30 bg-amber-500/5 text-amber-800 dark:text-amber-300" : "border-primary/30 bg-primary/5 text-primary"}`}
-                    >
-                      {notice.variant === "warning" ? (
-                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                      ) : (
-                        <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div className="dashboard-page">
+                    <div className="dashboard-notices">
+                      {notice && (
+                        <div
+                          className={`mt-5 flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm ${notice.variant === "warning" ? "border-amber-500/30 bg-amber-500/5 text-amber-800 dark:text-amber-300" : "border-primary/30 bg-primary/5 text-primary"}`}
+                        >
+                          {notice.variant === "warning" ? (
+                            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                          ) : (
+                            <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                          )}
+                          <span>{notice.text}</span>
+                        </div>
                       )}
-                      <span>{notice.text}</span>
-                    </div>
-                  )}
-                  {runError && (
-                    <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-                      {t("Manual run failed")}: {runError}
-                    </div>
-                  )}
-                  {error && dashboard && (
-                    <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
-                      <span>
-                        {t("Refresh failed")}: {error}. {t("Showing the last successfully loaded data.")}
-                      </span>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void loadDashboard(true)}
-                        disabled={refreshing}
-                      >
-                        {t("Retry")}
-                      </Button>
-                    </div>
-                  )}
+                      {runError && (
+                        <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                          {t("Manual run failed")}: {runError}
+                        </div>
+                      )}
+                      {error && dashboard && (
+                        <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                          <span>
+                            {t("Refresh failed")}: {error}. {t("Showing the last successfully loaded data.")}
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void loadDashboard(true)}
+                            disabled={refreshing}
+                          >
+                            {t("Retry")}
+                          </Button>
+                        </div>
+                      )}
 
-                  {page === "overview" && (
-                    <>
-                      {dashboard ? (
-                        <Overview
-                          dashboard={dashboard}
-                          trackerPeriod={trackerPeriod}
-                          setTrackerPeriod={setTrackerPeriod}
-                          trackerMetric={trackerMetric}
-                          setTrackerMetric={setTrackerMetric}
-                          rankingSearch={rankingSearch}
-                          setRankingSearch={setRankingSearch}
-                        />
-                      ) : (
-                        <Card className="mt-5 p-6 text-sm text-muted-foreground">
-                          {t("No completed management run has been stored yet.")}
-                        </Card>
+                    </div>
+                    <div className={`dashboard-view dashboard-view-${page}`}>
+                      {page === "ranking" && (
+                        dashboard ? (
+                          <RankingPage rows={dashboard.ranking} search={rankingSearch} onSearch={setRankingSearch} />
+                        ) : (
+                          <Card className="grid h-full place-items-center p-6 text-sm text-muted-foreground">
+                            {t("No completed management run has been stored yet.")}
+                          </Card>
+                        )
                       )}
-                    </>
-                  )}
-                  {page === "storage" && (
-                    <>
-                      {dashboard ? (
-                        <StoragePage dashboard={dashboard} />
-                      ) : (
-                        <Card className="mt-5 p-6 text-sm text-muted-foreground">
-                          {t("No completed management run has been stored yet.")}
-                        </Card>
+                      {page === "performance" && (
+                        dashboard ? (
+                          <div className="performance-view">
+                            <TrackerPerformance
+                              periods={dashboard.periods}
+                              trackerPeriod={trackerPeriod}
+                              setTrackerPeriod={setTrackerPeriod}
+                              trackerMetric={trackerMetric}
+                              setTrackerMetric={setTrackerMetric}
+                            />
+                            <StoragePage dashboard={dashboard} />
+                          </div>
+                        ) : (
+                          <Card className="grid h-full place-items-center p-6 text-sm text-muted-foreground">
+                            {t("No completed management run has been stored yet.")}
+                          </Card>
+                        )
                       )}
-                    </>
-                  )}
-                  {page === "leaderboard" && (
-                    <>
-                      {dashboard ? (
-                        <LeaderboardPage
-                          dashboard={dashboard}
-                          leaderPeriod={leaderPeriod}
-                          setLeaderPeriod={setLeaderPeriod}
-                        />
-                      ) : (
-                        <Card className="mt-5 p-6 text-sm text-muted-foreground">
-                          {t("No completed management run has been stored yet.")}
-                        </Card>
+                      {page === "leaderboard" && (
+                        <>
+                          {dashboard ? (
+                            <LeaderboardPage
+                              dashboard={dashboard}
+                              leaderPeriod={leaderPeriod}
+                              setLeaderPeriod={setLeaderPeriod}
+                            />
+                          ) : (
+                            <Card className="grid h-full place-items-center p-6 text-sm text-muted-foreground">
+                              {t("No completed management run has been stored yet.")}
+                            </Card>
+                          )}
+                        </>
                       )}
-                    </>
-                  )}
-                  {page === "runs" && (
-                    <>
-                      <ExecutionHistoryPage
-                        refreshKey={runStatus?.completed_cycles ?? 0}
-                        showAll={showAllRuns}
-                        setShowAll={setShowAllRuns}
-                      />
-                    </>
-                  )}
-                  {page === "autobrr" && (
-                    <>
-                      <AutobrrPage />
-                    </>
-                  )}
-                  {page === "settings" && (
-                    <>
-                      <SettingsPage
-                        key={settingsRevision}
-                        settings={settings}
-                        saving={savingSettings}
-                        error={settingsError}
-                        update={updateSettings}
-                        trackers={trackerSettings}
-                        trackerError={trackerError}
-                        reload={async () => {
-                          await Promise.all([loadTrackers(), loadDashboard(), loadSettings()]);
-                        }}
-                        onAuthModeChanged={onAuthModeChanged}
-                      />
-                    </>
-                  )}
+                      {page === "runs" && (
+                        <>
+                          <ExecutionHistoryPage
+                            refreshKey={runStatus?.completed_cycles ?? 0}
+                            showAll={showAllRuns}
+                            setShowAll={setShowAllRuns}
+                          />
+                        </>
+                      )}
+                      {page === "autobrr" && (
+                        <>
+                          <AutobrrPage />
+                        </>
+                      )}
+                      {page === "settings" && (
+                        <>
+                          <SettingsPage
+                            key={settingsRevision}
+                            settings={settings}
+                            saving={savingSettings}
+                            error={settingsError}
+                            update={updateSettings}
+                            trackers={trackerSettings}
+                            trackerError={trackerError}
+                            reload={async () => {
+                              await Promise.all([loadTrackers(), loadDashboard(), loadSettings()]);
+                            }}
+                            onAuthModeChanged={onAuthModeChanged}
+                          />
+                        </>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </main>
             </TooltipProvider>

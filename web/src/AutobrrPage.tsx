@@ -1,6 +1,7 @@
 import { Hint } from "@/components/ui/tooltip";
 import { Filter } from "@/components/Filter";
 import {
+  Activity,
   ChevronLeft,
   ChevronRight,
   HardDrive,
@@ -43,7 +44,7 @@ type Result = {
   hi: number;
   trimmed: number;
 };
-type Report = { trackers: string[]; rows: Result[] };
+type Report = { rows: Result[] };
 const MIN_SAMPLE = 5;
 
 type Media = "tv_movies" | "music" | "books";
@@ -147,6 +148,23 @@ function qualified(row: Result) {
   return row.key !== "—" && row.count >= MIN_SAMPLE;
 }
 
+function AutobrrEmptyState() {
+  const language = useLanguage();
+  const t = (key: string) => translate(language, key);
+
+  return (
+    <div className="autobrr-empty-state">
+      <span className="autobrr-empty-icon">
+        <Activity size={19} />
+      </span>
+      <div>
+        <h3>{t("No seven-day data yet.")}</h3>
+        <p>{t("No releases have seven-day transfer data for this selection yet. Try another media type or criterion.")}</p>
+      </div>
+    </div>
+  );
+}
+
 function RangeChart({ criterion, rows, best }: { criterion: Criterion; rows: Result[]; best?: Result }) {
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
@@ -156,12 +174,11 @@ function RangeChart({ criterion, rows, best }: { criterion: Criterion; rows: Res
     year: Number(row.key),
     supported: qualified(row) ? row.trimmed : null,
   }));
-  if (!data.length)
-    return <p className="py-8 text-center text-sm text-muted-foreground">{t("No seven-day data yet.")}</p>;
+  if (!data.length) return <AutobrrEmptyState />;
   const maxCount = Math.max(...data.map((row) => row.count));
   const axis = byteAxis(data.map((row) => row.trimmed));
   return (
-    <div className="h-[320px] w-full sm:h-[380px]">
+    <div className="h-[min(42vh,380px)] min-h-[280px] w-full">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 24, right: 24, bottom: 12, left: 0 }}>
           <CartesianGrid stroke="var(--border)" strokeDasharray="3 5" vertical={false} />
@@ -374,7 +391,6 @@ export default function AutobrrPage() {
     if (el) setEdges([el.scrollLeft > 1, el.scrollLeft + el.clientWidth < el.scrollWidth - 1]);
   };
 
-  const [tracker, setTracker] = useState("*");
   const [media, setMedia] = useState<Media>("tv_movies");
   const [criterion, setCriterion] = useState<Criterion>("codec");
   const [boxes, setBoxes] = useState(false);
@@ -399,7 +415,6 @@ export default function AutobrrPage() {
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams({ criterion, media });
-    if (tracker !== "*") params.set("tracker", tracker);
     setLoading(true);
     setError("");
     async function refresh() {
@@ -411,11 +426,8 @@ export default function AutobrrPage() {
         if (!response.ok) throw Error("HTTP " + response.status);
         const data: Report = await response.json();
         if (controller.signal.aborted) return;
-        if (tracker !== "*" && !data.trackers.includes(tracker)) setTracker("*");
-        else {
-          setReport(data);
-          setLoading(false);
-        }
+        setReport(data);
+        setLoading(false);
         setError("");
       } catch (e) {
         if (!controller.signal.aborted) {
@@ -430,8 +442,7 @@ export default function AutobrrPage() {
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [criterion, tracker, media]);
-  const trackers = report?.trackers ?? [];
+  }, [criterion, media]);
   const rows = report?.rows ?? [];
   const best = rows.filter(qualified).sort((a, b) => b.trimmed - a.trimmed)[0];
   const numeric =
@@ -439,61 +450,46 @@ export default function AutobrrPage() {
     criterion === "leechers" || criterion === "log_score" || criterion === "bitrate";
 
   return (
-    <section className="space-y-5 pt-5">
-      <div className="analysis-header">
+    <section className="autobrr-view flex h-full min-h-0 flex-col gap-3">
+      <div className="autobrr-header">
         <div>
           <h2>{t("Net upload per torrent")}</h2>
           <p className="text-xs text-muted-foreground mt-1">{t("First 7 days after adding each torrent.")}</p>
         </div>
-        <div className="filter-bar">
-          <div>
+        <div className="autobrr-filters filter-bar">
+          <Filter
+            label={t("Media")}
+            value={media}
+            onChange={(v) => {
+              const next = v as Media;
+              setMedia(next);
+              setReport(null);
+              setCriterion(next === "music" ? "audio_format" : next === "books" ? "category" : "codec");
+            }}
+            options={[
+              ["tv_movies", t("TV & Movies")],
+              ["music", t("Music")],
+              ["books", t("Books")],
+            ]}
+          />
+          {numeric && (
             <Filter
-              label={t("Media")}
-              value={media}
-              onChange={(v) => {
-                const next = v as Media;
-                setMedia(next);
-                setTracker("*");
-                setReport(null);
-                setCriterion(next === "music" ? "audio_format" : next === "books" ? "category" : "codec");
-              }}
+              label={t("View")}
+              value={boxes ? "boxes" : "trend"}
+              onChange={(v) => setBoxes(v === "boxes")}
               options={[
-                ["tv_movies", t("TV & Movies")],
-                ["music", t("Music")],
-                ["books", t("Books")],
+                ["trend", t("Trimmed mean")],
+                ["boxes", t("Distribution")],
               ]}
             />
-            {report && (
-              <Filter
-                label={t("Tracker")}
-                value={tracker}
-                onChange={setTracker}
-                menu
-                options={[
-                  ["*", t("All trackers")],
-                  ...trackers.map((name): [string, string] => [name, name]),
-                ]}
-              />
-            )}
-            {numeric && (
-              <Filter
-                label={t("View")}
-                value={boxes ? "boxes" : "trend"}
-                onChange={(v) => setBoxes(v === "boxes")}
-                options={[
-                  ["trend", t("Trimmed mean")],
-                  ["boxes", t("Distribution")],
-                ]}
-              />
-            )}
-          </div>
+          )}
         </div>
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
       {!report && !error && <p className="text-sm text-muted-foreground">{t("Loading…")}</p>}
       {report && (
         <>
-          <div className="analysis">
+          <div className="analysis autobrr-analysis flex min-h-0 flex-1 flex-col">
             <div className="criteria-strip">
               <button
                 aria-label={t("Previous criteria")}
@@ -521,15 +517,15 @@ export default function AutobrrPage() {
                 <ChevronRight size={16} />
               </button>
             </div>
-            <div className="min-w-0 space-y-4">
+            <div className="autobrr-results min-w-0">
               {loading ? (
                 <p className="text-sm text-muted-foreground">{t("Loading…")}</p>
               ) : error ? null : !rows.length ? (
-                <p>{t("No seven-day data yet.")}</p>
+                <AutobrrEmptyState />
               ) : (
                 <>
                   {numeric && !boxes ? (
-                    <div className="bg-card rounded-xl border p-4">
+                    <div className="autobrr-chart">
                       <RangeChart criterion={criterion} rows={rows} best={best} />
                     </div>
                   ) : (
