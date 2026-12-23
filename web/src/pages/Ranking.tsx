@@ -159,7 +159,6 @@ export function RankingPage({
             />
           </div>
         </div>
-      </div>
 
       <div className="ranking-table-shell flex min-h-0 flex-1 flex-col overflow-hidden">
         {filteredRows.length === 0 ? (
