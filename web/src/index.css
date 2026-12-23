@@ -115,13 +115,23 @@ html {
     top: 0;
     align-items: flex-start;
     padding-block-start: 2px;
-    background: linear-gradient(to bottom, var(--background), transparent);
+    background: linear-gradient(
+      to bottom,
+      var(--card) 0%,
+      color-mix(in srgb, var(--card) 85%, transparent) 35%,
+      transparent 100%
+    );
   }
   & .performance .tracker-legend-cue-bottom {
     bottom: 0;
     align-items: flex-end;
     padding-block-end: 2px;
-    background: linear-gradient(to top, var(--background), transparent);
+    background: linear-gradient(
+      to top,
+      var(--card) 0%,
+      color-mix(in srgb, var(--card) 85%, transparent) 35%,
+      transparent 100%
+    );
   }
   & .performance .tracker-legend-wrap[data-overflow="true"][data-at-top="false"] .tracker-legend-cue-top,
   & .performance .tracker-legend-wrap[data-overflow="true"][data-at-bottom="false"] .tracker-legend-cue-bottom {
