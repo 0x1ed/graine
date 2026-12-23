@@ -323,7 +323,7 @@ function ExecutionItem({ run, search }: { run: ManagementRun; search: string }) 
                 <tr>
                   <th>{t("Torrent")}</th>
                   <th className="text-left">{t("Category")}</th>
-                  <th className="text-left">{t("Score")}</th>
+                  <th className="text-left">{t("Final score")}</th>
                   <th className="text-left">{t("Size")}</th>
                 </tr>
               </thead>
