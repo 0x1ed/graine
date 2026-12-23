@@ -1,6 +1,5 @@
 import { decimal } from "@/lib/format";
 import { Filter } from "@/components/Filter";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatBytes, formatDate } from "@/lib/format";
 import { translate, useLanguage } from "@/lib/i18n";
@@ -41,6 +40,8 @@ export function ExecutionHistoryPage({
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const historyListRef = useRef<HTMLDivElement>(null);
+  const loadMoreRef = useRef<HTMLDivElement>(null);
+  const loadingMoreRef = useRef(false);
   useEffect(() => {
     const timeout = window.setTimeout(() => setQuery(search.trim()), 250);
     return () => window.clearTimeout(timeout);
@@ -50,6 +51,7 @@ export function ExecutionHistoryPage({
     let active = true;
     setLoading(true);
     setLoadingMore(false);
+    loadingMoreRef.current = false;
     setRuns([]);
     setHasMore(false);
     setError(null);
@@ -78,7 +80,8 @@ export function ExecutionHistoryPage({
   }, [refreshKey, filter, query]);
 
   const loadMore = async () => {
-    if (loadingMore || !hasMore || !runs.length) return;
+    if (loadingMoreRef.current || !hasMore || !runs.length) return;
+    loadingMoreRef.current = true;
     setLoadingMore(true);
     setError(null);
     try {
@@ -99,16 +102,28 @@ export function ExecutionHistoryPage({
         ...data.filter((item) => !previous.some((old) => old.id === item.id)),
       ]);
       setHasMore(data.length === RUNS_PAGE_SIZE);
-      requestAnimationFrame(() => {
-        const list = historyListRef.current;
-        if (list) list.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
-      });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
+      loadingMoreRef.current = false;
       setLoadingMore(false);
     }
   };
+
+  useEffect(() => {
+    const root = historyListRef.current;
+    const target = loadMoreRef.current;
+    if (!root || !target || !hasMore || loading || loadingMore) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) void loadMore();
+      },
+      { root, rootMargin: "160px 0px" },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [hasMore, loading, loadingMore, runs.length, filter, query]);
 
   return (
     <section className="history-view flex h-full min-h-0 flex-col gap-3">
@@ -158,10 +173,12 @@ export function ExecutionHistoryPage({
               <ExecutionItem key={run.id} run={run} search={query} />
             ))}
             {hasMore && (
-              <div className="flex justify-center px-4 py-4" aria-live="polite">
-                <Button variant="outline" disabled={loadingMore} onClick={() => void loadMore()}>
-                  {t(loadingMore ? "Loading executions…" : "Show earlier executions")}
-                </Button>
+              <div
+                ref={loadMoreRef}
+                className="flex min-h-8 justify-center py-2 text-xs text-muted-foreground"
+                aria-live="polite"
+              >
+                {loadingMore ? t("Loading executions…") : null}
               </div>
             )}
           </div>
