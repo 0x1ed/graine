@@ -141,16 +141,27 @@ pub(crate) async fn run(config: Config, config_path: PathBuf, database: Database
     {
         let worker = state.clone();
         task::spawn(async move {
-            if { let cfg = worker.config.lock().await; cfg.apply && cfg.fixture_path.is_none() } {
+            let should_apply = {
+                let cfg = worker.config.lock().await;
+                cfg.apply && cfg.fixture_path.is_none()
+            };
+            if should_apply {
                 let permit = worker.runner.clone().acquire_owned().await.expect("runner closed");
                 let config = worker.config.lock().await.clone();
                 let database = worker.database.clone();
                 let _ = task::spawn_blocking(move || {
                     for name in crate::integrations::SERVICES {
-                        if crate::integrations::service(&config, name).is_some_and(|service| !service.address.is_empty()) {
-                            if let Err(error) = crate::integrations::execute(&config, &database, name, None, crate::integrations::Operation::Connect) {
-                                tracing::warn!(service = name, error = ?error, "integration setup failed");
-                            }
+                        if crate::integrations::service(&config, name)
+                            .is_some_and(|service| !service.address.is_empty())
+                            && let Err(error) = crate::integrations::execute(
+                                &config,
+                                &database,
+                                name,
+                                None,
+                                crate::integrations::Operation::Connect,
+                            )
+                        {
+                            tracing::warn!(service = name, error = ?error, "integration setup failed");
                         }
                     }
                 }).await;
@@ -1116,9 +1127,10 @@ async fn integration(State(state): State<AppState>, Path(name): Path<String>, Js
 }
 
 fn check_qbittorrent(cfg: &Config, db: &Database, supplied: Option<String>) -> Result<()> {
-    let password = if cfg.qbittorrent.password_file.is_some() || supplied.is_none() {
-        crate::load_password(cfg, db)?
-    } else { supplied.unwrap() };
+    let password = match supplied {
+        Some(password) if cfg.qbittorrent.password_file.is_none() => password,
+        _ => crate::load_password(cfg, db)?,
+    };
     let conn = crate::qbittorrent::ConnectionInfo::new(&cfg.qbittorrent.address, None, std::path::Path::new(&cfg.disk_path))?;
     crate::qbittorrent::login(&conn, &cfg.qbittorrent.username, &password)?;
     crate::qbittorrent::get_categories(&conn)?;
