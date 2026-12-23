@@ -83,7 +83,7 @@ html {
     background: rgb(var(--primary-rgb) / 0.06);
   }
   & .performance {
-    padding: 0;
+    padding: 12px;
   }
   & .performance .tracker-chart {
     height: var(--tracker-panel-height, 300px);
