@@ -879,6 +879,7 @@ mod tests {
 
         let config = AuthConfig {
             enabled: None,
+            mode: None,
             session_secret_file: None,
             cookie_secure: false,
             local: Some(LocalAuthConfig {
