@@ -195,7 +195,6 @@ html {
       gap: 6px;
       height: 30px;
       padding: 3px 0;
-      font-size: 11px;
       border-bottom: 1px solid var(--border);
     }
     & .performance .tracker-legend-row:last-child {
