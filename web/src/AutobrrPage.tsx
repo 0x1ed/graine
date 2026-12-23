@@ -1,6 +1,7 @@
 import { Hint } from "@/components/ui/tooltip";
 import { Filter } from "@/components/Filter";
 import {
+  Activity,
   ChevronLeft,
   ChevronRight,
   HardDrive,
@@ -147,6 +148,23 @@ function qualified(row: Result) {
   return row.key !== "—" && row.count >= MIN_SAMPLE;
 }
 
+function AutobrrEmptyState() {
+  const language = useLanguage();
+  const t = (key: string) => translate(language, key);
+
+  return (
+    <div className="autobrr-empty-state">
+      <span className="autobrr-empty-icon">
+        <Activity size={19} />
+      </span>
+      <div>
+        <h3>{t("No seven-day data yet.")}</h3>
+        <p>{t("No releases have seven-day transfer data for this selection yet. Try another media type or criterion.")}</p>
+      </div>
+    </div>
+  );
+}
+
 function RangeChart({ criterion, rows, best }: { criterion: Criterion; rows: Result[]; best?: Result }) {
   const language = useLanguage();
   const t = (key: string) => translate(language, key);
@@ -156,8 +174,7 @@ function RangeChart({ criterion, rows, best }: { criterion: Criterion; rows: Res
     year: Number(row.key),
     supported: qualified(row) ? row.trimmed : null,
   }));
-  if (!data.length)
-    return <p className="py-8 text-center text-sm text-muted-foreground">{t("No seven-day data yet.")}</p>;
+  if (!data.length) return <AutobrrEmptyState />;
   const maxCount = Math.max(...data.map((row) => row.count));
   const axis = byteAxis(data.map((row) => row.trimmed));
   return (
@@ -504,7 +521,7 @@ export default function AutobrrPage() {
               {loading ? (
                 <p className="text-sm text-muted-foreground">{t("Loading…")}</p>
               ) : error ? null : !rows.length ? (
-                <p>{t("No seven-day data yet.")}</p>
+                <AutobrrEmptyState />
               ) : (
                 <>
                   {numeric && !boxes ? (
