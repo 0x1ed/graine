@@ -423,9 +423,9 @@ function Dashboard({
             value={{ palette, setPalette, theme, setTheme, panel, setPanel, discard, setDirty }}
           >
             <TooltipProvider delayDuration={250}>
-              <main className="dashboard-shell min-h-screen bg-background text-foreground">
+              <main className="dashboard-shell bg-background text-foreground">
                 <ParticleBackground enabled={dark && palette === "plum"} />
-                <div className="dashboard-content-layer mx-auto max-w-[1280px] px-5 pb-10 sm:px-8 lg:px-10">
+                <div className="dashboard-content-layer px-5 sm:px-8 lg:px-10">
                   <header className="flex min-h-16 flex-wrap items-center justify-between gap-2 border-b py-3">
                     <div className="flex items-center gap-2">
                       <Sidebar label={t("Navigation")} closeLabel={t("Close")}>
@@ -541,6 +541,7 @@ function Dashboard({
                       </Button>
                     </div>
                   </Modal>
+                  <div className="dashboard-page">
                   {notice && (
                     <div
                       className={`mt-5 flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm ${notice.variant === "warning" ? "border-amber-500/30 bg-amber-500/5 text-amber-800 dark:text-amber-300" : "border-primary/30 bg-primary/5 text-primary"}`}
@@ -650,6 +651,7 @@ function Dashboard({
                       />
                     </>
                   )}
+                  </div>
                 </div>
               </main>
             </TooltipProvider>
