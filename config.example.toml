@@ -42,6 +42,7 @@ username = "admin"
 # on first startup and logs it once. Set enabled = false for local development.
 #
 # [auth]
+# mode = "oidc" # Optional: local (default), oidc or none. Overrides the saved Settings mode on startup.
 # enabled = false # Disable authentication only for trusted local development.
 # cookie_secure = true # Set false only for local HTTP development.
 # session_secret_file = "/run/secrets/graine-session-secret" # Optional; otherwise stored in SQLite.
