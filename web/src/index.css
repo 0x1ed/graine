@@ -92,7 +92,10 @@ html {
   }
   & .performance .tracker-legend-wrap {
     position: relative;
+    display: flex;
     min-width: 0;
+    flex-direction: column;
+    justify-content: center;
   }
   & .performance .tracker-legend-cue {
     position: absolute;
@@ -130,7 +133,8 @@ html {
     flex-wrap: wrap;
     gap: 8px 20px;
     min-width: 0;
-    max-height: var(--tracker-panel-height, 300px);
+    max-height: 100%;
+    min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
@@ -176,13 +180,14 @@ html {
     }
     & .performance .tracker-legend-wrap {
       width: 100%;
-      max-height: var(--tracker-panel-height, 300px);
+      height: 100%;
+      max-height: 100%;
       min-height: 0;
     }
     & .performance .tracker-legend {
       display: block;
       flex: 0 1 auto;
-      max-height: var(--tracker-panel-height, 300px);
+      max-height: 100%;
       min-height: 0;
       overflow-y: auto;
       margin: 0;
@@ -219,6 +224,8 @@ html {
     border: 0;
   }
   & .performance.tracker-legend-top .tracker-legend-wrap {
+    display: block;
+    height: auto;
     max-height: none;
   }
   & .performance.tracker-legend-top .tracker-legend {
