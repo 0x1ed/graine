@@ -161,7 +161,7 @@ function RangeChart({ criterion, rows, best }: { criterion: Criterion; rows: Res
   const maxCount = Math.max(...data.map((row) => row.count));
   const axis = byteAxis(data.map((row) => row.trimmed));
   return (
-    <div className="h-[320px] w-full sm:h-[380px]">
+    <div className="h-[min(42vh,380px)] min-h-[280px] w-full">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 24, right: 24, bottom: 12, left: 0 }}>
           <CartesianGrid stroke="var(--border)" strokeDasharray="3 5" vertical={false} />
@@ -439,7 +439,7 @@ export default function AutobrrPage() {
     criterion === "leechers" || criterion === "log_score" || criterion === "bitrate";
 
   return (
-    <section className="space-y-5 pt-5">
+    <section className="autobrr-view flex h-full min-h-0 flex-col gap-3">
       <div className="analysis-header">
         <div>
           <h2>{t("Net upload per torrent")}</h2>
@@ -493,7 +493,7 @@ export default function AutobrrPage() {
       {!report && !error && <p className="text-sm text-muted-foreground">{t("Loading…")}</p>}
       {report && (
         <>
-          <div className="analysis">
+          <div className="analysis autobrr-analysis flex min-h-0 flex-1 flex-col">
             <div className="criteria-strip">
               <button
                 aria-label={t("Previous criteria")}
@@ -521,7 +521,7 @@ export default function AutobrrPage() {
                 <ChevronRight size={16} />
               </button>
             </div>
-            <div className="min-w-0 space-y-4">
+            <div className="autobrr-results min-w-0">
               {loading ? (
                 <p className="text-sm text-muted-foreground">{t("Loading…")}</p>
               ) : error ? null : !rows.length ? (
@@ -529,7 +529,7 @@ export default function AutobrrPage() {
               ) : (
                 <>
                   {numeric && !boxes ? (
-                    <div className="bg-card rounded-xl border p-4">
+                    <div className="autobrr-chart">
                       <RangeChart criterion={criterion} rows={rows} best={best} />
                     </div>
                   ) : (
