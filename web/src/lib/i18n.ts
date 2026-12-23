@@ -351,6 +351,8 @@ const french: Record<string, string> = {
   "Low watermark": "Seuil bas",
   "No history yet.": "Aucun historique pour le moment.",
   "Ranking": "Classement des groupes",
+  "Showing": "Affichage de",
+  "of": "sur",
   "Clusters ordered by score, highest first.": "Groupes triés par score décroissant.",
   "Clusters ranked by score.": "Classement des groupes établi selon leur score.",
   "Search torrent, tracker or category…": "Rechercher un torrent, un tracker ou une catégorie…",
