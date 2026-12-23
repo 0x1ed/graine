@@ -172,7 +172,7 @@ html {
       flex-direction: column;
       justify-content: center;
       border-left: 1px solid var(--border);
-      padding-left: 16px;
+      padding-left: 12px;
     }
     & .performance .tracker-legend-wrap {
       width: 100%;
@@ -192,8 +192,10 @@ html {
     & .performance .tracker-legend-row {
       width: 100%;
       justify-content: space-between;
-      height: 38px;
-      padding: 6px 0;
+      gap: 6px;
+      height: 30px;
+      padding: 3px 0;
+      font-size: 11px;
       border-bottom: 1px solid var(--border);
     }
     & .performance .tracker-legend-row:last-child {
