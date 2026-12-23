@@ -240,6 +240,7 @@ mod tests {
         .expect("test config should deserialize")
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn entry(
         hash: &str,
         category: &str,

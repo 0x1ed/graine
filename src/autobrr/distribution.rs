@@ -324,9 +324,11 @@ mod tests {
     use super::*;
     #[test]
     fn classifies_books_music_and_video_releases() {
-        let mut release = Release::default();
-        release.category = "Movies".into();
-        release.resolution = "1080p".into();
+        let mut release = Release {
+            category: "Movies".into(),
+            resolution: "1080p".into(),
+            ..Release::default()
+        };
         assert_eq!(classify_media(&release), Some(Media::TvMovies));
 
         release.category = "eBook".into();

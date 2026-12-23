@@ -77,7 +77,7 @@ pub(crate) fn cluster_dashboard_row(
     let mut tracker_hosts: Vec<String> = cluster
         .torrents
         .iter()
-        .map(|torrent| tracker_key(torrent))
+        .map(tracker_key)
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
@@ -154,7 +154,7 @@ pub(crate) fn deletion_batch(
             let mut tracker_hosts: Vec<String> = cluster
                 .torrents
                 .iter()
-                .map(|torrent| tracker_key(torrent))
+                .map(tracker_key)
                 .collect::<HashSet<_>>()
                 .into_iter()
                 .collect();
@@ -584,33 +584,30 @@ impl<'a> TrackerDisplay<'a> {
                             .and_then(|value| value.as_u64())
                             .unwrap_or_default()
                             == 0
-                        {
-                            if let Some(added_on) = hash
+                            && let Some(added_on) = hash
                                 .as_deref()
                                 .and_then(|hash| self.analytics.torrents.get(hash))
                                 .map(|torrent| torrent.added_on)
-                            {
-                                member["added_on"] = serde_json::json!(added_on);
-                            }
+                        {
+                            member["added_on"] = serde_json::json!(added_on);
                         }
                         // Older dashboard snapshots only retain inactivity in days.
                         if member
                             .get("last_activity")
                             .and_then(serde_json::Value::as_u64)
                             .is_none()
-                        {
-                            if let (Some(generated_at), Some(inactive_days)) = (
+                            && let (Some(generated_at), Some(inactive_days)) = (
                                 generated_at,
                                 member.get("inactive_days").and_then(serde_json::Value::as_f64),
-                            ) {
-                                if inactive_days.is_finite() && inactive_days >= 0.0 {
-                                    let inactive_seconds =
-                                        (inactive_days * crate::util::DAY_IN_SEC as f64).round() as u64;
-                                    member["last_activity"] = serde_json::json!(
-                                        generated_at.saturating_sub(inactive_seconds)
-                                    );
-                                }
-                            }
+                            )
+                            && inactive_days.is_finite()
+                            && inactive_days >= 0.0
+                        {
+                            let inactive_seconds =
+                                (inactive_days * crate::util::DAY_IN_SEC as f64).round() as u64;
+                            member["last_activity"] = serde_json::json!(
+                                generated_at.saturating_sub(inactive_seconds)
+                            );
                         }
                         let label = self.member_label(
                             hash.as_deref(),
@@ -621,15 +618,15 @@ impl<'a> TrackerDisplay<'a> {
                         labels.push(label);
                     }
                 }
-                if labels.is_empty() {
-                    if let Some(hosts) = row["tracker_hosts"].as_array() {
-                        labels.extend(
-                            hosts
-                                .iter()
-                                .filter_map(|value| value.as_str())
-                                .map(|host| self.label(host)),
-                        );
-                    }
+                if labels.is_empty()
+                    && let Some(hosts) = row["tracker_hosts"].as_array()
+                {
+                    labels.extend(
+                        hosts
+                            .iter()
+                            .filter_map(|value| value.as_str())
+                            .map(|host| self.label(host)),
+                    );
                 }
                 labels.sort();
                 labels.dedup();
