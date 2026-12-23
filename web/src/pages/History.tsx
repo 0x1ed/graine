@@ -324,9 +324,9 @@ function ExecutionItem({ run, search }: { run: ManagementRun; search: string }) 
                 <tr>
                   <th>{t("Torrent")}</th>
                   <th className="text-left">{t("Category")}</th>
-                  <th className="text-left">{t("Final score")}</th>
-                  <th className="text-left">{t("Net upload")}</th>
+                  <th className="whitespace-nowrap text-left">{t("Final score")}</th>
                   <th className="text-left">{t("Size")}</th>
+                  <th className="text-left">{t("Net upload")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -356,10 +356,10 @@ function ExecutionItem({ run, search }: { run: ManagementRun; search: string }) 
                         {cluster.score == null ? "∞" : decimal(cluster.score, 2)}
                       </td>
                       <td className="metric text-left font-mono tabular-nums text-muted-foreground">
-                        {cluster.net_bytes == null ? "—" : formatNetBytes(cluster.net_bytes)}
+                        {formatBytes(cluster.estimated_reclaimed_bytes)}
                       </td>
                       <td className="metric text-left font-mono tabular-nums text-muted-foreground">
-                        {formatBytes(cluster.estimated_reclaimed_bytes)}
+                        {cluster.net_bytes == null ? "—" : formatNetBytes(cluster.net_bytes)}
                       </td>
                     </tr>
                   );
