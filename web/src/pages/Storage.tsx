@@ -72,6 +72,7 @@ export function StoragePage({ dashboard }: { dashboard: DashboardData }) {
         </div>
       </section>
     </section>
+  );
 }
 
 function MetricCard({
@@ -93,7 +94,6 @@ function MetricCard({
         </div>
         <div className="mt-3 font-mono text-2xl font-semibold tracking-tight tabular-nums">{value}</div>
         <p className="mt-1 min-h-8 text-xs leading-relaxed text-muted-foreground">{detail}</p>
-      </CardContent>
     </div>
   );
 }
