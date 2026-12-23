@@ -356,7 +356,7 @@ function ExecutionItem({ run, search }: { run: ManagementRun; search: string }) 
                         {cluster.score == null ? "∞" : decimal(cluster.score, 2)}
                       </td>
                       <td className="metric text-left font-mono tabular-nums text-muted-foreground">
-                        {formatNetBytes(cluster.uploaded_bytes)}
+                        {cluster.net_bytes == null ? "—" : formatNetBytes(cluster.net_bytes)}
                       </td>
                       <td className="metric text-left font-mono tabular-nums text-muted-foreground">
                         {formatBytes(cluster.estimated_reclaimed_bytes)}
