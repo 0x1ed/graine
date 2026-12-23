@@ -139,13 +139,6 @@ export function RankingPage({
     (total, cluster) => total + cluster.torrent_count,
     0,
   );
-  const totalClusterCount = useMemo(
-    () =>
-      rows.filter(
-        (cluster) => !hidePublic || !cluster.tracker_hosts.length || !cluster.tracker_hosts.every(isPublic),
-      ).length,
-    [rows, hidePublic],
-  );
 
   return (
     <section className="space-y-3">
@@ -391,19 +384,8 @@ export function RankingPage({
             </Table>
           </div>
         )}
-        <div className="grid grid-cols-2 divide-x divide-border/60 border-t bg-muted/20" aria-live="polite">
-          <div className="flex items-baseline justify-center gap-2 px-3 py-2.5">
-            <span className="whitespace-nowrap text-sm font-medium tabular-nums text-foreground">
-              {new Intl.NumberFormat(language).format(shownTorrentCount)} / {new Intl.NumberFormat(language).format(totalTorrentCount)}
-            </span>
-            <span className="text-xs text-muted-foreground">{t("torrents")}</span>
-          </div>
-          <div className="flex items-baseline justify-center gap-2 px-3 py-2.5">
-            <span className="whitespace-nowrap text-sm font-medium tabular-nums text-foreground">
-              {new Intl.NumberFormat(language).format(filteredRows.length)} / {new Intl.NumberFormat(language).format(totalClusterCount)}
-            </span>
-            <span className="text-xs text-muted-foreground">{t("Clusters")}</span>
-          </div>
+        <div className="border-t px-4 py-2 text-xs text-muted-foreground tabular-nums" aria-live="polite">
+          {t("Showing")} {new Intl.NumberFormat(language).format(shownTorrentCount)} {t("of")} {new Intl.NumberFormat(language).format(totalTorrentCount)} {t("torrents")}
         </div>
       </Card>
     </section>
