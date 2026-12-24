@@ -40,7 +40,7 @@
   stroke: var(--border);
 }
 html {
-  & main > div:not(.dashboard-content-layer) {
+  & main > div:not(:where(.dashboard-content-layer)) {
     max-width: 1700px;
     padding-inline: clamp(14px, 2vw, 36px);
   }
